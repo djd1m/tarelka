@@ -327,7 +327,7 @@ export interface RenderCardImageDeps {
  * поддерживает), а без размытия пилюля выглядит наклейкой, а не стеклом.
  */
 async function frostedPillLayers(
-  sharpModule: typeof import('sharp'),
+  sharpModule: typeof import('sharp').default,
   photo: Buffer,
   rect: Rect,
 ): Promise<{ readonly input: Buffer; readonly top: number; readonly left: number }[]> {

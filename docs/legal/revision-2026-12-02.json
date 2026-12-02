@@ -7,12 +7,17 @@
       "originalPath": "docs/legal/sources/privacy-policy.docx",
       "originalSha256": "f8e4e5596dd9bd3d48e7990262893d1f121b15edd8cc50b525c3b428e1b4ded7",
       "downloadPath": "apps/web/public/legal/privacy-policy.docx",
-      "downloadSha256": "72229a4b49a6c21c43a172077dc188314d8b88662d917a99f756ebca319e9c4a",
+      "downloadSha256": "7cd5867d5698833d6484cf605be5432b1fa23d8c1b569b073caaeea279367a10",
       "jsonPath": "apps/web/app/legal/documents/privacy-policy.json",
-      "jsonSha256": "120cdf0221d7bdcd23b5e562623c5384832922cb13450b96c31cdc156d2c9f48",
+      "jsonSha256": "bd301812944c64bf90c04cdf0d05c97a8b130a60b2c646f2551f6ac530c3b0a3",
       "sourceParagraphCount": 83,
       "revisedParagraphCount": 82,
       "replacements": [
+        {
+          "sourceParagraphIndex": 1,
+          "before": "Сервис «Тарелка»: сайт тарелка.site",
+          "after": "Сервис «Тарелка»: сайт tarelka.aicoding.space"
+        },
         {
           "sourceParagraphIndex": 2,
           "before": "Дата публикации: 1 декабря 2026 г.",
@@ -26,7 +31,7 @@
         {
           "sourceParagraphIndex": 5,
           "before": "1.1. Настоящая Политика конфиденциальности (далее — «Политика») определяет порядок обработки и защиты персональных данных пользователей сервиса «Тарелка» (далее — «Сервис»), включающего сайт тарелка.site. Сервис позволяет вести дневник питания, подсчитывать калории и КБЖУ, формировать список продуктов и передавать его для оформления заказа в «Ленту».",
-          "after": "1.1. Настоящая Политика конфиденциальности (далее — «Политика») определяет порядок обработки и защиты персональных данных пользователей сервиса «Тарелка» (далее — «Сервис»), включающего сайт тарелка.site. Сервис позволяет распознавать еду по фотографии, подсчитывать калории и КБЖУ и вести дневник питания."
+          "after": "1.1. Настоящая Политика конфиденциальности (далее — «Политика») определяет порядок обработки и защиты персональных данных пользователей сервиса «Тарелка» (далее — «Сервис»), включающего сайт tarelka.aicoding.space. Сервис позволяет распознавать еду по фотографии, подсчитывать калории и КБЖУ и вести дневник питания."
         },
         {
           "sourceParagraphIndex": 8,
@@ -160,12 +165,17 @@
       "originalPath": "docs/legal/sources/public-offer.docx",
       "originalSha256": "707a08a101a92a5b33df24826fb26c832a39b8e8e542c2861d991a43018dc16b",
       "downloadPath": "apps/web/public/legal/public-offer.docx",
-      "downloadSha256": "474edaf9129af3bc2f1df090e4cb530b65d2d6d4abad288ca862a5d328870634",
+      "downloadSha256": "0d91b9ced22b781a20dc68e8b184ff405db871f75189c151fede582151422666",
       "jsonPath": "apps/web/app/legal/documents/public-offer.json",
-      "jsonSha256": "799a0571d680840aae2da097768c2c4ca7b57c778247e0c2ae805b741ba13473",
+      "jsonSha256": "e74d411579bf25b46365f9ddfa9f83b10028cdb977bda1d1261b4df3b4b7368e",
       "sourceParagraphCount": 68,
       "revisedParagraphCount": 68,
       "replacements": [
+        {
+          "sourceParagraphIndex": 1,
+          "before": "Сайт: тарелка.site",
+          "after": "Сайт: tarelka.aicoding.space"
+        },
         {
           "sourceParagraphIndex": 2,
           "before": "Дата публикации: 1 декабря 2026 г.",
@@ -179,7 +189,7 @@
         {
           "sourceParagraphIndex": 6,
           "before": "1.2. «Сервис» — программный сервис «Тарелка», размещённый на сайте тарелка.site, предназначенный для подсчёта калорий и КБЖУ, ведения дневника питания, формирования списка продуктов и передачи его в «Ленту» для оформления заказа.",
-          "after": "1.2. «Сервис» — программный сервис «Тарелка», размещённый на сайте тарелка.site, предназначенный для распознавания еды по фотографии, подсчёта калорий и КБЖУ и ведения дневника питания."
+          "after": "1.2. «Сервис» — программный сервис «Тарелка», размещённый на сайте tarelka.aicoding.space, предназначенный для распознавания еды по фотографии, подсчёта калорий и КБЖУ и ведения дневника питания."
         },
         {
           "sourceParagraphIndex": 8,
@@ -272,5 +282,6 @@
     "noEditorialPlaceholders": true,
     "noAdditionalDocxTextParts": true,
     "noSignedUrls": true
-  }
+  },
+  "publicationDomain": "tarelka.aicoding.space"
 }
