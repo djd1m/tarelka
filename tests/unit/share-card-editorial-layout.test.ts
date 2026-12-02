@@ -49,12 +49,12 @@ describe('honest density marker and editorial labels', () => {
     expect(svg).toContain('>204</text>');
     expect(svg).toContain('>203</text>');
     expect(svg).toContain('>73</text>');
-    expect(svg).toContain('8,12 ккал/г');
-    expect(svg).not.toContain('4,08 ккал/г');
-    expect(svg).not.toContain('3,66 ккал/г');
-    expect(svg).toContain('макс. ккал/г');
+    expect(svg).not.toContain('ккал/г');
+    expect(svg).not.toContain('8,12');
     expect(svg).not.toContain('★');
-    expect(svg.match(/d="M12 1\.8/g)).toHaveLength(2); // source-item vector and its visible legend
+    expect(svg.match(/d="M12 1\.8/g)).toHaveLength(1);
+    const tile = computeEditorialGeometry(3).ingredientRects[1]!;
+    expect(svg).toContain(`transform="translate(${tile.x + tile.width - 38} ${tile.y + 18}) scale(`);
     expect(svg).toContain('39,5 г');
     expect(svg).toContain('17,6 г');
   });

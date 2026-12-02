@@ -85,7 +85,6 @@ export interface EditorialCardGeometry {
   readonly titleRect: Rect;
   readonly dishNameY: number;
   readonly sourceLabelY: number;
-  readonly densityLegendY: number;
   readonly brandY: number;
 }
 
@@ -111,7 +110,6 @@ export function computeEditorialGeometry(itemCount: number = 3): EditorialCardGe
     titleRect: { x: SIDE_MARGIN, y: 1456, width: AVAILABLE_TEXT_WIDTH_PX, height: 72 },
     dishNameY: 1518,
     sourceLabelY: SOURCE_LABEL_Y,
-    densityLegendY: 1612,
     brandY: 1660,
   };
 }
@@ -242,7 +240,7 @@ function badgeMarkup(rect: Rect): string {
   `;
 }
 
-/** Vector marker, deliberately paired with a density label rather than a favourite action. */
+/** Small decorative marker for the item with the highest calorie density. */
 function densityStar(x: number, y: number, size: number): string {
   return `<path d="M12 1.8 15.1 8.1 22 9.1 17 14 18.2 20.9 12 17.6 5.8 20.9 7 14 2 9.1 8.9 8.1Z" transform="translate(${x} ${y}) scale(${size / 24})" fill="${DENSITY_ACCENT}" />`;
 }
@@ -270,16 +268,11 @@ function ingredientTilesMarkup(items: readonly ShareCardItem[], rects: readonly 
     const labelFactor = labelWidthFactor(item.label, 0.72, 0.43);
     const label = fitTextToWidth(item.label, rect.width - 36, compact ? 30 : 34, 24, labelFactor);
     const mass = fitTextToWidth(`${item.massG} г`, rect.width - 36, compact ? 26 : 29, 22, CHAR_WIDTH_FACTOR_TEXT);
-    const density = hasDensityMark(item) ? new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(item.kcalPerGram) : null;
-    const densityText = density === null ? null : `${density} ккал/г`;
-    const densityY = rect.y + (compact ? 145 : 187);
-    const densityWidth = densityText === null ? 0 : estimateTextWidthPx(densityText, 24, CHAR_WIDTH_FACTOR_TEXT);
-    const densityLeft = cx - (densityWidth + 32) / 2;
     return `${glassFrame(rect, 30)}
       <text x="${cx}" y="${rect.y + (compact ? 48 : 62)}" text-anchor="middle" font-family="${FONT_FAMILY_DISPLAY}" font-size="${number.fontSizePx}" font-weight="600" fill="${ITEM_GOLD}">${escapeSvgText(number.text)}</text>
       <text x="${cx}" y="${rect.y + (compact ? 85 : 109)}" text-anchor="middle" font-family="${FONT_FAMILY_TEXT}" font-size="${label.fontSizePx}" font-weight="500" fill="${INK_TILE}">${escapeSvgText(label.text)}</text>
       <text x="${cx}" y="${rect.y + (compact ? 117 : 150)}" text-anchor="middle" font-family="${FONT_FAMILY_TEXT}" font-size="${mass.fontSizePx}" fill="${MUTED}">${escapeSvgText(mass.text)}</text>
-      ${densityText === null ? '' : `${densityStar(densityLeft, densityY - 21, 22)}<text x="${densityLeft + 31}" y="${densityY}" font-family="${FONT_FAMILY_TEXT}" font-size="24" font-weight="500" fill="${DENSITY_ACCENT}">${escapeSvgText(densityText)}</text>`}`;
+      ${hasDensityMark(item) ? densityStar(rect.x + rect.width - 38, rect.y + 18, 22) : ''}`;
   }).join('\n');
 }
 
@@ -313,7 +306,6 @@ export function buildEditorialSvgOverlay(input: ShareCardRenderInput): string {
       <text x="${rect.x + 105}" y="${rect.y + 44}" text-anchor="middle" font-family="${FONT_FAMILY_DISPLAY}" font-size="${value.fontSizePx}" font-weight="700" fill="#211821">${escapeSvgText(value.text)}</text>
       <text x="${rect.x + 222}" y="${rect.y + 45}" font-family="${FONT_FAMILY_TEXT}" font-size="32" fill="${INK}">${macro.label}</text>`;
   }).join('\n');
-  const densityShown = input.items.slice(0, 5).some(hasDensityMark);
   const { scrimTop } = computePhotoLayout(input.items.length, fittedTitle.fontSizePx);
   const calorie = layout.calorieRect;
   return `<svg width="${CARD_WIDTH}" height="${CARD_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
@@ -331,7 +323,6 @@ export function buildEditorialSvgOverlay(input: ShareCardRenderInput): string {
     ${ingredientTilesMarkup(input.items, layout.ingredientRects)}
     <text x="${SIDE_MARGIN}" y="${layout.dishNameY}" font-family="${FONT_FAMILY_DISPLAY}" font-size="${fittedTitle.fontSizePx}" font-weight="800" fill="${INK}">${escapeSvgText(fittedTitle.text)}</text>
     <text x="${SIDE_MARGIN}" y="${layout.sourceLabelY}" font-family="${FONT_FAMILY_TEXT}" font-size="${source.fontSizePx}" fill="${MUTED}">${escapeSvgText(source.text)}</text>
-    ${densityShown ? `${densityStar(SIDE_MARGIN, layout.densityLegendY - 22, 24)}<text x="${SIDE_MARGIN + 34}" y="${layout.densityLegendY}" font-family="${FONT_FAMILY_TEXT}" font-size="24" fill="${MUTED}">макс. ккал/г</text>` : ''}
     ${input.badgeRendered ? `<text x="${SIDE_MARGIN}" y="${layout.brandY}" font-family="${FONT_FAMILY_DISPLAY}" font-size="25" font-weight="700" letter-spacing="3" fill="${ACCENT}">ТАРЕЛКА</text>` : ''}
   </svg>`;
 }

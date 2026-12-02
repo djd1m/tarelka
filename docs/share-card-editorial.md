@@ -5,8 +5,9 @@ calories with three vertical macro chips, separate ingredient tiles (1–3 colum
 4/5 items use two rows), readable dish/source footer. Brand badge remains at64/64.
 The original food and snapshot nutrition remain intact. No image/model generation.
 
-A small vector star paired with numeric kcal/g and the legend “макс. ккал/г” marks
-highest energy density, not largest portion calories. Density comes from the immutable
+A small vector star alone marks highest energy density, not largest portion calories.
+Per user correction, no numerical density or explanatory legend is displayed.
+Density comes from the immutable
 per100g source snapshot, including complete weighted component snapshots. Unknown,
 zero-mass, unmatched or nonfinite source data suppresses a global maximum claim.
 Compare the full original list before card truncation; equal maxima can share the mark.
@@ -31,3 +32,7 @@ Independent agent reran92 relevant card tests and confirmed the207px shipped-fon
 word raster; the badge width allowance208px preserves the original radius padding.
 Existing font-missing mutation, contrast3:1 and raster-bound thresholds remain intact;
 footer probes moved to the new title position. Native375px previews for1/3/5 items checked.
+
+Star-only refinement: numeric density and the footer legend removed at the owner's
+request. A single small star sits in the marked ingredient tile's top-right corner.
+Affected renderer checks41/41, TypeScript and scoped ESLint PASS.
