@@ -248,13 +248,12 @@ describe('страж ADR-001: число берётся из базы, а не �
   });
 
   /**
-   * ТРЕТЬЯ реализация порта (DEC-A-045/046): та же граница, что у `live.ts` выше —
-   * `provider/openrouter.ts` — второе место, где схема реально уходит НАРУЖУ (тело запроса
-   * OpenRouter, `response_format.json_schema.schema`).
+   * OpenAI-совместимые адаптеры используют общую схему для исходящих запросов
+   * OpenRouter и Requesty: `response_format.json_schema.schema`.
    */
-  it('производственная JSON-схема openrouter.ts не содержит kcal/calories/protein/fat/carbs КАК КЛЮЧ (испытано мутацией)', async () => {
+  it('общая JSON-схема адаптеров не содержит kcal/calories/protein/fat/carbs КАК КЛЮЧ (испытано мутацией)', async () => {
     const provider = await readAll('apps/recognizer/src/provider');
-    const openrouter = provider.find(({ file }) => file.endsWith('provider/openrouter.ts'));
+    const openrouter = provider.find(({ file }) => file.endsWith('provider/openai-compatible.ts'));
     expect(openrouter).toBeDefined();
 
     // Зелёный на РЕАЛЬНОМ файле: разрешённое `model_estimate_kcal` не флагуется.

@@ -60,6 +60,25 @@ export function loadRecognizerConfig(env: EnvSource = process.env): RecognizerCo
       );
     }
 
+    const requestyApiKey = optionalText(env.REQUESTY_API_KEY);
+    if (modelProvider === 'requesty' && requestyApiKey === undefined) {
+      fail(new ConfigError(
+        'REQUESTY_API_KEY',
+        env.REQUESTY_API_KEY === undefined ? 'missing' : 'empty',
+        'при N4_MODEL_PROVIDER=requesty распознавание требует отдельного ключа Requesty',
+      ));
+    }
+    let requestyBaseUrl: string | undefined;
+    if (modelProvider === 'requesty') {
+      requestyBaseUrl = attempt(fail, () => {
+        const baseUrl = requireText('REQUESTY_BASE_URL', env.REQUESTY_BASE_URL, 'адрес API Requesty должен быть задан явно');
+        if (baseUrl !== 'https://router.requesty.ai/v1' && baseUrl !== 'https://router.requesty.ai/v1/') {
+          throw new ConfigError('REQUESTY_BASE_URL', 'invalid', 'поддерживается только HTTPS API Requesty: https://router.requesty.ai/v1');
+        }
+        return baseUrl.replace(/\/$/, '');
+      }, '');
+    }
+
     return {
       databaseUrl: attempt(
         fail,
@@ -98,6 +117,8 @@ export function loadRecognizerConfig(env: EnvSource = process.env): RecognizerCo
       modelProvider,
       anthropicApiKey,
       openrouterApiKey,
+      requestyApiKey,
+      requestyBaseUrl,
     };
   });
 }

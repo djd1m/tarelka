@@ -7,7 +7,7 @@
  * эскалация), другой носитель. Добавление варианта в это множество НЕ означает включение
  * на живых пользователях — граница согласия описана у самого адаптера.
  */
-export const MODEL_PROVIDERS = ['fake', 'live', 'openrouter'] as const;
+export const MODEL_PROVIDERS = ['fake', 'live', 'openrouter', 'requesty'] as const;
 export type ModelProvider = (typeof MODEL_PROVIDERS)[number];
 
 /** Три потолка вызовов модели (ADR-007). Ни один не имеет значения по умолчанию. */
@@ -74,4 +74,7 @@ export interface RecognizerConfig {
   readonly anthropicApiKey: string | undefined;
   /** Пусто законно ТОЛЬКО при `modelProvider !== 'openrouter'`; при `openrouter` старт уже отказал. */
   readonly openrouterApiKey: string | undefined;
+  /** Обязателен при `modelProvider === 'requesty'`; не передаётся API или web. */
+  readonly requestyApiKey?: string;
+  readonly requestyBaseUrl?: string;
 }

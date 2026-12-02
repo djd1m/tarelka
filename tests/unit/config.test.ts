@@ -196,6 +196,47 @@ describe('валидатор конфигурации recognizer', () => {
     expect(config.anthropicApiKey).toBeUndefined();
   });
 
+  it('requesty требует собственный непустой ключ и не использует ключ OpenRouter', () => {
+    for (const key of [undefined, '', '   ']) {
+      const error = refusalFor(() => loadRecognizerConfig({
+        ...FULL_RECOGNIZER_ENV,
+        N4_MODEL_PROVIDER: 'requesty',
+        REQUESTY_API_KEY: key,
+        REQUESTY_BASE_URL: 'https://router.requesty.ai/v1',
+        OPENROUTER_API_KEY: 'different-provider-key',
+      }));
+      expect(error.variables).toContain('REQUESTY_API_KEY');
+    }
+    const config = loadRecognizerConfig({
+      ...FULL_RECOGNIZER_ENV,
+      N4_MODEL_PROVIDER: 'requesty',
+      REQUESTY_API_KEY: 'requesty-test-key',
+      REQUESTY_BASE_URL: 'https://router.requesty.ai/v1',
+    });
+    expect(config.modelProvider).toBe('requesty');
+    expect(config.requestyApiKey).toBe('requesty-test-key');
+    expect(config.openrouterApiKey).toBeUndefined();
+    expect(config.requestyBaseUrl).toBe('https://router.requesty.ai/v1');
+  });
+
+  it('requesty требует HTTPS base URL без передачи ключа другому хосту', () => {
+    for (const baseUrl of [undefined, '', 'http://router.requesty.ai/v1', 'https://other.example/v1', 'https://router.requesty.ai/v1?token=x']) {
+      const error = refusalFor(() => loadRecognizerConfig({
+        ...FULL_RECOGNIZER_ENV,
+        N4_MODEL_PROVIDER: 'requesty',
+        REQUESTY_API_KEY: 'requesty-test-key',
+        REQUESTY_BASE_URL: baseUrl,
+      }));
+      expect(error.variables).toContain('REQUESTY_BASE_URL');
+    }
+    expect(loadRecognizerConfig({
+      ...FULL_RECOGNIZER_ENV,
+      N4_MODEL_PROVIDER: 'requesty',
+      REQUESTY_API_KEY: 'requesty-test-key',
+      REQUESTY_BASE_URL: 'https://router.requesty.ai/v1/',
+    }).requestyBaseUrl).toBe('https://router.requesty.ai/v1');
+  });
+
   it('отсутствие любой из четырёх переменных S3 валит старт воркера', () => {
     for (const name of ['S3_ENDPOINT', 'S3_REGION', 'S3_FORCE_PATH_STYLE', 'S3_BUCKET', 'S3_ACCESS_KEY', 'S3_SECRET_KEY']) {
       expect(refusalFor(() => loadRecognizerConfig(withoutVariable(FULL_RECOGNIZER_ENV, name))).variables, name).toEqual([name]);

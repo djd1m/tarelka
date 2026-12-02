@@ -216,7 +216,7 @@ describe('поставщик модели openrouter', () => {
    * валить ЗАГРУЗКУ МОДУЛЯ, а не только совпадать с шаблоном в тексте файла.
    */
   it('расхождение JSON-схемы с MODEL_RESPONSE_SCHEMA валит загрузку модуля (испытано мутацией, реальный импорт)', async () => {
-    const sourcePath = fileURLToPath(new URL('../../apps/recognizer/src/provider/openrouter.ts', import.meta.url));
+    const sourcePath = fileURLToPath(new URL('../../apps/recognizer/src/provider/openai-compatible.ts', import.meta.url));
     const providerDir = path.dirname(sourcePath);
     const original = await readFile(sourcePath, 'utf8');
 

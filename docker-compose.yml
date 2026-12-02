@@ -167,7 +167,7 @@ services:
       S3_BUCKET: ${S3_BUCKET:-}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
-      # Выбор реализации адаптера. Закрытый набор значений принадлежит КОДУ (fake | live),
+      # Выбор реализации адаптера: fake | live | openrouter | requesty.
       # переменная только выбирает. Безопасное значение по умолчанию — fake: оно не тратит денег.
       N4_MODEL_PROVIDER: ${N4_MODEL_PROVIDER:-fake}
       # Ключа на этой машине нет (DEC-A-009). Пустое значение законно при N4_MODEL_PROVIDER=fake
@@ -177,6 +177,9 @@ services:
       # при N4_MODEL_PROVIDER != openrouter, обязано валить старт при openrouter — проверку
       # делает код `apps/recognizer/src/env.ts`, не compose.
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # Только recognizer отправляет фотографии в Requesty; ключ не нужен другим сервисам.
+      REQUESTY_API_KEY: ${REQUESTY_API_KEY:-}
+      REQUESTY_BASE_URL: ${REQUESTY_BASE_URL:-}
       N4_SCAN_LIMIT_USER: ${N4_SCAN_LIMIT_USER:?потолок на пользователя не задан}
       N4_SCAN_LIMIT_DAY: ${N4_SCAN_LIMIT_DAY:?суточный потолок попыток не задан}
       N4_ESCALATION_LIMIT_DAY: ${N4_ESCALATION_LIMIT_DAY:?суточный потолок эскалаций не задан}

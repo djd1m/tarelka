@@ -263,6 +263,14 @@ describe('поставщик модели', () => {
     expect(() => selectModelProvider({ ...OPENROUTER_CONFIG, openrouterApiKey: 'sk-or-test-value' })).toThrow(/ImageFetcher/);
   });
 
+  it('requesty выбирается только с собственным ключом и ImageFetcher', () => {
+    const config = loadRecognizerConfig({ ...BASE_ENV, N4_MODEL_PROVIDER: 'requesty', REQUESTY_API_KEY: 'requesty-test-key', REQUESTY_BASE_URL: 'https://router.requesty.ai/v1' });
+    expect(() => selectModelProvider({ ...config, requestyApiKey: undefined }, STUB_IMAGES)).toThrow(/REQUESTY_API_KEY/);
+    expect(() => selectModelProvider({ ...config, requestyBaseUrl: undefined }, STUB_IMAGES)).toThrow(/REQUESTY_BASE_URL/);
+    expect(() => selectModelProvider(config)).toThrow(/ImageFetcher/);
+    expect(selectModelProvider(config, STUB_IMAGES).kind).toBe('requesty');
+  });
+
   it('выбор live БЕЗ ImageFetcher отказывает явно, а не откладывает отказ до первого задания', () => {
     // Прежняя редакция этого места (`foundation`) утверждала, что живой поставщик НЕ
     // реализован и бросает `LiveProviderNotImplemented`. Утверждение снято слиянием — не

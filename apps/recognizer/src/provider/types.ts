@@ -18,6 +18,8 @@
 // молча превысит общий бюджет. Арифметика бюджета — фича `scan-pipeline`; здесь порт
 // обязан лишь ЧЕСТНО отказать по названному дедлайну.
 
+import type { ModelProvider as ModelProviderKind } from '@n4/shared';
+
 /** Идентификаторы моделей канона §6 (ADR-004). Закрытый набор живёт в КОДЕ. */
 export const MODEL_IDS = ['haiku-4.5', 'sonnet-5'] as const;
 export type ModelId = (typeof MODEL_IDS)[number];
@@ -126,7 +128,7 @@ export class ModelDeadlineExceeded extends Error {
 }
 
 export interface ModelProvider {
-  readonly kind: 'fake' | 'live' | 'openrouter';
+  readonly kind: ModelProviderKind;
   recognize(request: ModelRequest): Promise<ModelResponse>;
 }
 

@@ -15,6 +15,7 @@
 
 import { writeSync } from 'node:fs';
 import type { Logger } from '@n4/shared';
+import type { ModelProvider } from '../provider/types.js';
 
 export type ModelCallOutcomeValue = 'ok' | 'failed' | 'timeout' | 'late' | 'unknown';
 
@@ -42,8 +43,7 @@ export function logModelCallStart(
     readonly fence: number;
     readonly callNo: 1 | 2;
     readonly model: string;
-    /** `ModelProvider['kind']` — ТРЕТЬЯ реализация `openrouter` добавлена DEC-A-045/046. */
-    readonly mode: 'fake' | 'live' | 'openrouter';
+    readonly mode: ModelProvider['kind'];
     readonly day: string;
   },
   target?: ModelCallLogFd,
