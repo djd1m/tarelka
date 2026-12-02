@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "as_of": "2026-12-02",
+  "language": "ru",
+  "source_revision": "4ebe218c1895ad887a4ed3c2044924d0268a57a2",
+  "scope": "модели, payload, попытки, исходные параметры стоимости; не полный P&L",
+  "sources": [
+    {
+      "id": "requesty-primary",
+      "url": "https://www.requesty.ai/models/google/gemini-3.5-flash-lite",
+      "kind": "официальный каталог Requesty",
+      "observed_on": "2026-12-02",
+      "facts": [
+        "ID google/gemini-3.5-flash-lite",
+        "USD/1M input 0.30; output 2.50; cache read 0.03",
+        "цены upstream, Requesty добавляет 5%",
+        "ID закреплён за deployment, без provider failover"
+      ]
+    },
+    {
+      "id": "requesty-escalation",
+      "url": "https://www.requesty.ai/models/vertex/gemini-3.8-flash",
+      "kind": "официальный каталог Requesty",
+      "observed_on": "2026-12-02",
+      "facts": [
+        "ID vertex/gemini-3.8-flash",
+        "текущая скидка 50%: USD/1M input 0.75; output 3.75; cache read 0.075",
+        "обычный list: 1.50; 7.50; 0.15",
+        "Requesty добавляет 5%; pinned deployment без provider failover"
+      ]
+    },
+    {
+      "id": "requesty-models-api",
+      "url": "https://router.requesty.ai/v1/models",
+      "documentation_url": "https://docs.requesty.ai/api-reference/endpoint/models-list",
+      "kind": "read-only authenticated GET из recognizer, только whitelist метаданных двух моделей",
+      "observed_on": "2026-12-02",
+      "http_status": 200,
+      "secrets_exported": false,
+      "inference_performed": false,
+      "raw_response_persisted": false,
+      "unit_interpretation": "input_price/cached_price/output_price USD на один токен; умножены на 1000000; совпадают с upstream catalog, 5% учитывается отдельно"
+    },
+    {
+      "id": "google-pricing",
+      "url": "https://aistudio.google.com/docs/pricing",
+      "original_url": "https://ai.google.dev/gemini-api/docs/pricing",
+      "kind": "официальный Google Gemini Developer API pricing, cross-check, не замена фактического Vertex route",
+      "observed_on": "2026-12-02",
+      "facts": [
+        "Gemini 3.5 Flash-Lite input text/image/video/audio 0.30; output включая thinking 2.50; cache read 0.03 USD/1M",
+        "Gemini 3.8 Flash: 0.75/3.75/0.075 до 2026-12-31 включительно; 1.50/7.50/0.15 с 2027-01-01"
+      ]
+    },
+    {
+      "id": "requesty-fee",
+      "url": "https://www.requesty.ai/pricing",
+      "kind": "официальная политика PAYG",
+      "observed_on": "2026-12-02",
+      "facts": [
+        "PAYG model cost plus 5%; no minimum spend",
+        "индивидуальный billing plan и invoice этого аккаунта не проверены"
+      ]
+    },
+    {
+      "id": "requesty-reasoning",
+      "url": "https://docs.requesty.ai/features/reasoning",
+      "kind": "официальная документация",
+      "observed_on": "2026-12-02",
+      "facts": [
+        "reasoning tokens оплачиваются как output",
+        "Vertex low преобразуется в budget 1024; Google AI Studio low передаётся как effort; budget не равно фактическому usage"
+      ]
+    },
+    {
+      "id": "requesty-cache",
+      "url": "https://docs.requesty.ai/features/auto-caching",
+      "kind": "официальная документация",
+      "observed_on": "2026-12-02",
+      "page_last_modified": "2026-11-09",
+      "facts": [
+        "Gemini implicit cache может работать без auto_cache",
+        "реальная доля cache hit для Тарелки неизвестна"
+      ]
+    },
+    {
+      "id": "google-image",
+      "url": "https://aistudio.google.com/docs/image-understanding#token-calculation",
+      "original_url": "https://ai.google.dev/gemini-api/docs/image-understanding",
+      "kind": "официальная документация, только принцип, не измерение этих routes",
+      "observed_on": "2026-12-02",
+      "facts": [
+        "изображения тарифицируются через input tokens; Gemini 3 media_resolution меняет выделенный token budget",
+        "точное преобразование Requesty image_url без detail/media_resolution в billed image tokens для двух ID не проверено; общий пример 258 tokens/tile не использован как точный для Gemini 3.5/3.8"
+      ]
+    },
+    {
+      "id": "requesty-completions",
+      "url": "https://docs.requesty.ai/api-reference/endpoint/chat-completions-create",
+      "kind": "официальная документация",
+      "observed_on": "2026-12-02",
+      "facts": [
+        "response usage содержит prompt_tokens, completion_tokens, total_tokens, cost; текущий адаптер приложения их не сохраняет"
+      ]
+    }
+  ],
+  "models": [
+    {
+      "role": "primary",
+      "application_alias": "haiku-4.5",
+      "requesty_id": "google/gemini-3.5-flash-lite",
+      "api_created": 1784646726,
+      "api_updated": 1787843415,
+      "api_pricing_usd_per_token": {
+        "input_price": 3e-07,
+        "cached_price": 3e-08,
+        "output_price": 2.5e-06
+      },
+      "prompt_tokens_threshold": 0,
+      "usd_per_million_current": {
+        "input": 0.3,
+        "output": 2.5,
+        "cache_read": 0.03
+      },
+      "usd_per_million_budget": {
+        "input": 0.3,
+        "output": 2.5,
+        "cache_read": 0.03
+      },
+      "context_window": 1048576,
+      "max_output_tokens_catalog": 65535,
+      "max_tokens_request": 4096,
+      "supports_vision": true,
+      "supports_vision_inline": true,
+      "supports_vision_url": true,
+      "supports_caching": true,
+      "supports_reasoning": true,
+      "reasoning_effort_request": "low",
+      "supported_reasoning_efforts": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    {
+      "role": "escalation",
+      "application_alias": "sonnet-5",
+      "requesty_id": "vertex/gemini-3.8-flash",
+      "api_created": 1788307200,
+      "api_updated": 1788365728,
+      "api_pricing_usd_per_token": {
+        "input_price": 7.5e-07,
+        "cached_price": 7.5e-08,
+        "output_price": 3.75e-06
+      },
+      "prompt_tokens_threshold": 0,
+      "usd_per_million_current": {
+        "input": 0.75,
+        "output": 3.75,
+        "cache_read": 0.075
+      },
+      "usd_per_million_budget": {
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.15
+      },
+      "current_discount": 0.5,
+      "google_promo_valid_through": "2026-12-31",
+      "google_regular_from": "2027-01-01",
+      "vertex_note": "Для точного Vertex billing источником служит Requesty; дата смены подтверждена отдельно Google Developer pricing.",
+      "context_window": 1048576,
+      "max_output_tokens_catalog": 65535,
+      "max_tokens_request": 4096,
+      "supports_vision": true,
+      "supports_vision_inline": true,
+      "supports_vision_url": true,
+      "supports_caching": true,
+      "supports_reasoning": true,
+      "reasoning_effort_request": "low",
+      "supported_reasoning_efforts": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ]
+    }
+  ],
+  "billing": {
+    "currency": "USD",
+    "rates_include_requesty_fee": false,
+    "payg_markup_assumption": 0.05,
+    "actual_account_plan_verified": false,
+    "balance_or_invoice_accessed": false,
+    "foreign_payment_fee_parameter": "f_pay",
+    "fx_spread_parameter": "f_fx",
+    "vat_or_nonrecoverable_tax_parameter": "v",
+    "fixed_topup_fee_rub_parameter": "a",
+    "fx_rub_per_usd_parameter": "X, берётся из общего отчёта, отдельно от банковского spread",
+    "note": "Не предполагать BYOK или индивидуальную скидку только по наличию REQUESTY_API_KEY."
+  },
+  "payload": {
+    "method": "POST",
+    "endpoint": "https://router.requesty.ai/v1/chat/completions",
+    "system_message": false,
+    "user_prompt": "Определи ингредиенты и массу порции на фото. Не оценивай калорийность как результат — только как model_estimate_kcal.",
+    "image_count": 1,
+    "image_format": "inline data:image/jpeg;base64",
+    "image_max_dimension_px": 1568,
+    "jpeg_quality_initial": 85,
+    "image_max_bytes": 5242880,
+    "image_detail": null,
+    "media_resolution": null,
+    "response_format": "strict json_schema",
+    "max_items": 12,
+    "max_candidates_each": 3,
+    "client_retry": 0,
+    "normalization_deadline_ms": 3000,
+    "model_call_deadline_ms": 25000,
+    "scan_task_budget_ms": 30000,
+    "escalation_min_remaining_ms": 8000,
+    "escalation_condition": "primary confidence<0.6, достаточное время и квота",
+    "calls_per_normal_pipeline_min": 1,
+    "calls_per_normal_pipeline_max": 2
+  },
+  "production_whitelisted_config": {
+    "recognizer": {
+      "N4_MODEL_PROVIDER": "requesty",
+      "REQUESTY_BASE_URL": "https://router.requesty.ai/v1",
+      "N4_SCAN_LIMIT_USER": 10,
+      "N4_SCAN_LIMIT_DAY": 3000,
+      "N4_ESCALATION_LIMIT_DAY": 600
+    },
+    "api": {
+      "N4_SCAN_LIMIT_USER": 10,
+      "N4_SCAN_LIMIT_PRO": 100,
+      "N4_SCAN_LIMIT_DAY": 3000,
+      "N4_ESCALATION_LIMIT_DAY": 600
+    }
+  },
+  "quota_interpretation": {
+    "global_budget_units_day": 3000,
+    "escalation_budget_units_day": 600,
+    "escalation_also_consumes_global_and_user": true,
+    "regular_global_constraint": "P+E<=3000; E<=600; E<=P",
+    "maximum_cost_mix_if_escalation_costlier": {
+      "primary": 2400,
+      "escalation": 600
+    },
+    "pro_escalation_caveat": "API применяет Pro100 при primary, recognizer использует статический user10 при escalation; Pro лимит не пересчитывается в recognizeScan."
+  },
+  "observations": {
+    "logs": {
+      "window_requested_hours": 720,
+      "retention_verified": false,
+      "events": 2,
+      "start_count": 1,
+      "outcome_count": 1,
+      "outcomes": {
+        "ok": 1
+      },
+      "first_event_utc": "2026-12-02T19:00:10.876Z",
+      "last_event_utc": "2026-12-02T19:00:13.074Z",
+      "primary_count": 1,
+      "escalation_count": 0,
+      "input_tokens_observations": 0,
+      "output_tokens_observations": 0,
+      "interpretation": "только доступные логи текущего контейнера, не полный billed workload"
+    },
+    "db": {
+      "query_mode": "BEGIN READ ONLY; aggregate SELECT; ROLLBACK",
+      "window_days": 30,
+      "scans": 4,
+      "status_counts": {
+        "done": 3,
+        "failed": 1
+      },
+      "escalated": 0,
+      "attempt_no_gt_1": 0,
+      "lease_fence_gt_1": 0,
+      "first_scan_utc": "2026-12-02T17:16:09.890Z",
+      "last_scan_utc": "2026-12-02T19:00:07.648Z",
+      "token_columns_in_recognition": false
+    },
+    "no_inference_no_photo_no_user_text_no_ids_exported": true,
+    "measurement_gaps": [
+      "Нет репрезентативной истории спроса, free/pro cohorts или доли escalation.",
+      "Adapter discard usage; log input/output поля optional и здесь не передаются.",
+      "Не установлена тарификация конкретных failed/timeout/late запросов.",
+      "Нет invoice/balance сверки, top-up fees, VAT и реального FX spread.",
+      "Нет точной image tokenization для фактических двух routes."
+    ]
+  },
+  "token_scenarios": [
+    {
+      "name": "экономный",
+      "basis": "допущение, не measured usage",
+      "input_tokens_each_call": 2000,
+      "output_tokens_each_call_including_reasoning": 500,
+      "escalation_fraction": 0.1,
+      "cache_hit_fraction": 0,
+      "extra_billable_attempts_factor_without_reserve": 1,
+      "retry_and_failed_calls_reserve_assumed": 0.1,
+      "usd_primary_with_5pct": 0.0019425,
+      "usd_escalation_regular_with_5pct": 0.0070875,
+      "usd_per_scan_regular_without_reserve": 0.00265125,
+      "usd_per_scan_promo_without_reserve": 0.002296875,
+      "usd_per_scan_regular_with_10pct_reserve": 0.002916375,
+      "usd_per_scan_promo_with_10pct_reserve": 0.0025265625,
+      "rub_per_scan_regular_with_10pct_reserve_at_cbr": 0.2421801545625,
+      "quota_units_per_scan_with_10pct_reserve": 1.21
+    },
+    {
+      "name": "плановый",
+      "basis": "допущение, не measured usage",
+      "input_tokens_each_call": 2000,
+      "output_tokens_each_call_including_reasoning": 1500,
+      "escalation_fraction": 0.1,
+      "cache_hit_fraction": 0,
+      "extra_billable_attempts_factor_without_reserve": 1,
+      "retry_and_failed_calls_reserve_assumed": 0.1,
+      "usd_primary_with_5pct": 0.0045675,
+      "usd_escalation_regular_with_5pct": 0.0149625,
+      "usd_per_scan_regular_without_reserve": 0.00606375,
+      "usd_per_scan_promo_without_reserve": 0.005315625,
+      "usd_per_scan_regular_with_10pct_reserve": 0.006670125,
+      "usd_per_scan_promo_with_10pct_reserve": 0.0058471875,
+      "rub_per_scan_regular_with_10pct_reserve_at_cbr": 0.5538971851875,
+      "quota_units_per_scan_with_10pct_reserve": 1.21
+    },
+    {
+      "name": "нагруженный",
+      "basis": "допущение, не measured usage",
+      "input_tokens_each_call": 4000,
+      "output_tokens_each_call_including_reasoning": 3000,
+      "escalation_fraction": 0.2,
+      "cache_hit_fraction": 0,
+      "extra_billable_attempts_factor_without_reserve": 1,
+      "retry_and_failed_calls_reserve_assumed": 0.1,
+      "usd_primary_with_5pct": 0.009135,
+      "usd_escalation_regular_with_5pct": 0.029925,
+      "usd_per_scan_regular_without_reserve": 0.01512,
+      "usd_per_scan_promo_without_reserve": 0.0121275,
+      "usd_per_scan_regular_with_10pct_reserve": 0.016632,
+      "usd_per_scan_promo_with_10pct_reserve": 0.01334025,
+      "rub_per_scan_regular_with_10pct_reserve_at_cbr": 1.381146228,
+      "quota_units_per_scan_with_10pct_reserve": 1.32
+    },
+    {
+      "name": "max-output-два-вызова",
+      "basis": "допущение, не measured usage",
+      "input_tokens_each_call": 4000,
+      "output_tokens_each_call_including_reasoning": 4096,
+      "escalation_fraction": 1,
+      "cache_hit_fraction": 0,
+      "extra_billable_attempts_factor_without_reserve": 1,
+      "retry_and_failed_calls_reserve_assumed": 0.1,
+      "usd_primary_with_5pct": 0.012012,
+      "usd_escalation_regular_with_5pct": 0.038556,
+      "usd_per_scan_regular_without_reserve": 0.050568,
+      "usd_per_scan_promo_without_reserve": 0.03129,
+      "usd_per_scan_regular_with_10pct_reserve": 0.0556248,
+      "usd_per_scan_promo_with_10pct_reserve": 0.034419,
+      "rub_per_scan_regular_with_10pct_reserve_at_cbr": 4.6191668292,
+      "quota_units_per_scan_with_10pct_reserve": 2.2
+    }
+  ],
+  "workload_assumptions_30days": {
+    "free_scan_demand": [
+      30,
+      90,
+      300
+    ],
+    "pro_scan_demand": [
+      90,
+      300,
+      900,
+      3000
+    ],
+    "note": "Это спрос на первичные scans, не наблюдение; 300 free/3000 Pro доступны только при отсутствии дополнительных списаний user-квоты. Суточная концентрация и статический recognizer limit могут снизить достижимое число."
+  },
+  "formulas": {
+    "per_attempt_usd": "(I_uncached*p_in + I_cached*p_cache + O_including_reasoning*p_out)/1e6 * (1+m)",
+    "per_submitted_scan_usd": "k_p*C_primary + e*k_e*C_escalation; k=1 для обычного single pipeline, failed attempts включены в N",
+    "per_successful_scan_usd": "total billed attempt cost / number of successful scans, а не только стоимость успешных вызовов",
+    "rub": "C_usd*X*(1+f_pay)*(1+f_fx)*(1+v)+allocated_topup_fee_rub",
+    "daily_budget_usd": "2400*C_primary + 600*C_escalation при P+E<=3000, E<=600 и одинаковых сценарных tokens",
+    "planning_with_reserve": "(C_primary + e*C_escalation)*(1+r), r=0.10 assumed, не существующий автоматический retry приложения; quota units=(1+e)*(1+r)"
+  },
+  "code_sources": [
+    "apps/recognizer/src/provider/requesty.ts",
+    "apps/recognizer/src/provider/openai-compatible.ts",
+    "apps/recognizer/src/photo/normalize.ts",
+    "apps/recognizer/src/recognize/recognize-scan.ts",
+    "apps/recognizer/src/observability/model-call-log.ts",
+    "apps/recognizer/src/lease.ts",
+    "packages/shared/src/domain/enums.ts",
+    "packages/db/src/quota.ts",
+    "apps/api/src/subscription/is-pro.ts",
+    "apps/api/src/routes/scans.ts",
+    "packages/db/migrations/001_init.sql"
+  ],
+  "fx_reference": {
+    "rub_per_usd": 83.0415,
+    "date": "2026-12-02",
+    "source": "https://www.cbr.ru/currency_base/daily/?UniDbQuery.Posted=True&UniDbQuery.To=02.12.2026",
+    "verification": "проверен координатором исследования по официальному ЦБ",
+    "budget_sensitivities_rub_per_usd": [
+      100,
+      120
+    ],
+    "bank_spread_included": false
+  }
+}

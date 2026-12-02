@@ -1,0 +1,60 @@
+{
+  "as_of": "2026-12-02",
+  "status": "completed_conditional_planning",
+  "app_source_commit": "4ebe218c1895ad887a4ed3c2044924d0268a57a2",
+  "reference": "https://github.com/djd1m/clipmkr/tree/main/docs/research/unit-economics-20261026",
+  "team": [
+    {
+      "role": "Cloud.ru rates, sizing and retention",
+      "agent": "economics_cloud"
+    },
+    {
+      "role": "Requesty/Google rates and workload",
+      "agent": "economics_models"
+    },
+    {
+      "role": "Independent financial/arithmetic review",
+      "agent": "economics_reference_review"
+    },
+    {
+      "role": "Coordination, model and publication",
+      "agent": "root"
+    }
+  ],
+  "review_type": "independent Codex roles; no cross-model claim",
+  "actual_model_id": null,
+  "usage_or_cost_of_research": null,
+  "checks": {
+    "all_json_parsed": true,
+    "independent_arithmetic_rows": 482,
+    "csv_scenario_rows": 432,
+    "independent_review": "conditional PASS",
+    "local_links_reviewed": 34,
+    "capacity_benchmark_run": false,
+    "paid_inference_calls": 0,
+    "production_mutations": false,
+    "cloud_resources_created": false
+  },
+  "measurement_limits": [
+    "Token counts, paid/free activity and conversion are assumptions",
+    "Production sample and idle memory are not representative peak load",
+    "Merchant contract, receipt VAT/net composition and funding FX unknown",
+    "Non-positive margin has no finite break-even",
+    "Quota envelope is not a throughput or SLA proof",
+    "Current recognizer Pro escalation uses static10 user/IP quota"
+  ],
+  "artifact_sha256_before_this_manifest": {
+    "inputs.json": "1d39f15b38afc9cb951b4febfe78831af5e8d337cdbcaf21cdf6b050cfaec992",
+    "independent-check.py": "90be40be03585be388b4de7a186e322455fee7f3b1d9efddde8284dd1bedb5c3",
+    "calculate.py": "a49ee7f151ec3d778888570db4279bd0c082b63cae46dd242596f86515a838f9",
+    "review.md": "3fcfe5dc1e547e1ffaa4f830f987f821c38a99402a86f4e52f33fc640c4de323",
+    "infra-pricing-sources.json": "7b474d131097cbfc4a54a4941efac03b247e43c5ea64ae633ff51af60932395e",
+    "model-pricing-sources.json": "94bcf9898f8c6bb471501799e3daf62d3905b9af8a2cd0ce87d94bcb85ac5e21",
+    "scenarios.csv": "82760728ef4db22056a6f58f94ae6df4835bd6f2867ee3fb0245a10b6d09a37d",
+    "final-calculations.json": "b7b3dfda21951f6cca8aefbd70c993a9719217fafccff9b67dccaa1ccef5403c",
+    "infra-pricing.md": "aa7a113a87d378538b5ee6b8deeb34c013028947d8a2573afea50fa6da4c61de",
+    "README.md": "0189346deb68f6777c5aea0265e4df39c16ea2c16ff08290367be3f9e072998b",
+    "model-pricing.md": "46bbc3688b78024d388107ca4758f89bc18c3b3dd2aee5d681293e1abb3e2de6",
+    "methodology.md": "abc17adaf18ca5534feb3df98a992d86b7b67d59ce060524260c1c741202c0c4"
+  }
+}

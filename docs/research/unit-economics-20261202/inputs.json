@@ -1,0 +1,143 @@
+{
+  "as_of": "2026-12-02",
+  "source_commit": "4ebe218c1895ad887a4ed3c2044924d0268a57a2",
+  "period_days": 30,
+  "status": "conditional planning; no capacity benchmark or measured token billing",
+  "money": {
+    "price_rub": 1000,
+    "processor_fee_rate": 0.0427,
+    "receipt_rate": 0.01,
+    "receipt_min_rub": 0.65,
+    "receipt_vat_rate": 0,
+    "blogger_share_of_processor_net": 0.5,
+    "blogger_paid_share": 1,
+    "income_tax_rate": 0.06,
+    "other_fixed_rub": 0,
+    "note": "Tax6% is a sensitivity assumption, not the owner tax regime. Processor4.27% is public reference card tariff including VAT of fee; merchant contract and receipt VAT unknown. Receipt expense is separate from processor-only net in the base model.",
+    "commission_basis": "processor_net"
+  },
+  "fx": {
+    "spot_rub_per_usd": 83.0415,
+    "funding_spread_rate": 0,
+    "source": "https://www.cbr.ru/currency_base/daily/?UniDbQuery.Posted=True&UniDbQuery.To=02.12.2026",
+    "stress_rub_per_usd": [
+      83.0415,
+      100,
+      120
+    ]
+  },
+  "models": {
+    "requesty_markup": 0.05,
+    "extra_billable_attempts_rate": 0.1,
+    "cache_discount_used": false,
+    "primary_input_usd_per_million": 0.3,
+    "primary_output_usd_per_million": 2.5,
+    "escalation_input_usd_per_million": 1.5,
+    "escalation_output_usd_per_million": 7.5,
+    "escalation_promo_input_usd_per_million": 0.75,
+    "escalation_promo_output_usd_per_million": 3.75,
+    "profiles": {
+      "lean": {
+        "input_tokens": 2000,
+        "output_tokens_including_reasoning": 500,
+        "escalation_fraction": 0.1
+      },
+      "planning": {
+        "input_tokens": 2000,
+        "output_tokens_including_reasoning": 1500,
+        "escalation_fraction": 0.1
+      },
+      "stress": {
+        "input_tokens": 4000,
+        "output_tokens_including_reasoning": 3000,
+        "escalation_fraction": 0.2
+      }
+    },
+    "note": "All token counts/fractions/10% attempts reserve are scenarios. Usage body is currently discarded; production sample is not a representative cost measurement. No inference calls for this research."
+  },
+  "infra": {
+    "hours": 720,
+    "ssd_rub_per_gib_hour": 0.01586,
+    "ipv4_rub_per_hour": 0.2074,
+    "backup_rub_per_gib_hour": 0.005856,
+    "backup_full_disk_equivalents": 1,
+    "vm_profiles": {
+      "pilot": {
+        "vcpu": 2,
+        "ram_gib": 4,
+        "disk_gib": 60,
+        "compute_rub_per_hour": 2.9707
+      },
+      "growth": {
+        "vcpu": 4,
+        "ram_gib": 8,
+        "disk_gib": 80,
+        "compute_rub_per_hour": 5.9414
+      }
+    },
+    "vat_included": true,
+    "promotions_used": false
+  },
+  "s3": {
+    "storage_rub_per_gib_month": 1.83915,
+    "get_rub_per_1000": 0.03294,
+    "put_rub_per_1000": 0.1098,
+    "egress_rub_per_gib": 1.1712,
+    "vm_egress_rub_per_gib": 3.93081544704,
+    "original_mib": 2,
+    "normalized_mib": 0.5,
+    "photo_retention_days": 32,
+    "card_mib": 0.35,
+    "cards_per_scan": 0.2,
+    "card_views_per_card": 3,
+    "analysis_month": 12,
+    "storage_stock_method": "end-of-month upper planning bound: permanent cards accumulated12cohorts; not a steady state",
+    "base64_expansion": 1.3333333333333333,
+    "get_versioning_checks_per_scan": 2,
+    "free_egress_allowance_deducted": false,
+    "note": "S3/VM egress conservative full tariff with no allowance/temporary waiver. VM0.00366RUB per MB uses decimalMB upper conversion3.93081544704RUB/GiB; MB convention unconfirmed, sensitivity exceeds binaryMB case by4.86%. Result view downloads one normalized image. Current VM egress is temporarily not charged per FAQ; long-run full price modeled.",
+    "owner_photo_views_per_scan": 1
+  },
+  "quotas": {
+    "primary_plus_escalation_calls_per_day": 3000,
+    "escalation_calls_per_day": 600,
+    "free_calls_per_day": 10,
+    "pro_primary_calls_per_day": 100,
+    "note": "Primary and escalation both consume shared global/user/IP quota; recognizer escalation still uses10/user/IP even forPro. Scenario quota checks are optimistic feasibility ceilings, not performance or quality acceptance. Shared IP and uneven daily peaks can bind earlier."
+  },
+  "workloads": {
+    "light": {
+      "paid_scans_per_month": 90,
+      "free_scans_per_month": 30
+    },
+    "planning": {
+      "paid_scans_per_month": 300,
+      "free_scans_per_month": 90
+    },
+    "active": {
+      "paid_scans_per_month": 900,
+      "free_scans_per_month": 150
+    },
+    "advertised_maximum": {
+      "paid_scans_per_month": 3000,
+      "free_scans_per_month": 300
+    }
+  },
+  "conversion_rates": [
+    0.01,
+    0.03,
+    0.05,
+    0.1,
+    0.15,
+    0.2,
+    0.3,
+    0.5,
+    1.0
+  ],
+  "reference": {
+    "url": "https://github.com/djd1m/clipmkr/tree/main/docs/research/unit-economics-20261026",
+    "readme_git_blob": "35cc7560fa05407069b249b2d5ec52c7126c6aa5",
+    "summary_git_blob": "60d6e39a010369b5101b81df8ae7d00cd5634dc9",
+    "reuse": "Method only: dated rates, workload assumptions, marginal vs fixed costs, free cohort, reproducible artifact, independent arithmetic review."
+  }
+}

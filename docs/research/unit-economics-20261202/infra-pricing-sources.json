@@ -1,0 +1,314 @@
+{
+  "as_of": "2026-12-02",
+  "currency": "RUB",
+  "language": "ru",
+  "vat_included": true,
+  "vat_percent": 22,
+  "comparison_hours": 720,
+  "calendar_december_hours": 744,
+  "promotions_deducted": false,
+  "free_tier_deducted": false,
+  "sources": [
+    {
+      "id": "compute_tariff",
+      "title": "Тарифы Evolution Compute",
+      "url": "https://cloud.ru/documents/tariffs/evolution/evolution-compute",
+      "pdf_url": "https://cdn.cloud.ru/docs/legal/tariffs/evolution/current-version/evolution-compute.pdf",
+      "version": "261014",
+      "effective_date": "2026-10-14",
+      "vat_percent": 22,
+      "verified": "Открыты текущие официальные HTML и PDF; PDF 3 страницы, строки 18/27/85/88",
+      "pdf_sha256": "a459226e73c8db4dc650307f3f07d99d9f17be31e0e22cd65c7a360dc1685dc5",
+      "pdf_bytes": 336452,
+      "retrieved_date": "2026-12-02"
+    },
+    {
+      "id": "s3_tariff",
+      "title": "Тарифы Evolution Object Storage",
+      "url": "https://cloud.ru/documents/tariffs/evolution/object-storage",
+      "pdf_url": "https://cdn.cloud.ru/docs/legal/tariffs/evolution/current-version/object-storage.pdf",
+      "version": "260918",
+      "effective_date": "2026-09-28",
+      "vat_percent": 22,
+      "verified": "Текущая официальная HTML таблица; PDF скачан для hash, web PDF parser отказал, локального pdftotext нет",
+      "pdf_sha256": "ace90f9a2414418e85a34a23e27611bd2c2cebbe8d30b356b962d1b2b62f9f33",
+      "pdf_bytes": 143824,
+      "retrieved_date": "2026-12-02"
+    },
+    {
+      "id": "backup_billing",
+      "url": "https://cloud.ru/docs/backup-evolution/ug/topics/pricing",
+      "receipt": "Суммарный объем копий, ГБ·ч, время до секунды; ставка из текущего тарифа",
+      "retrieved_date": "2026-12-02"
+    },
+    {
+      "id": "ip_billing",
+      "url": "https://cloud.ru/docs/public-ip/ug/topics/pricing",
+      "receipt": "Аренда IP с момента существования в проекте, включая неназначенный адрес",
+      "retrieved_date": "2026-12-02"
+    },
+    {
+      "id": "vm_network",
+      "url": "https://cloud.ru/docs/virtual-machines/ug/topics/faq__traffic-tariff",
+      "receipt": "Трафик VM временно не тарифицируется; ресурс VM/диск/IP/sNAT платный",
+      "retrieved_date": "2026-12-02"
+    },
+    {
+      "id": "cpu_guarantee",
+      "url": "https://cloud.ru/docs/virtual-machines/ug/topics/concepts__overcommitment",
+      "receipt": "100% гарантирует все время ядра; 30%/10% делят физический CPU",
+      "retrieved_date": "2026-12-02"
+    },
+    {
+      "id": "s3_billing",
+      "url": "https://cloud.ru/docs/s3e/ug/topics/pricing",
+      "receipt": "Почасовой максимум хранения; платный интернет-egress; GetBucketVersioning относится к GET; free квоты общие организации; примеры операций в час имеют неоднозначность",
+      "retrieved_date": "2026-12-02"
+    },
+    {
+      "id": "s3_terms",
+      "url": "https://cloud.ru/documents/contracts/terms-of-service/evolution/object-storage/description-object-storage",
+      "receipt": "STANDARD две копии/две площадки; SINGLE одна; хранение ГБ·месяц, запросы и трафик суммарные за период",
+      "retrieved_date": "2026-12-02"
+    },
+    {
+      "id": "s3_units",
+      "url": "https://cloud.ru/docs/s3e/ug/topics/monitoring__monitoring-metrics",
+      "receipt": "Хранение и исходящий трафик переводятся bytes/1073741824 в ГБ; внутренний трафик Evolution выделен отдельной метрикой",
+      "retrieved_date": "2026-12-02"
+    }
+  ],
+  "rates": {
+    "compute_2vcpu_4gb_rub_hour": 2.9707,
+    "compute_4vcpu_8gb_rub_hour": 5.9414,
+    "cpu_guarantee_percent": 100,
+    "ssd_nvme_rub_gb_hour": 0.01586,
+    "public_ipv4_rub_hour": 0.2074,
+    "backup_rub_gb_hour": 0.005856,
+    "s3_standard_rub_gib_month": 1.83915,
+    "s3_single_rub_gib_month": 1.1346,
+    "s3_get_head_rub_1000": 0.03294,
+    "s3_put_post_list_rub_1000": 0.1098,
+    "s3_egress_rub_gib": 1.1712,
+    "vm_egress_current_rub_gb": 0,
+    "vm_egress_tariff_rub_mb_sensitivity": 0.00366,
+    "vm_egress_conservative_rub_mib": 0.00366,
+    "vm_egress_conservative_rub_gib_binary_assumption": 3.74784,
+    "vm_egress_10tb_quota_verified": false
+  },
+  "vm_candidates": [
+    {
+      "id": "pilot_2_4_60",
+      "vcpu": 2,
+      "ram_gb": 4,
+      "ssd_gb": 60,
+      "ipv4_count": 1,
+      "backup_budget_gb": 60,
+      "compute_720_rub": 2138.904,
+      "ssd_720_rub": 685.152,
+      "ipv4_720_rub": 149.328,
+      "backup_720_rub": 252.9792,
+      "without_backup_720_rub": 2973.384,
+      "with_backup_720_rub": 3226.3632,
+      "with_backup_744_rub": 3333.90864,
+      "backup_3_disks_720_rub": 3732.3216
+    },
+    {
+      "id": "candidate_4_8_80",
+      "vcpu": 4,
+      "ram_gb": 8,
+      "ssd_gb": 80,
+      "ipv4_count": 1,
+      "backup_budget_gb": 80,
+      "compute_720_rub": 4277.808,
+      "ssd_720_rub": 913.536,
+      "ipv4_720_rub": 149.328,
+      "backup_720_rub": 337.3056,
+      "without_backup_720_rub": 5340.672,
+      "with_backup_720_rub": 5677.9776,
+      "with_backup_744_rub": 5867.24352,
+      "backup_3_disks_720_rub": 6352.5888
+    }
+  ],
+  "observed_runtime": {
+    "sample_window_utc": "2026-12-02T20:24:00Z/2026-12-02T20:29:00Z",
+    "method": "Один docker stats --no-stream только n4-tarelka; агрегатные SELECT; du/find счетчики без имен файлов",
+    "idle_only": true,
+    "host_shared_limit_gib": 11.68,
+    "containers": [
+      {
+        "name": "api",
+        "memory_mib": 78.95,
+        "cpu_percent": 0
+      },
+      {
+        "name": "web",
+        "memory_mib": 98.21,
+        "cpu_percent": 0
+      },
+      {
+        "name": "recognizer",
+        "memory_mib": 92.15,
+        "cpu_percent": 0.09
+      },
+      {
+        "name": "proxy",
+        "memory_mib": 15.27,
+        "cpu_percent": 0.05
+      },
+      {
+        "name": "db",
+        "memory_mib": 33.91,
+        "cpu_percent": 0.15
+      }
+    ],
+    "total_memory_mib": 318.49,
+    "database_bytes": 16342039,
+    "postgres_directory_kib": 72048,
+    "postgres_wal_kib": 32776,
+    "postgres_file_count": 1402,
+    "food_item_rows": 7928,
+    "photo_rows": 4,
+    "photo_present": 4,
+    "photo_original_bytes_present": 720491,
+    "photo_normalized_bytes_present": 472250,
+    "share_card_rows": 2,
+    "share_card_active": 2,
+    "recognition_rows": 4,
+    "queued_recognition_rows": 0,
+    "card_bytes_observed": null,
+    "image_sizes_bytes": [
+      270761567,
+      279490550,
+      267135698,
+      38597653,
+      116087053
+    ],
+    "production_source_equals_head_verified": false
+  },
+  "code_evidence": {
+    "source_commit": "4ebe218c1895ad887a4ed3c2044924d0268a57a2",
+    "compose": "docker-compose.yml",
+    "limits": "packages/shared/src/domain/enums.ts",
+    "api_decode": "apps/api/src/photo/decode-check.ts",
+    "normalization": "apps/recognizer/src/photo/normalize.ts",
+    "worker": "apps/recognizer/src/worker.ts",
+    "photo_expiry": "apps/api/src/routes/scans.ts",
+    "purge": "apps/recognizer/src/photo/purge-expired.ts",
+    "purge_timer": "apps/recognizer/src/bootstrap.ts",
+    "card_render": "apps/api/src/share/render-card-image.ts",
+    "card_create": "apps/api/src/share/create-share-card.ts",
+    "orphan_purge": "apps/api/src/photo/purge-orphans.ts",
+    "erasure": "apps/recognizer/src/consent/erasure-job.ts",
+    "delete_versioning_check": "packages/shared/src/storage/photo-s3-client.ts",
+    "s3_setup": "docs/operations/cloudru-s3.md"
+  },
+  "sizing": {
+    "gpu_required": false,
+    "worker_jobs_concurrent_per_process": 1,
+    "api_global_decode_or_render_concurrency_limit_found": false,
+    "compose_memory_limits_found": false,
+    "compose_log_rotation_found": false,
+    "build_outside_runtime_assumed": true,
+    "max_decode_pixels": 50000000,
+    "max_original_bytes": 12582912,
+    "max_normalized_bytes": 5242880,
+    "normalized_long_edge_px": 1568,
+    "card_width": 1080,
+    "card_height": 1920,
+    "max_raw_decode_rgb_bytes": 150000000,
+    "max_raw_decode_rgba_bytes": 200000000,
+    "users_per_vm": null,
+    "load_test_performed": false,
+    "ha": false
+  },
+  "s3_assumptions": {
+    "endpoint": "https://s3.cloud.ru",
+    "bucket_private": true,
+    "region_from_project_docs": "ru-central-1",
+    "live_bucket_config_checked": false,
+    "class": "STANDARD",
+    "bytes_per_gib": 1073741824,
+    "bytes_per_mib": 1048576,
+    "nominal_photo_ttl_days": 30,
+    "budget_photo_ttl_days": 32,
+    "ttl_hard_bound_under_failures": false,
+    "share_card_ttl_days": null,
+    "global_storage_steady_state_exists": false,
+    "original_mib": 2,
+    "normalized_mib": 0.5,
+    "card_mib": 0.35,
+    "card_create_fraction": 0.2,
+    "example_scans_per_30days": 10000,
+    "put_per_scan_base": 2.2,
+    "get_per_scan_root_simplification": 5,
+    "get_formula": "4 + extra_model_calls_per_scan + owner_normalized_reads_per_scan + card_fraction + card_fraction*views_per_card",
+    "put_formula": "2 + card_fraction",
+    "s3_payload_mib_per_scan_formula": "original_mib*(1+card_fraction) + normalized_mib*(1+extra_model_calls_per_scan+owner_normalized_reads_per_scan) + card_mib*card_fraction*views_per_card",
+    "egress_treatment": "Основной консервативный сценарий: все прочитанные S3 байты по полной ставке без10ТБ; VM outgoing отдельно по0.00366руб/МБ приbinaryMB assumption. Текущий FAQ VM подтверждает временную нулевую стоимость; этот фактический вариант показать отдельно. Внутренний S3->VM может не являться интернет-egress, классификация маршрута не подтверждена.",
+    "vm_outgoing_formula_mib_per_scan": "normalized_mib*4/3*(1+extra_model_calls_per_scan) + normalized_mib*owner_normalized_reads_per_scan + card_mib*card_fraction*views_per_card",
+    "vm_outgoing_sensitivity_example": {
+      "extra_model_calls_per_scan": 0.1,
+      "owner_normalized_reads_per_scan": 1,
+      "views_per_card": 3,
+      "mib_per_scan": 1.4433333333333334,
+      "rub_per_scan_at_full_rate": 0.0052827648,
+      "rub_per_10000_scans_at_full_rate": 52.827648,
+      "scope": "Изображения Requesty base64 + normalized владельцу + карточки зрителям; без прочих HTML/JSON/static/protocol overhead",
+      "current_faq_rub_per_scan": 0
+    }
+  },
+  "storage_cohorts_example": {
+    "month_days": 30,
+    "months": 12,
+    "year_days": 360,
+    "starts_empty": true,
+    "uniform_arrivals": true,
+    "photo_plateau_gib": 26.041666666666668,
+    "card_growth_gib_per_month": 0.68359375,
+    "photo_average_multiplier_month1": 0.5,
+    "photo_average_multiplier_month2": 1.0644444444444445,
+    "photo_average_multiplier_month3plus": 1.0666666666666667,
+    "card_average_cohort_multiplier_formula": "m - 0.5",
+    "card_month_end_cohort_multiplier_formula": "m",
+    "month1": {
+      "average_gib": 12.548828125,
+      "end_gib": 25.09765625,
+      "storage_rub": 23.07917724609375
+    },
+    "month3": {
+      "average_gib": 27.750651041666668,
+      "end_gib": 28.092447916666668,
+      "storage_rub": 51.037609863281254
+    },
+    "month6": {
+      "average_gib": 29.801432291666668,
+      "end_gib": 30.143229166666668,
+      "storage_rub": 54.80930419921875
+    },
+    "month12": {
+      "average_gib": 33.90299479166667,
+      "end_gib": 34.24479166666667,
+      "storage_rub": 62.35269287109376
+    },
+    "year1_storage_rub": 639.7112890625001,
+    "operations_10k_root_simplification_rub": 4.0626,
+    "excludes": [
+      "API operations",
+      "egress",
+      "SQL backup objects",
+      "retained versions",
+      "orphan card excess",
+      "failed/repeated requests"
+    ]
+  },
+  "open_questions": [
+    "Пик native RSS/CPU и p95 под допустимыми 50Мпикс файлами и одновременными upload/render не измерен",
+    "Размер обычной карточки и среднее фото не измерены на репрезентативной выборке",
+    "Нет подтверждения классификации публичного s3.cloud.ru->Evolution VM как внутреннего трафика",
+    "Нет TTL share cards; object keys не удаляются вместе со строками erasure",
+    "Рабочая политика backup и восстановление PostgreSQL не проверены",
+    "S3 документы имеют неоднозначные почасовые примеры для операций/трафика; бюджет использует полные ставки",
+    "Единица IP egress MB не подтверждена, чувствительность указана для decimal иbinary"
+  ]
+}
