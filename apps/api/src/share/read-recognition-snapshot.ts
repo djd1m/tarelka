@@ -18,14 +18,10 @@
 // не поле внутри `source_snapshot` (там его нет). Итог позиции: `kcal = round(mass_g / 100 ×
 // kcal_per_100g)`, макронутриенты — так же, с округлением до одного знака.
 //
-// Составное блюдо (`parts[]`, PC-08) НЕ обрабатывается этим файлом СОЗНАТЕЛЬНО, а не по
-// недосмотру: РЕАЛЬНЫЙ `persistedItem` сегодня помечает такую позицию `unmatched: true`
-// (`matched?.foodItemId === null` — верно и для «не найдено», и для «составное, части не на
-// верхнем уровне»), то есть код, обрабатывающий `parts[]`, был бы МЁРТВЫМ — недостижимым при
-// текущем контракте `unmatched` и непроверяемым на реальных данных. Добавление такого кода без
-// возможности его исполнить нарушило бы `guard-must-be-able-to-fail.md` (недоказанная защита не
-// есть защита). Координатор заводит это отдельно при слиянии `source-and-correct`, если та фича
-// действительно материализует составные блюда через `parts[]` с `unmatched: false`.
+// Итоги составных блюд (`parts[]`, PC-08) здесь пока не добавляются: существующий сборщик
+// принимает только позиции с полным верхним source_snapshot. Плотность частей читается
+// отдельно для сравнения ВСЕЙ тарелки, чтобы скрытая составная позиция не давала ложную
+// звезду видимому продукту. Это не меняет состав, итоги или охват карточки.
 //
 // Реализация здесь СЧИТАЕТ по этому контракту сама (агрегация "сумма по совпавшим позициям" и
 // выбор "верхней" позиции для имени/источника карточки остаются решением ЭТОГО файла, как и
@@ -40,7 +36,7 @@
 // проверяет именно это для файлов этой фичи.
 
 import type { DbClient, DbPool } from '@n4/db';
-import type { Kcal, Macro } from '@n4/shared';
+import type { Kcal, Macro, ShareCardItem } from '@n4/shared';
 
 interface RawSourceSnapshot {
   readonly source?: string;
@@ -66,12 +62,17 @@ interface RawRecognitionItem {
   readonly massG?: number;
   readonly source_snapshot?: RawSourceSnapshot | null;
   readonly sourceSnapshot?: RawSourceSnapshot | null;
+  readonly parts?: readonly {
+    readonly share: number;
+    readonly sourceSnapshot?: RawSourceSnapshot | null;
+    readonly source_snapshot?: RawSourceSnapshot | null;
+  }[];
 }
 
 export interface RecognitionCardSnapshot {
   readonly dishName: string;
   /** Состав блюда — ВСЕ сопоставленные позиции, в порядке убывания калорийности (OWN-013). */
-  readonly items: readonly { readonly label: string; readonly massG: number; readonly kcal: number }[];
+  readonly items: readonly ShareCardItem[];
   readonly kcalTotal: Kcal;
   readonly proteinTotal: Macro;
   readonly fatTotal: Macro;
@@ -93,6 +94,32 @@ const SOURCE_DISPLAY_NAME: Record<string, string> = {
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+/** Density never divides rounded portion kcal by mass, so portion corrections cannot change it. */
+function calorieDensity(item: RawRecognitionItem): number | null {
+  const massG = item.mass_g ?? item.massG;
+  if (item.unmatched === true || typeof massG !== 'number' || !Number.isFinite(massG) || massG <= 0) return null;
+  const perGram = (snapshot: RawSourceSnapshot | null | undefined): number | null => {
+    const kcal = snapshot?.kcal_per_100g ?? snapshot?.kcalPer100g;
+    return typeof kcal === 'number' && Number.isFinite(kcal) && kcal >= 0 ? kcal / 100 : null;
+  };
+  if (item.parts !== undefined) {
+    if (!Array.isArray(item.parts) || item.parts.length === 0) return null;
+    let shareSum = 0;
+    let density = 0;
+    for (const part of item.parts) {
+      if (part === null || typeof part !== 'object' || typeof part.share !== 'number' || !Number.isFinite(part.share) || part.share <= 0) return null;
+      const partDensity = perGram(part.sourceSnapshot ?? part.source_snapshot);
+      if (partDensity === null) return null;
+      shareSum += part.share;
+      density += part.share * partDensity;
+    }
+    // Same share-sum invariant as expandRecipeParts; never normalize incomplete parts.
+    return Math.abs(shareSum - 1) <= 0.001 && Number.isFinite(density) ? density : null;
+  }
+  if ((item.food_item_id ?? item.foodItemId ?? null) === null) return null;
+  return perGram(item.source_snapshot ?? item.sourceSnapshot);
 }
 
 /**
@@ -130,8 +157,7 @@ function addNutrition(a: ItemNutrition, b: ItemNutrition): ItemNutrition {
   return { kcal: a.kcal + b.kcal, protein: a.protein + b.protein, fat: a.fat + b.fat, carb: a.carb + b.carb };
 }
 
-/** Число ОДНОЙ (несоставной) позиции — см. комментарий файла о том, почему `parts[]` здесь
- *  сознательно не обрабатывается. */
+/** Existing portion-calorie coverage is preserved; density metadata is computed separately. */
 function computeItemNutrition(item: RawRecognitionItem): ItemNutrition | null {
   const massG = item.mass_g ?? item.massG ?? 0;
   return nutritionFromSnapshot(item.source_snapshot ?? item.sourceSnapshot, massG);
@@ -175,14 +201,18 @@ export function composeDishName(labels: readonly string[]): string {
  * обычный отказ маршрута.
  */
 export function computeCardSnapshotFromItems(items: readonly RawRecognitionItem[]): RecognitionCardSnapshot | null {
-  type Contribution = { readonly item: RawRecognitionItem; readonly nutrition: ItemNutrition };
+  const densities = items.map(calorieDensity);
+  const maximumDensity = densities.length > 0 && densities.every((density) => density !== null)
+    ? Math.max(...densities as number[]) : null;
+  type Contribution = { readonly item: RawRecognitionItem; readonly nutrition: ItemNutrition; readonly kcalPerGram: number | null; readonly highestCalorieDensity: boolean };
   const contributions: Contribution[] = [];
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     if (item.unmatched === true) continue;
     if ((item.food_item_id ?? item.foodItemId ?? null) === null) continue;
     const nutrition = computeItemNutrition(item);
     if (nutrition === null) continue; // нечего посчитать — позиция не участвует, не нулём
-    contributions.push({ item, nutrition });
+    const density = densities[index] ?? null;
+    contributions.push({ item, nutrition, kcalPerGram: density, highestCalorieDensity: maximumDensity !== null && maximumDensity > 0 && density !== null && Math.abs(density - maximumDensity) <= 1e-9 });
   }
   if (contributions.length === 0) return null;
 
@@ -213,6 +243,8 @@ export function computeCardSnapshotFromItems(items: readonly RawRecognitionItem[
       label: c.item.label_ru ?? c.item.labelRu ?? '',
       massG: c.item.mass_g ?? c.item.massG ?? 0,
       kcal: c.nutrition.kcal,
+      kcalPerGram: c.kcalPerGram,
+      highestCalorieDensity: c.highestCalorieDensity,
     }));
 
   return {

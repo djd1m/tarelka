@@ -61,6 +61,9 @@ export function buildCardPayload(input: BuildCardPayloadInput & Record<string, u
       label: sanitizeForCardText(item.label, ITEM_LABEL_MAX_LEN),
       massG: Math.max(0, Math.round(item.massG)),
       kcal: Math.max(0, Math.round(item.kcal)),
+      // Whitelist optional dish metadata without changing legacy item shapes.
+      ...(item.kcalPerGram === undefined ? {} : { kcalPerGram: typeof item.kcalPerGram === 'number' && Number.isFinite(item.kcalPerGram) && item.kcalPerGram >= 0 ? item.kcalPerGram : null }),
+      ...(item.highestCalorieDensity === undefined ? {} : { highestCalorieDensity: item.highestCalorieDensity === true && typeof item.kcalPerGram === 'number' && Number.isFinite(item.kcalPerGram) && item.kcalPerGram > 0 }),
     })),
     kcal,
     proteinG,

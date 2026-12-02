@@ -34,7 +34,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CARD_WIDTH, computeCardGeometry } from '../../apps/api/src/share/render-card-image.js';
+import { computeCardGeometry, computeEditorialGeometry } from '../../apps/api/src/share/render-card-image.js';
 
 const PROJECT_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const HARNESS_SCRIPT = join(PROJECT_ROOT, 'tests/unit/fixtures/render-card-harness.ts');
@@ -126,7 +126,8 @@ describe('карточка шеринга: на растре ЕСТЬ видим
       // зависит: если Dockerfile перестанет класть шрифты, обе сцены станут одинаковыми, и
       // отношение схлопнется — страж покраснеет по той самой причине, ради которой написан.
       const geometry = computeCardGeometry();
-      const dishNameRegion = { left: 60, top: geometry.heroBaselineY - 120, width: CARD_WIDTH - 120, height: 110 };
+      const title = computeEditorialGeometry(2).titleRect;
+      const dishNameRegion = { left: title.x, top: title.y, width: title.width, height: title.height };
       const tileRegion = geometry.tileRects[0]!;
       const tileBox = { left: tileRegion.x, top: tileRegion.y, width: tileRegion.width, height: tileRegion.height };
 

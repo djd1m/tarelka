@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import {
   renderCardImage,
   computeCardGeometry,
+  computeEditorialGeometry,
   BADGE_TEXT_WIDTH_PX,
   CARD_WIDTH,
 } from '../../apps/api/src/share/render-card-image.js';
@@ -82,9 +83,9 @@ describe('текст помещается в свои границы (измер
         { label: 'помидор', massG: 120, kcal: 22 },
         { label: 'огурец', massG: 95, kcal: 14 },
       ]);
-      const { heroBaselineY } = computeCardGeometry();
-      // Полоса всего текстового блока: название, состав, герой, источник.
-      const rightmost = await rightmostLightPixel(card, heroBaselineY - 320, 420);
+      const editorial = computeEditorialGeometry(3);
+      // Название и источник теперь в footer под ингредиентными плитками.
+      const rightmost = await rightmostLightPixel(card, editorial.titleRect.y, editorial.sourceLabelY + 28 - editorial.titleRect.y);
       expect(rightmost).toBeGreaterThan(0);
       expect(rightmost).toBeLessThanOrEqual(CARD_WIDTH - SIDE_MARGIN);
     },

@@ -14,6 +14,10 @@ export interface ShareCardItem {
   readonly label: string;
   readonly massG: number;
   readonly kcal: number;
+  /** Energy density from the recognition's immutable food snapshots, not rounded portion kcal. */
+  readonly kcalPerGram?: number | null;
+  /** True for every known maximum; omitted/false when the whole plate cannot be compared. */
+  readonly highestCalorieDensity?: boolean;
 }
 
 export interface ShareCardRenderInput {

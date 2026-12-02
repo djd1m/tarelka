@@ -1,26 +1,7 @@
-// `RenderCardImage` (02_pseudocode.md) — композиция фото + SVG-оверлей в JPEG 1080×1920
-// через `sharp` (уже зависимость проекта, `03_architecture.md` — второго рендерера не заводится).
-//
-// ПЕРЕРАБОТКА ОБЛИКА (OWN-013, 16.09.2026). Прежняя карточка: фото в верхних 70%, чёрный блок
-// снизу, бейдж — белая непрозрачная плашка в правом верхнем углу. Владелец на живой карточке:
-// «бейдж смотрится ОЧЕНЬ убого». Разобрано роем, четыре находки легли в основу новой раскладки:
-//
-//   1. БЕЗОПАСНАЯ ЗОНА Stories. Верхние и нижние ~250 px холста 1080×1920 перекрыты интерфейсом
-//      Instagram/Telegram (аватар, полоса прогресса, поле ответа). Прежний бейдж стоял на y = 24 —
-//      то есть был НЕ ВИДЕН в сторис вообще, ради чего и существовал. Весь читаемый слой теперь
-//      живёт внутри [SAFE_TOP, SAFE_BOTTOM].
-//   2. ФОТО ВО ВЕСЬ КАДР + НАПРАВЛЕННЫЙ ЗАТЕМНИТЕЛЬ. Тёмная плашка на треть карточки — приём
-//      2015 года; современная практика overlay-карточек — градиент, затемняющий РОВНО ту зону,
-//      где лежит текст.
-//   3. СТЕКЛО, А НЕ ПЛАШКА. Бейдж — матовое стекло: подложка делается РАЗМЫТИЕМ САМОГО ФОТО под
-//      ней (`sharp.blur`), сверху полупрозрачная заливка и тонкая светлая обводка. В SVG этого
-//      не сделать (`backdrop-filter` librsvg не знает), поэтому стекло собирается композицией
-//      слоёв ДО оверлея — см. `frostedPillLayers`.
-//   4. ИЕРАРХИЯ «ЧИСЛО-ГЕРОЙ». Первым читается ккал, затем состав блюда, затем макросы, и
-//      самым мелким — строка источника («мелкий шрифт доверия»).
-//
-// Инвариант бейджа из FR-3 (высота ≤ 8% холста, непересечение с числами) сохранён и по-прежнему
-// проверяется тестом по геометрии — он стал строже: бейдж теперь 4% вместо 8%.
+// Native 1080×1920 share card: source photo, glass calorie panel, vertical macro chips,
+// ingredient tiles and an explicit energy-density legend. Only the original photograph is
+// resized/cropped; glass extracts and blurs that same image. Badge position and contrast
+// remain the owner-approved 64px offsets and the existing darkened photo-glass treatment.
 
 import type { ShareCardItem, ShareCardRenderInput } from '@n4/shared';
 import { escapeSvgText } from '@n4/shared';
@@ -54,16 +35,15 @@ const BADGE_GAP = 14;
 const BADGE_TEXT = 'Тарелка';
 const BADGE_TEXT_FONT_PX = 38;
 
-/** Текстовый блок снизу: состав → герой → макросы → источник. */
-export const SOURCE_LABEL_Y = SAFE_BOTTOM - 8;
-const MACRO_CHIP_HEIGHT = 92;
-const MACRO_CHIP_GAP = 14;
-const MACRO_ROW_Y = SOURCE_LABEL_Y - MACRO_CHIP_HEIGHT - 46;
-const HERO_BASELINE_Y = MACRO_ROW_Y - 42;
-const HERO_FONT_PX = 132;
-const ITEM_LINE_HEIGHT = 52;
-const ITEM_FONT_PX = 34;
+/** Editorial footer stays inside the historical readable Stories region. */
+export const SOURCE_LABEL_Y = 1570;
 const DISH_NAME_FONT_PX = 58;
+const HERO_FONT_PX = 116;
+const GRID_BOTTOM = 1436;
+const GRID_GAP = 16;
+const INK_TILE = '#F9EDD6';
+const ITEM_GOLD = '#FFD077';
+const DENSITY_ACCENT = '#FF79AA';
 
 export const SOURCE_LABEL_MIN_FONT_PX = 16;
 export const SOURCE_LABEL_START_FONT_PX = 26;
@@ -98,16 +78,48 @@ function badgeWidth(): number {
  * Бейдж — сверху слева с равными отступами; числа — внизу: диапазоны Y не пересекаются
  * по построению, а не «на глаз» (`04_refinement.md`, «Стражи…»).
  */
-export function computeCardGeometry(): CardGeometry {
+export interface EditorialCardGeometry {
+  readonly calorieRect: Rect;
+  readonly macroRects: readonly Rect[];
+  readonly ingredientRects: readonly Rect[];
+  readonly titleRect: Rect;
+  readonly dishNameY: number;
+  readonly sourceLabelY: number;
+  readonly densityLegendY: number;
+  readonly brandY: number;
+}
+
+/** One to five source items: at most three columns, short second row centred. */
+export function computeEditorialGeometry(itemCount: number = 3): EditorialCardGeometry {
+  const count = Math.max(1, Math.min(5, Math.trunc(itemCount) || 1));
+  const columns = Math.min(3, count);
+  const rows = Math.ceil(count / 3);
+  const height = rows === 1 ? 208 : 164;
+  const gridTop = GRID_BOTTOM - rows * height - (rows - 1) * GRID_GAP;
+  const width = Math.floor((AVAILABLE_TEXT_WIDTH_PX - (columns - 1) * GRID_GAP) / columns);
+  const ingredientRects = Array.from({ length: count }, (_, index): Rect => {
+    const row = Math.floor(index / 3);
+    const inRow = Math.min(3, count - row * 3);
+    const rowWidth = inRow * width + (inRow - 1) * GRID_GAP;
+    return { x: Math.floor((CARD_WIDTH - rowWidth) / 2) + (index % 3) * (width + GRID_GAP), y: gridTop + row * (height + GRID_GAP), width, height };
+  });
+  const statsTop = gridTop - 260;
+  return {
+    calorieRect: { x: SIDE_MARGIN, y: statsTop, width: 392, height: 236 },
+    macroRects: [0, 1, 2].map((index) => ({ x: 480, y: statsTop + index * 84, width: CARD_WIDTH - SIDE_MARGIN - 480, height: 68 })),
+    ingredientRects,
+    titleRect: { x: SIDE_MARGIN, y: 1456, width: AVAILABLE_TEXT_WIDTH_PX, height: 72 },
+    dishNameY: 1518,
+    sourceLabelY: SOURCE_LABEL_Y,
+    densityLegendY: 1612,
+    brandY: 1660,
+  };
+}
+
+export function computeCardGeometry(itemCount: number = 3): CardGeometry {
+  const layout = computeEditorialGeometry(itemCount);
   const badgeRect: Rect = { x: SIDE_MARGIN, y: SIDE_MARGIN, width: badgeWidth(), height: BADGE_HEIGHT };
-  const chipWidth = Math.floor((CARD_WIDTH - 2 * SIDE_MARGIN - 2 * MACRO_CHIP_GAP) / 3);
-  const tileRects: Rect[] = [0, 1, 2].map((i) => ({
-    x: SIDE_MARGIN + i * (chipWidth + MACRO_CHIP_GAP),
-    y: MACRO_ROW_Y,
-    width: chipWidth,
-    height: MACRO_CHIP_HEIGHT,
-  }));
-  return { badgeRect, tileRects, heroBaselineY: HERO_BASELINE_Y, sourceLabelY: SOURCE_LABEL_Y };
+  return { badgeRect, tileRects: layout.macroRects, heroBaselineY: layout.calorieRect.y + 142, sourceLabelY: SOURCE_LABEL_Y };
 }
 
 function rectsOverlap(a: Rect, b: Rect): boolean {
@@ -148,12 +160,14 @@ export function estimateTextWidthPx(text: string, fontSizePx: number, factor: nu
 /**
  * Ширина слова «Тарелка» в Unbounded 700 на 38 px — ЗАМЕРЕНА, а не оценена: это константа
  * бренда, она не меняется от карточки к карточке, и пилюля обязана обнимать её точно.
- * 180 px — сам текст, плюс 4 px на `letter-spacing="0.5"` у семи знаков: интервал добавляется
+ * С текущими shipped variable fonts (02.12.2026) измеренный растр занимает 208 px,
+ * включая `letter-spacing="0.5"`; прежняя константа 184 оставляла слово ближе радиуса
+ * правого торца. Строгий raster-страж и сам отступ сохранены. Интервал добавляется
  * ПОСЛЕ каждого глифа, включая последний, и без него замер оказывается на 3-4 px короче
  * фактического растра. Тест `share-card-text-fits` перемеряет это растром и падает, если
  * поменялись шрифт, кегль, интервал или само слово.
  */
-export const BADGE_TEXT_WIDTH_PX = 184;
+export const BADGE_TEXT_WIDTH_PX = 208;
 
 export interface FittedText {
   readonly text: string;
@@ -228,103 +242,97 @@ function badgeMarkup(rect: Rect): string {
   `;
 }
 
-/** Состав блюда: «название · масса» слева, ккал справа. Не больше того, что дал `buildCardPayload`. */
-function itemsMarkup(items: readonly ShareCardItem[], topY: number): string {
-  return items
-    .map((item, i) => {
-      const y = topY + i * ITEM_LINE_HEIGHT;
-      const left = fitTextToWidth(`${item.label} · ${item.massG} г`, AVAILABLE_TEXT_WIDTH_PX - 160, ITEM_FONT_PX, 24, CHAR_WIDTH_FACTOR_TEXT);
-      return `
-        <circle cx="${SIDE_MARGIN + 6}" cy="${y - 10}" r="5" fill="${ACCENT}" opacity="0.85" />
-        <text x="${SIDE_MARGIN + 28}" y="${y}" font-family="${FONT_FAMILY_TEXT}" font-size="${left.fontSizePx}" fill="${INK}"
-              stroke="#15101C" stroke-opacity="0.32" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${escapeSvgText(left.text)}</text>
-        <text x="${CARD_WIDTH - SIDE_MARGIN}" y="${y}" text-anchor="end" font-family="${FONT_FAMILY_DISPLAY}" font-size="${ITEM_FONT_PX}" font-weight="600" fill="${INK}"
-              stroke="#15101C" stroke-opacity="0.32" stroke-width="5" paint-order="stroke" stroke-linejoin="round" opacity="0.85">${escapeSvgText(String(item.kcal))}</text>
-      `;
-    })
-    .join('\n');
+/** Vector marker, deliberately paired with a density label rather than a favourite action. */
+function densityStar(x: number, y: number, size: number): string {
+  return `<path d="M12 1.8 15.1 8.1 22 9.1 17 14 18.2 20.9 12 17.6 5.8 20.9 7 14 2 9.1 8.9 8.1Z" transform="translate(${x} ${y}) scale(${size / 24})" fill="${DENSITY_ACCENT}" />`;
 }
 
-/** Одна геометрия для текста, верхнего фотокадра и плавного перехода под заголовком. */
+function labelWidthFactor(value: string, base: number, broadExtra: number): number {
+  const broad = [...value].filter((letter) => /[ЩШЖЮФWM]/u.test(letter)).length;
+  return base + (broad / Math.max(1, value.length)) * broadExtra;
+}
+
+function hasDensityMark(item: ShareCardItem): item is ShareCardItem & { readonly kcalPerGram: number } {
+  return item.highestCalorieDensity === true && typeof item.kcalPerGram === 'number' && Number.isFinite(item.kcalPerGram) && item.kcalPerGram > 0 && Number.isFinite(item.massG) && item.massG > 0;
+}
+
+function glassFrame(rect: Rect, radius: number): string {
+  return `<rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" rx="${radius}" fill="#FFFFFF" fill-opacity="0.065" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5" />`;
+}
+
+function ingredientTilesMarkup(items: readonly ShareCardItem[], rects: readonly Rect[]): string {
+  return items.slice(0, 5).map((item, index) => {
+    const rect = rects[index]!;
+    const compact = rect.height < 200;
+    const cx = rect.x + rect.width / 2;
+    const number = fitTextToWidth(String(item.kcal), rect.width - 44, compact ? 48 : 58, 30, 0.82);
+    // Broad Cyrillic capitals need more space than ordinary ingredient labels.
+    const labelFactor = labelWidthFactor(item.label, 0.72, 0.43);
+    const label = fitTextToWidth(item.label, rect.width - 36, compact ? 30 : 34, 24, labelFactor);
+    const mass = fitTextToWidth(`${item.massG} г`, rect.width - 36, compact ? 26 : 29, 22, CHAR_WIDTH_FACTOR_TEXT);
+    const density = hasDensityMark(item) ? new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(item.kcalPerGram) : null;
+    const densityText = density === null ? null : `${density} ккал/г`;
+    const densityY = rect.y + (compact ? 145 : 187);
+    const densityWidth = densityText === null ? 0 : estimateTextWidthPx(densityText, 24, CHAR_WIDTH_FACTOR_TEXT);
+    const densityLeft = cx - (densityWidth + 32) / 2;
+    return `${glassFrame(rect, 30)}
+      <text x="${cx}" y="${rect.y + (compact ? 48 : 62)}" text-anchor="middle" font-family="${FONT_FAMILY_DISPLAY}" font-size="${number.fontSizePx}" font-weight="600" fill="${ITEM_GOLD}">${escapeSvgText(number.text)}</text>
+      <text x="${cx}" y="${rect.y + (compact ? 85 : 109)}" text-anchor="middle" font-family="${FONT_FAMILY_TEXT}" font-size="${label.fontSizePx}" font-weight="500" fill="${INK_TILE}">${escapeSvgText(label.text)}</text>
+      <text x="${cx}" y="${rect.y + (compact ? 117 : 150)}" text-anchor="middle" font-family="${FONT_FAMILY_TEXT}" font-size="${mass.fontSizePx}" fill="${MUTED}">${escapeSvgText(mass.text)}</text>
+      ${densityText === null ? '' : `${densityStar(densityLeft, densityY - 21, 22)}<text x="${densityLeft + 31}" y="${densityY}" font-family="${FONT_FAMILY_TEXT}" font-size="24" font-weight="500" fill="${DENSITY_ACCENT}">${escapeSvgText(densityText)}</text>`}`;
+  }).join('\n');
+}
+
+/** The actual photo keeps its upper attention crop; only its lower text transition moves. */
 export function computePhotoLayout(itemCount: number, titleFontSizePx: number = DISH_NAME_START_FONT_PX) {
-  const itemsTopY = HERO_BASELINE_Y - HERO_FONT_PX - 34;
-  const itemsBlockTop = itemsTopY - (Math.max(1, itemCount) - 1) * ITEM_LINE_HEIGHT;
-  const dishNameY = itemsBlockTop - 44;
-  const titleTop = dishNameY - titleFontSizePx;
-  return {
-    itemsBlockTop,
-    dishNameY,
-    scrimTop: Math.max(SAFE_TOP, titleTop - 150),
-    fadeStart: titleTop - 80,
-    photoHeight: Math.min(CARD_HEIGHT, titleTop + 160),
-  };
+  const layout = computeEditorialGeometry(itemCount);
+  const titleTop = layout.dishNameY - titleFontSizePx;
+  return { itemsBlockTop: layout.ingredientRects[0]!.y, dishNameY: layout.dishNameY,
+    scrimTop: Math.max(SAFE_TOP, Math.min(layout.calorieRect.y - 130, titleTop - 150)),
+    fadeStart: layout.calorieRect.y + 80,
+    photoHeight: layout.calorieRect.y + 360 };
 }
 
-function buildSvgOverlay(input: ShareCardRenderInput, geometry: CardGeometry): string {
-  // Подгонка — на СЫРОМ тексте (по видимым символам), экранирование — ПОСЛЕ: у `&` при
-  // экранировании четыре лишних символа разметки (`&amp;`), которые не занимают места на
-  // холсте — считать их в оценке ширины значило бы урезать текст сильнее необходимого.
-  const fittedDishName = fitTextToWidth(input.dishName, AVAILABLE_TEXT_WIDTH_PX, DISH_NAME_START_FONT_PX, DISH_NAME_MIN_FONT_PX);
-  const fittedSourceLabel = fitTextToWidth(input.sourceLabel, AVAILABLE_TEXT_WIDTH_PX, SOURCE_LABEL_START_FONT_PX, SOURCE_LABEL_MIN_FONT_PX, CHAR_WIDTH_FACTOR_TEXT);
-  const dishName = escapeSvgText(fittedDishName.text);
-  const sourceLabel = escapeSvgText(fittedSourceLabel.text);
-  const { tileRects, badgeRect } = geometry;
-
-  const macros: readonly { readonly label: string; readonly value: string }[] = [
-    { label: 'белки', value: `${input.proteinG} г` },
-    { label: 'жиры', value: `${input.fatG} г` },
-    { label: 'углеводы', value: `${input.carbG} г` },
+/** Public for deterministic vector/geometry tests; raster production uses the same SVG. */
+export function buildEditorialSvgOverlay(input: ShareCardRenderInput): string {
+  const geometry = computeCardGeometry(input.items.length);
+  const layout = computeEditorialGeometry(input.items.length);
+  const fittedTitle = fitTextToWidth(input.dishName, AVAILABLE_TEXT_WIDTH_PX, DISH_NAME_START_FONT_PX, DISH_NAME_MIN_FONT_PX, labelWidthFactor(input.dishName, CHAR_WIDTH_FACTOR_DISPLAY, 0.65));
+  const source = fitTextToWidth(input.sourceLabel, AVAILABLE_TEXT_WIDTH_PX, SOURCE_LABEL_START_FONT_PX, SOURCE_LABEL_MIN_FONT_PX, labelWidthFactor(input.sourceLabel, CHAR_WIDTH_FACTOR_TEXT, 0.55));
+  const hero = fitTextToWidth(String(input.kcal), layout.calorieRect.width - 48, HERO_FONT_PX, 64, 0.82);
+  const formatMacro = (value: number): string => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value)} г`;
+  const macros = [
+    { label: 'белки', value: formatMacro(input.proteinG), colour: '#F78391' },
+    { label: 'жиры', value: formatMacro(input.fatG), colour: '#F4DE5D' },
+    { label: 'углеводы', value: formatMacro(input.carbG), colour: '#8EE572' },
   ];
-
-  const chipsMarkup = tileRects
-    .map((rect, i) => {
-      const macro = macros[i]!;
-      const cx = rect.x + rect.width / 2;
-      return `
-        <rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" rx="26"
-              fill="#FFFFFF" fill-opacity="0.09" stroke="#FFFFFF" stroke-opacity="0.15" stroke-width="1" />
-        <text x="${cx}" y="${rect.y + 40}" text-anchor="middle" font-family="${FONT_FAMILY_DISPLAY}" font-size="32" font-weight="700" fill="${INK}">${escapeSvgText(macro.value)}</text>
-        <text x="${cx}" y="${rect.y + 72}" text-anchor="middle" font-family="${FONT_FAMILY_TEXT}" font-size="23" fill="${MUTED}">${escapeSvgText(macro.label)}</text>
-      `;
-    })
-    .join('\n');
-
-  // Состав рисуется ВВЕРХ от названия блюда: сколько позиций пришло, столько строк, и блок
-  // растёт к центру карточки, не наезжая на героя снизу.
-  const { itemsBlockTop, dishNameY, scrimTop } = computePhotoLayout(input.items.length, fittedDishName.fontSizePx);
-
+  const macroMarkup = layout.macroRects.map((rect, index) => {
+    const macro = macros[index]!;
+    const value = fitTextToWidth(macro.value, 172, 34, 24);
+    return `${glassFrame(rect, 34)}<rect x="${rect.x + 8}" y="${rect.y + 8}" width="194" height="52" rx="26" fill="${macro.colour}" />
+      <text x="${rect.x + 105}" y="${rect.y + 44}" text-anchor="middle" font-family="${FONT_FAMILY_DISPLAY}" font-size="${value.fontSizePx}" font-weight="700" fill="#211821">${escapeSvgText(value.text)}</text>
+      <text x="${rect.x + 222}" y="${rect.y + 45}" font-family="${FONT_FAMILY_TEXT}" font-size="32" fill="${INK}">${macro.label}</text>`;
+  }).join('\n');
+  const densityShown = input.items.slice(0, 5).some(hasDensityMark);
+  const { scrimTop } = computePhotoLayout(input.items.length, fittedTitle.fontSizePx);
+  const calorie = layout.calorieRect;
   return `<svg width="${CARD_WIDTH}" height="${CARD_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#15101C" stop-opacity="0" />
-        <stop offset="0.18" stop-color="#15101C" stop-opacity="0.72" />
-        <stop offset="0.44" stop-color="#15101C" stop-opacity="0.94" />
-        <stop offset="1" stop-color="#15101C" stop-opacity="0.985" />
-      </linearGradient>
-      <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#15101C" stop-opacity="0.20" />
-        <stop offset="1" stop-color="#15101C" stop-opacity="0" />
-      </linearGradient>
+      <linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15101C" stop-opacity="0"/><stop offset="0.3" stop-color="#15101C" stop-opacity="0.35"/><stop offset="0.65" stop-color="#15101C" stop-opacity="0.86"/><stop offset="1" stop-color="#15101C" stop-opacity="0.985"/></linearGradient>
+      <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15101C" stop-opacity="0.12"/><stop offset="1" stop-color="#15101C" stop-opacity="0"/></linearGradient>
     </defs>
-
-    <rect x="0" y="0" width="${CARD_WIDTH}" height="${SIDE_MARGIN + BADGE_HEIGHT + 80}" fill="url(#topScrim)" />
-    <rect x="0" y="${scrimTop}" width="${CARD_WIDTH}" height="${CARD_HEIGHT - scrimTop}" fill="url(#scrim)" />
-
-    ${badgeMarkup(badgeRect)}
-
-    <text x="${SIDE_MARGIN}" y="${dishNameY}" font-family="${FONT_FAMILY_DISPLAY}" font-size="${fittedDishName.fontSizePx}" font-weight="800"
-          fill="${INK}" stroke="#15101C" stroke-opacity="0.38" stroke-width="7" paint-order="stroke" stroke-linejoin="round">${dishName}</text>
-    ${itemsMarkup(input.items, itemsBlockTop)}
-
-    <!-- Число и единица — ОДНА строка с tspan: положение «ккал» задаёт сам растеризатор через
-         dx, а не наша оценка ширины. Оценка здесь была ошибкой: после уточнения коэффициента
-         (0,58 → 0,72) зазор между «41» и «ккал» вырос с 13 px до 50 px — владелец увидел это
-         как «оформление испортилось». dx точен для любого числа знаков и не зависит от шрифта. -->
-    <text x="${SIDE_MARGIN}" y="${geometry.heroBaselineY}" font-family="${FONT_FAMILY_DISPLAY}" font-size="${HERO_FONT_PX}" font-weight="800" fill="${INK}">${escapeSvgText(String(input.kcal))}<tspan dx="2" dy="-14" font-family="${FONT_FAMILY_TEXT}" font-size="42" font-weight="500" fill="${ACCENT}">ккал</tspan></text>
-
-    ${chipsMarkup}
-
-    <text x="${SIDE_MARGIN}" y="${geometry.sourceLabelY}" font-family="${FONT_FAMILY_TEXT}" font-size="${fittedSourceLabel.fontSizePx}" fill="${MUTED}" opacity="0.85">${sourceLabel}</text>
+    <rect x="0" y="0" width="${CARD_WIDTH}" height="${SIDE_MARGIN + BADGE_HEIGHT + 80}" fill="url(#topScrim)"/>
+    <rect x="0" y="${scrimTop}" width="${CARD_WIDTH}" height="${CARD_HEIGHT - scrimTop}" fill="url(#scrim)"/>
+    ${input.badgeRendered ? badgeMarkup(geometry.badgeRect) : ''}
+    ${glassFrame(calorie, 34)}
+    <text x="${calorie.x + calorie.width / 2}" y="${geometry.heroBaselineY}" text-anchor="middle" font-family="${FONT_FAMILY_DISPLAY}" font-size="${hero.fontSizePx}" font-weight="800" fill="${INK}">${escapeSvgText(hero.text)}</text>
+    <text x="${calorie.x + calorie.width / 2}" y="${calorie.y + 198}" text-anchor="middle" font-family="${FONT_FAMILY_TEXT}" font-size="38" fill="${ITEM_GOLD}">калорий</text>
+    ${macroMarkup}
+    ${ingredientTilesMarkup(input.items, layout.ingredientRects)}
+    <text x="${SIDE_MARGIN}" y="${layout.dishNameY}" font-family="${FONT_FAMILY_DISPLAY}" font-size="${fittedTitle.fontSizePx}" font-weight="800" fill="${INK}">${escapeSvgText(fittedTitle.text)}</text>
+    <text x="${SIDE_MARGIN}" y="${layout.sourceLabelY}" font-family="${FONT_FAMILY_TEXT}" font-size="${source.fontSizePx}" fill="${MUTED}">${escapeSvgText(source.text)}</text>
+    ${densityShown ? `${densityStar(SIDE_MARGIN, layout.densityLegendY - 22, 24)}<text x="${SIDE_MARGIN + 34}" y="${layout.densityLegendY}" font-family="${FONT_FAMILY_TEXT}" font-size="24" fill="${MUTED}">макс. ккал/г</text>` : ''}
+    ${input.badgeRendered ? `<text x="${SIDE_MARGIN}" y="${layout.brandY}" font-family="${FONT_FAMILY_DISPLAY}" font-size="25" font-weight="700" letter-spacing="3" fill="${ACCENT}">ТАРЕЛКА</text>` : ''}
   </svg>`;
 }
 
@@ -371,6 +379,12 @@ async function frostedPillLayers(
   return [{ input: frosted, top: region.top, left: region.left }];
 }
 
+async function frostedEditorialLayers(sharpModule: typeof import('sharp').default, photo: Buffer, rect: Rect): Promise<{ readonly input: Buffer; readonly top: number; readonly left: number }> {
+  const mask = Buffer.from(`<svg width="${rect.width}" height="${rect.height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" rx="30" fill="white"/></svg>`);
+  const input = await sharpModule(photo).extract({ left: rect.x, top: rect.y, width: rect.width, height: rect.height }).blur(18).modulate({ brightness: 0.42 }).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
+  return { input, top: rect.y, left: rect.x };
+}
+
 export async function renderCardImage(input: ShareCardRenderInput, deps: RenderCardImageDeps = {}): Promise<Buffer> {
   const sharpModule = (await import('sharp')).default;
   const doFetch = deps.fetchImpl ?? fetch;
@@ -379,10 +393,11 @@ export async function renderCardImage(input: ShareCardRenderInput, deps: RenderC
   if (!photoResponse.ok) throw new Error(`фото недоступно для рендера карточки: ${photoResponse.status}`);
   const photoBuffer = Buffer.from(await photoResponse.arrayBuffer());
 
-  const geometry = computeCardGeometry();
-  const svg = buildSvgOverlay(input, geometry);
+  const geometry = computeCardGeometry(input.items.length);
+  const editorial = computeEditorialGeometry(input.items.length);
+  const svg = buildEditorialSvgOverlay(input);
 
-  const fittedTitle = fitTextToWidth(input.dishName, AVAILABLE_TEXT_WIDTH_PX, DISH_NAME_START_FONT_PX, DISH_NAME_MIN_FONT_PX);
+  const fittedTitle = fitTextToWidth(input.dishName, AVAILABLE_TEXT_WIDTH_PX, DISH_NAME_START_FONT_PX, DISH_NAME_MIN_FONT_PX, labelWidthFactor(input.dishName, CHAR_WIDTH_FACTOR_DISPLAY, 0.65));
   const photoLayout = computePhotoLayout(input.items.length, fittedTitle.fontSizePx);
   // Кадрируем для открытой фотозоны, а не для всего вертикального холста. Нижний
   // слой — тот же снимок, размытый под текстом; содержимое еды не дорисовывается.
@@ -406,7 +421,9 @@ export async function renderCardImage(input: ShareCardRenderInput, deps: RenderC
     .png()
     .toBuffer();
 
-  const glass = input.badgeRendered ? await frostedPillLayers(sharpModule, photoFull, geometry.badgeRect) : [];
+  const brandGlass = input.badgeRendered ? await frostedPillLayers(sharpModule, photoFull, geometry.badgeRect) : [];
+  const panelGlass = await Promise.all([editorial.calorieRect, ...editorial.macroRects, ...editorial.ingredientRects.slice(0, input.items.length)].map((rect) => frostedEditorialLayers(sharpModule, photoFull, rect)));
+  const glass = [...brandGlass, ...panelGlass];
 
   return sharpModule(photoFull)
     .composite([...glass, { input: Buffer.from(svg), top: 0, left: 0 }])
