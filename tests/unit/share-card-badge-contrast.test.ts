@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { renderCardImage, BADGE_HEIGHT, SAFE_TOP } from '../../apps/api/src/share/render-card-image.js';
+import { renderCardImage, BADGE_HEIGHT, computeCardGeometry } from '../../apps/api/src/share/render-card-image.js';
 
 /** Относительная яркость sRGB по WCAG 2.1. */
 function luminance(r: number, g: number, b: number): number {
@@ -51,7 +51,7 @@ async function renderOverSolid(colour: string): Promise<Buffer> {
  * Скруглённый торец в выборку не попадает — иначе измерялось бы фото рядом с бейджем, а не
  * подложка под ним (ошибка первого замера).
  */
-const GLASS_PROBE = { left: 140, top: SAFE_TOP + 18 + Math.round(BADGE_HEIGHT / 2) - 16, width: 11, height: 30 };
+const GLASS_PROBE = { left: 140, top: computeCardGeometry().badgeRect.y + Math.round(BADGE_HEIGHT / 2) - 16, width: 11, height: 30 };
 
 async function worstBackdropLuminance(card: Buffer): Promise<number> {
   const { data, info } = await sharp(card).extract(GLASS_PROBE).raw().toBuffer({ resolveWithObject: true });

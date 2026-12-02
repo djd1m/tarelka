@@ -28,7 +28,7 @@ import { escapeSvgText } from '@n4/shared';
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
 
-/** Полоса интерфейса сторис сверху и снизу: читаемый слой в неё не заходит. */
+/** Исторические границы сторис. Бейдж с 02.12.2026 размещается у края по решению владельца. */
 export const SAFE_TOP = 250;
 export const SAFE_BOTTOM = CARD_HEIGHT - 250;
 
@@ -95,11 +95,11 @@ function badgeWidth(): number {
 }
 
 /**
- * Бейдж — В БЕЗОПАСНОЙ ЗОНЕ сверху слева (над фото), числа — внизу: диапазоны Y не пересекаются
+ * Бейдж — сверху слева с равными отступами; числа — внизу: диапазоны Y не пересекаются
  * по построению, а не «на глаз» (`04_refinement.md`, «Стражи…»).
  */
 export function computeCardGeometry(): CardGeometry {
-  const badgeRect: Rect = { x: SIDE_MARGIN, y: SAFE_TOP + 18, width: badgeWidth(), height: BADGE_HEIGHT };
+  const badgeRect: Rect = { x: SIDE_MARGIN, y: SIDE_MARGIN, width: badgeWidth(), height: BADGE_HEIGHT };
   const chipWidth = Math.floor((CARD_WIDTH - 2 * SIDE_MARGIN - 2 * MACRO_CHIP_GAP) / 3);
   const tileRects: Rect[] = [0, 1, 2].map((i) => ({
     x: SIDE_MARGIN + i * (chipWidth + MACRO_CHIP_GAP),
@@ -245,6 +245,21 @@ function itemsMarkup(items: readonly ShareCardItem[], topY: number): string {
     .join('\n');
 }
 
+/** Одна геометрия для текста, верхнего фотокадра и плавного перехода под заголовком. */
+export function computePhotoLayout(itemCount: number, titleFontSizePx: number = DISH_NAME_START_FONT_PX) {
+  const itemsTopY = HERO_BASELINE_Y - HERO_FONT_PX - 34;
+  const itemsBlockTop = itemsTopY - (Math.max(1, itemCount) - 1) * ITEM_LINE_HEIGHT;
+  const dishNameY = itemsBlockTop - 44;
+  const titleTop = dishNameY - titleFontSizePx;
+  return {
+    itemsBlockTop,
+    dishNameY,
+    scrimTop: Math.max(SAFE_TOP, titleTop - 150),
+    fadeStart: titleTop - 80,
+    photoHeight: Math.min(CARD_HEIGHT, titleTop + 160),
+  };
+}
+
 function buildSvgOverlay(input: ShareCardRenderInput, geometry: CardGeometry): string {
   // Подгонка — на СЫРОМ тексте (по видимым символам), экранирование — ПОСЛЕ: у `&` при
   // экранировании четыре лишних символа разметки (`&amp;`), которые не занимают места на
@@ -276,26 +291,23 @@ function buildSvgOverlay(input: ShareCardRenderInput, geometry: CardGeometry): s
 
   // Состав рисуется ВВЕРХ от названия блюда: сколько позиций пришло, столько строк, и блок
   // растёт к центру карточки, не наезжая на героя снизу.
-  const itemsTopY = geometry.heroBaselineY - HERO_FONT_PX - 34;
-  const itemsBlockTop = itemsTopY - (input.items.length - 1) * ITEM_LINE_HEIGHT;
-  const dishNameY = itemsBlockTop - 44;
-  const scrimTop = Math.max(SAFE_TOP, dishNameY - DISH_NAME_FONT_PX - 420);
+  const { itemsBlockTop, dishNameY, scrimTop } = computePhotoLayout(input.items.length, fittedDishName.fontSizePx);
 
   return `<svg width="${CARD_WIDTH}" height="${CARD_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#15101C" stop-opacity="0" />
-        <stop offset="0.28" stop-color="#15101C" stop-opacity="0.62" />
-        <stop offset="0.52" stop-color="#15101C" stop-opacity="0.90" />
+        <stop offset="0.18" stop-color="#15101C" stop-opacity="0.72" />
+        <stop offset="0.44" stop-color="#15101C" stop-opacity="0.94" />
         <stop offset="1" stop-color="#15101C" stop-opacity="0.985" />
       </linearGradient>
       <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#15101C" stop-opacity="0.45" />
+        <stop offset="0" stop-color="#15101C" stop-opacity="0.20" />
         <stop offset="1" stop-color="#15101C" stop-opacity="0" />
       </linearGradient>
     </defs>
 
-    <rect x="0" y="0" width="${CARD_WIDTH}" height="${SAFE_TOP + 180}" fill="url(#topScrim)" />
+    <rect x="0" y="0" width="${CARD_WIDTH}" height="${SIDE_MARGIN + BADGE_HEIGHT + 80}" fill="url(#topScrim)" />
     <rect x="0" y="${scrimTop}" width="${CARD_WIDTH}" height="${CARD_HEIGHT - scrimTop}" fill="url(#scrim)" />
 
     ${badgeMarkup(badgeRect)}
@@ -370,9 +382,27 @@ export async function renderCardImage(input: ShareCardRenderInput, deps: RenderC
   const geometry = computeCardGeometry();
   const svg = buildSvgOverlay(input, geometry);
 
-  // Фото — на ВЕСЬ холст (`cover`): карточка перестала быть «фото сверху, плашка снизу».
-  const photoFull = await sharpModule(photoBuffer)
+  const fittedTitle = fitTextToWidth(input.dishName, AVAILABLE_TEXT_WIDTH_PX, DISH_NAME_START_FONT_PX, DISH_NAME_MIN_FONT_PX);
+  const photoLayout = computePhotoLayout(input.items.length, fittedTitle.fontSizePx);
+  // Кадрируем для открытой фотозоны, а не для всего вертикального холста. Нижний
+  // слой — тот же снимок, размытый под текстом; содержимое еды не дорисовывается.
+  const background = await sharpModule(photoBuffer)
     .resize(CARD_WIDTH, CARD_HEIGHT, { fit: 'cover', position: 'attention' })
+    .blur(18)
+    .png()
+    .toBuffer();
+  const fadeMask = Buffer.from(`<svg width="${CARD_WIDTH}" height="${photoLayout.photoHeight}" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="${photoLayout.fadeStart}" x2="0" y2="${photoLayout.photoHeight}">
+      <stop offset="0" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient></defs><rect width="100%" height="100%" fill="url(#fade)"/></svg>`);
+  const foreground = await sharpModule(photoBuffer)
+    .resize(CARD_WIDTH, photoLayout.photoHeight, { fit: 'cover', position: 'attention' })
+    .ensureAlpha()
+    .composite([{ input: fadeMask, blend: 'dest-in' }])
+    .png()
+    .toBuffer();
+  const photoFull = await sharpModule(background)
+    .composite([{ input: foreground, left: 0, top: 0 }])
     .png()
     .toBuffer();
 
