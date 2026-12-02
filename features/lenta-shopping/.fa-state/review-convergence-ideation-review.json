@@ -1,0 +1,126 @@
+{
+  "schema": "fa-review-convergence-1",
+  "phase": "ideation",
+  "nonce": "baf371fc-3dde-40d8-b3cf-ef1ff9ff87c9",
+  "revision": "d0c55efa30e22525d3ef8950b5565ded3757883655f6c086c1ed3e62e565b525",
+  "author": {
+    "addressed": [
+      "LENTA-RISK-001",
+      "LENTA-Q-01"
+    ],
+    "changedScope": [
+      "features/lenta-shopping/01_requirements.md",
+      "features/lenta-shopping/03_adr/001-use-reviewed-mcp-cart-drafts.md",
+      "features/lenta-shopping/05_architecture.md"
+    ],
+    "classification": "structural",
+    "delta": "Final revision read explicitly follows all details awaits and precedes create dispatch; architecture/requirements include privacy/offer JSON+DOCX sync and parity/hash checks. UI open state resides in ScanResultScreen using existing scan_id/items, without editing dynamic result page.",
+    "evidence": "ADR Decision final paragraph, architecture safeguards/release/UI paragraphs, FR-4, TASK-2/TASK-4 and K2 PASS.",
+    "newRisks": {
+      "assessment": "No additional risks identified in this design correction.",
+      "evidence": "Same endpoints and data boundary; ordering safeguard and truthful publication scope made explicit, UI state remains local.",
+      "conditions": []
+    }
+  },
+  "reviews": [
+    {
+      "reviewer": "qcsd-risk",
+      "family": "codex",
+      "independent": true,
+      "verdict": "clean",
+      "conditions": [
+        {
+          "id": "LENTA-RISK-001",
+          "owner": "qcsd-risk",
+          "severity": "HIGH",
+          "classification": "structural",
+          "requirement": "After all awaited product-details refreshes and before dispatching storefront_cart_link_create, re-read the session-owned finished scan and compare its current revision with the immutable quote revision. Also recheck quote expiry/state immediately before the atomic creating transition. If the scan changed or ownership/expiry/state is no longer valid, return 409/404 without any upstream create. Name the correction-during-details regression in the design.",
+          "scope": [
+            "features/lenta-shopping/03_adr/001-use-reviewed-mcp-cart-drafts.md",
+            "features/lenta-shopping/05_architecture.md"
+          ],
+          "evidence": "ADR-001 Decision says owner, revision, details and prices are rechecked before external write, but does not order the final revision read after awaited details. A revision read before MCP details allows a concurrent scan correction during details to leave the quote stale when the create is dispatched. The frozen HTTP architecture likewise does not state this final post-details check."
+        }
+      ],
+      "verifications": [
+        {
+          "id": "LENTA-RISK-001",
+          "revision": "d0c55efa30e22525d3ef8950b5565ded3757883655f6c086c1ed3e62e565b525",
+          "classification": "structural",
+          "evidence": "Independently re-read ADR-001 Decision new final-order paragraph and architecture opening safeguard at this measured snapshot. Both explicitly require a fresh session-owned scan read and revision/quote-expiry/creating-state check AFTER ALL product-details awaits and immediately BEFORE create dispatch, with no intervening external await; mismatch refuses create. ADR names the correction-during-details regression in tests/integration/lenta-shopping.test.ts. This verifies the corrected ideation design, not implementation or production tests.",
+          "implementationVerified": true
+        }
+      ],
+      "newRisks": {
+        "assessment": "No additional serious risks identified after focused verification of LENTA-RISK-001 and complete three-artifact structural design delta.",
+        "evidence": "The corrected ordering closes the correction-during-details race at the design boundary. Aggregate duplicate-SKU min/max/step/stock, immutable owner/revision/store-bound quotes, bounded single-process state, unknown-outcome/no automatic create retry, exact upstream/tool/HTTPS-link allowlists, no profile/payment, transfer minimization, privacy-publication parity and local UI reset remain explicit. No implementation or production success is claimed.",
+        "conditions": []
+      },
+      "authorAssessmentChecked": true,
+      "deltaVerification": {
+        "classification": "structural",
+        "evidence": "Independently verified SHA-256 for all five host-manifest artifacts. Author changedScope exactly covers the three accumulated host changedPaths: requirements, ADR-001 and architecture. The structural assessment accurately describes the ordered post-details freshness safeguard and publication-time privacy/offer JSON+DOCX parity/hash obligation. FR-4 retains exclusion of photo/account/health/nutrient outbound data and unchanged diary-consent text/version/hash; architecture retains no persisted address, explicit public-cart/final-Lenta-price disclosures. Reviewed UI state clarification: ScanResultScreen owns local panel state using existing scan_id/items; no new identity, data access or external call is implied. This is design-only delta verification.",
+        "implementationVerified": true
+      }
+    },
+    {
+      "reviewer": "qcsd-quality",
+      "family": "codex",
+      "independent": true,
+      "verdict": "clean",
+      "conditions": [
+        {
+          "id": "LENTA-Q-01",
+          "owner": "qcsd-quality",
+          "severity": "HIGH",
+          "classification": "structural",
+          "requirement": "Before implementation planning closes, the measured architecture must explicitly include publication-time synchronization of the public privacy policy HTML/JSON and downloadable DOCX with this new data flow: user-entered address and chosen shopping product labels/selections are sent to Lenta via its MCP for store/catalog/cart-link handling; the address is not retained by Tarelka, the resulting cart link is public, and photo/account/health/nutrient data are excluded. Include corresponding policy/source-hash parity verification in the planned release checks. This is factual disclosure synchronization, not a request for new legal terms.",
+          "scope": [
+            "features/lenta-shopping/05_architecture.md",
+            "features/lenta-shopping/01_requirements.md"
+          ],
+          "evidence": "FR-4 and architecture UI specify an immediate transfer disclosure, but none of the five measured design artifacts commits to updating the existing public policy and DOCX. Current apps/web/app/legal/documents/privacy-policy.json sections 2.4/3/6.1 describe recognition, Requesty/Google, hosting and payments; they omit the newly introduced address/shopping transfer to Lenta. The earlier independent UX/privacy review identified this release dependency. A short in-flow notice alone would leave the published policy describing the previous data flow."
+        }
+      ],
+      "verifications": [
+        {
+          "id": "LENTA-Q-01",
+          "revision": "d0c55efa30e22525d3ef8950b5565ded3757883655f6c086c1ed3e62e565b525",
+          "classification": "structural",
+          "evidence": "Independently verified the current five-artifact snapshot hashes and focused structural delta. FR-4 now explicitly requires pre-publication privacy/offer JSON and downloadable DOCX synchronization, complete HTML/JSON/DOCX text and SHA-256 checks, and preservation of diary consent text/version/hash. Architecture release paragraph repeats factual address/selected-shopping-label transfer to Lenta by explicit action and complete document/hash parity; unchanged ADR/FR-3/FR-4 establish non-retention of address, excluded photo/account/health/nutrient fields and public-link disclosure. The architecture UI now places open state in ScanResultScreen using existing scan_id/items props, retaining secondary CTA layout and avoiding changes to dynamic page/consent-return behavior. The design correction therefore closes the original LENTA-Q-01 acceptance meaning. This is ideation artifact verification, not implementation or production verification.",
+          "implementationVerified": true
+        }
+      ],
+      "newRisks": {
+        "assessment": "No additional serious quality risks identified after focused review of the structural design correction and affected dependencies.",
+        "evidence": "Reviewed all three host changedPaths plus unchanged complexity/research and existing ScanResultScreen/route boundaries. Legal factual-release scope, document parity/hash checks and preserved diary consent now address the prior disclosure gap. Post-details scan/quote freshness ordering is explicit in ADR and architecture; it introduces no newly observed UX disclosure gap. The reviewed state remains an implementation plan, with no claim of shipped documents or passing feature code.",
+        "conditions": []
+      },
+      "authorAssessmentChecked": true,
+      "deltaVerification": {
+        "classification": "structural",
+        "evidence": "Independently verified the current five-artifact snapshot hashes and focused structural delta. FR-4 now explicitly requires pre-publication privacy/offer JSON and downloadable DOCX synchronization, complete HTML/JSON/DOCX text and SHA-256 checks, and preservation of diary consent text/version/hash. Architecture release paragraph repeats factual address/selected-shopping-label transfer to Lenta by explicit action and complete document/hash parity; unchanged ADR/FR-3/FR-4 establish non-retention of address, excluded photo/account/health/nutrient fields and public-link disclosure. The architecture UI now places open state in ScanResultScreen using existing scan_id/items props, retaining secondary CTA layout and avoiding changes to dynamic page/consent-return behavior. The design correction therefore closes the original LENTA-Q-01 acceptance meaning. This is ideation artifact verification, not implementation or production verification.",
+        "implementationVerified": true
+      }
+    },
+    {
+      "reviewer": "qcsd-testability",
+      "family": "codex",
+      "independent": true,
+      "verdict": "clean",
+      "conditions": [],
+      "verifications": [],
+      "newRisks": {
+        "assessment": "No additional testability risks identified after independent review of the structural design delta and affected dependencies.",
+        "evidence": "Independent structural focused refresh of all three changed host-measured paths plus the unchanged complexity/research and affected existing UI/session/test seams. FR-4 and architecture now explicitly require factual privacy/offer JSON plus downloadable DOCX synchronization before release, full HTML/JSON/DOCX text and SHA-256 parity checks, and unchanged diary consent text/version/hash. ADR-001 and architecture now order the final owned-scan revision read after every awaited product-details refresh, with quote expiry/state recheck immediately before create and no intervening external await; the named correction-during-details integration regression is directly implementable using a deferred gateway promise and a real PostgreSQL correction. Checked ScanResultScreen existing props: scan.scan_id and scan.items are already available, so local panel state requires no dynamic result-page edits. Read the author addressed IDs, structural classification, complete three-path changedScope and no-new-risk assessment against these actual artifacts; the description matches the measured changes. Also inspected implementation plan TASK-2/TASK-4 and expected source/test/legal targets as affected dependencies: they include stale-after-details, immutable operation state and legal text/hash parity. The injected gateway, bounded ephemeral state, three endpoint contracts, error codes, quantum/aggregate stock rules and user-confirmed SKU/skip partition remain testable without profile, AI or payment calls. This verifies corrected design artifacts and testability only; no production implementation, new feature tests, or release readiness is claimed.",
+        "conditions": []
+      },
+      "authorAssessmentChecked": true,
+      "deltaVerification": {
+        "classification": "structural",
+        "evidence": "Independent structural focused refresh of all three changed host-measured paths plus the unchanged complexity/research and affected existing UI/session/test seams. FR-4 and architecture now explicitly require factual privacy/offer JSON plus downloadable DOCX synchronization before release, full HTML/JSON/DOCX text and SHA-256 parity checks, and unchanged diary consent text/version/hash. ADR-001 and architecture now order the final owned-scan revision read after every awaited product-details refresh, with quote expiry/state recheck immediately before create and no intervening external await; the named correction-during-details integration regression is directly implementable using a deferred gateway promise and a real PostgreSQL correction. Checked ScanResultScreen existing props: scan.scan_id and scan.items are already available, so local panel state requires no dynamic result-page edits. Read the author addressed IDs, structural classification, complete three-path changedScope and no-new-risk assessment against these actual artifacts; the description matches the measured changes. Also inspected implementation plan TASK-2/TASK-4 and expected source/test/legal targets as affected dependencies: they include stale-after-details, immutable operation state and legal text/hash parity. The injected gateway, bounded ephemeral state, three endpoint contracts, error codes, quantum/aggregate stock rules and user-confirmed SKU/skip partition remain testable without profile, AI or payment calls. This verifies corrected design artifacts and testability only; no production implementation, new feature tests, or release readiness is claimed.",
+        "implementationVerified": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "schema": "fa-review-convergence-1",
+  "phase": "ideation",
+  "reviewers": [
+    {
+      "id": "qcsd-quality",
+      "family": "codex"
+    },
+    {
+      "id": "qcsd-risk",
+      "family": "codex"
+    },
+    {
+      "id": "qcsd-testability",
+      "family": "codex"
+    }
+  ],
+  "snapshot": {
+    "nonce": "baf371fc-3dde-40d8-b3cf-ef1ff9ff87c9",
+    "revision": "d0c55efa30e22525d3ef8950b5565ded3757883655f6c086c1ed3e62e565b525",
+    "manifest": [
+      {
+        "path": "features/lenta-shopping/00_complexity_assessment.md",
+        "digest": "f5ed4f8ef1b02ad551bb3c0e62593339f13f34cf96b6f7b1b51cfa04334d1a6f"
+      },
+      {
+        "path": "features/lenta-shopping/01_requirements.md",
+        "digest": "242352315039fd75c196fe343b7c2aa3f82f83eed96887e7bc1c00b927c2ca22"
+      },
+      {
+        "path": "features/lenta-shopping/02_research.md",
+        "digest": "05e7be75ba1342abb14269b67b3cf31cd9a36d7f61bf56a92c189830d4712e0d"
+      },
+      {
+        "path": "features/lenta-shopping/03_adr/001-use-reviewed-mcp-cart-drafts.md",
+        "digest": "ab1cce26c76338fe3610917ee7271afe13707f6b31dccf32a10d5d23be037fca"
+      },
+      {
+        "path": "features/lenta-shopping/05_architecture.md",
+        "digest": "98d434f9cb02a334a6ea0abbb04d0d2601175aa3e801a5b02624f79a1d9c70c3"
+      }
+    ]
+  },
+  "conditions": [
+    {
+      "id": "LENTA-RISK-001",
+      "owner": "qcsd-risk",
+      "severity": "HIGH",
+      "classification": "structural",
+      "requirement": "After all awaited product-details refreshes and before dispatching storefront_cart_link_create, re-read the session-owned finished scan and compare its current revision with the immutable quote revision. Also recheck quote expiry/state immediately before the atomic creating transition. If the scan changed or ownership/expiry/state is no longer valid, return 409/404 without any upstream create. Name the correction-during-details regression in the design.",
+      "scope": [
+        "features/lenta-shopping/03_adr/001-use-reviewed-mcp-cart-drafts.md",
+        "features/lenta-shopping/05_architecture.md"
+      ],
+      "evidence": "ADR-001 Decision says owner, revision, details and prices are rechecked before external write, but does not order the final revision read after awaited details. A revision read before MCP details allows a concurrent scan correction during details to leave the quote stale when the create is dispatched. The frozen HTTP architecture likewise does not state this final post-details check."
+    },
+    {
+      "id": "LENTA-Q-01",
+      "owner": "qcsd-quality",
+      "severity": "HIGH",
+      "classification": "structural",
+      "requirement": "Before implementation planning closes, the measured architecture must explicitly include publication-time synchronization of the public privacy policy HTML/JSON and downloadable DOCX with this new data flow: user-entered address and chosen shopping product labels/selections are sent to Lenta via its MCP for store/catalog/cart-link handling; the address is not retained by Tarelka, the resulting cart link is public, and photo/account/health/nutrient data are excluded. Include corresponding policy/source-hash parity verification in the planned release checks. This is factual disclosure synchronization, not a request for new legal terms.",
+      "scope": [
+        "features/lenta-shopping/05_architecture.md",
+        "features/lenta-shopping/01_requirements.md"
+      ],
+      "evidence": "FR-4 and architecture UI specify an immediate transfer disclosure, but none of the five measured design artifacts commits to updating the existing public policy and DOCX. Current apps/web/app/legal/documents/privacy-policy.json sections 2.4/3/6.1 describe recognition, Requesty/Google, hosting and payments; they omit the newly introduced address/shopping transfer to Lenta. The earlier independent UX/privacy review identified this release dependency. A short in-flow notice alone would leave the published policy describing the previous data flow."
+    }
+  ],
+  "reviewSeen": true,
+  "rework": true,
+  "changedPaths": []
+}

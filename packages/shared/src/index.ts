@@ -15,3 +15,5 @@ export * from './partner-types.js';
 export * from './domain/share-card.js';
 export * from './text/sanitize-for-card-text.js';
 export * from './domain/commission.js';
+
+export type { LentaHub, LentaProduct, LentaSourceItem, LentaStoresResponse, LentaQuoteResponse, LentaCartSelection, LentaCartResponse } from './shopping/lenta-types.js';

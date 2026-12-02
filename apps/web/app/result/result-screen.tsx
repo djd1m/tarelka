@@ -29,6 +29,7 @@
 // одного контракта, которая однажды разойдётся с первой молча.
 
 import { useState } from 'react';
+import { LentaOrderPanel } from './lenta-order';
 
 export interface ResultSnapshot {
   readonly source: 'USDA-FDC';
@@ -63,6 +64,7 @@ export interface ResultItem {
 
 export interface ScanResultResponse {
   readonly scan_id: string;
+  readonly status?: string;
   readonly items: readonly ResultItem[];
   readonly kcal_total: number | null;
   readonly macros: { readonly protein: number; readonly fat: number; readonly carb: number };
@@ -113,6 +115,7 @@ export interface ScanResultActions {
   /** «Поделиться» — CJM E, параллельная ветка (FR-GROWTH-001). Тоже может потребовать
    * согласия (карточка несёт состав блюда) — та же обработка, что у `onGoToDiary`. */
   readonly onShare?: () => void | Promise<void>;
+  readonly onOrder?: () => void | Promise<void>;
 }
 
 // Условие использования CC0-данных USDA (ADR-005) и обещание продукта FR-SOURCE-002 —
@@ -361,12 +364,10 @@ function DiscrepancyBanner({ scan, actions }: { readonly scan: ScanResultRespons
   );
 }
 
-/** Кнопки главного пути (задача N4, пункт 1): «в дневник» и «поделиться», РАЗЛИЧИМЫ формой —
- * первая заливкой (главное действие пути), вторая акцентной обводкой. Каждая — своя ожидающая
- * кнопка: `pending` не общий на обе, иначе клик по одной блокировал бы вторую без причины. */
+/** Дневник остаётся главным действием; sharing и shopping — равные вторичные действия. */
 function JourneyActions({ actions, notice }: { readonly actions: ScanResultActions; readonly notice: string | null }) {
   const [pending, setPending] = useState<'diary' | 'share' | null>(null);
-  if (actions.onGoToDiary === undefined && actions.onShare === undefined) return null;
+  if (actions.onGoToDiary === undefined && actions.onShare === undefined && actions.onOrder === undefined) return null;
 
   const run = (kind: 'diary' | 'share', handler: () => void | Promise<void>): void => {
     setPending(kind);
@@ -375,17 +376,17 @@ function JourneyActions({ actions, notice }: { readonly actions: ScanResultActio
 
   return (
     <section className="result__journey" aria-label="дальнейшие действия">
-      <div className="result__cta">
         {actions.onGoToDiary !== undefined ? (
           <button
             type="button"
-            className="btn btn--primary btn--wide"
+            className="btn btn--primary btn--wide result__cta-primary"
             disabled={pending !== null}
             onClick={() => run('diary', actions.onGoToDiary as () => void | Promise<void>)}
           >
             {pending === 'diary' ? 'сохраняем…' : 'в дневник'}
           </button>
         ) : null}
+      <div className="result__cta">
         {actions.onShare !== undefined ? (
           <button
             type="button"
@@ -394,6 +395,11 @@ function JourneyActions({ actions, notice }: { readonly actions: ScanResultActio
             onClick={() => run('share', actions.onShare as () => void | Promise<void>)}
           >
             {pending === 'share' ? 'готовим…' : 'поделиться'}
+          </button>
+        ) : null}
+        {actions.onOrder !== undefined ? (
+          <button type="button" id="lenta-order-trigger" className="btn btn--accent btn--wide" disabled={pending !== null} onClick={() => { void actions.onOrder?.(); }}>
+            заказать
           </button>
         ) : null}
       </div>
@@ -417,6 +423,14 @@ export function ScanResultScreen({
    * уводит целиком (см. страницу маршрута), заметки не требует. */
   readonly journeyNotice?: string | null;
 }) {
+  const [orderOpen, setOrderOpen] = useState(false);
+  const canOrder = scan.scan_id.trim() !== '' && (scan.status === undefined || scan.status === 'done') && scan.items.some((item) => item.label_ru.trim() !== '');
+  if (orderOpen && canOrder) {
+    return <main className="result"><LentaOrderPanel key={`${scan.scan_id}:${JSON.stringify(scan.items)}`} scanId={scan.scan_id} items={scan.items} onClose={() => {
+      setOrderOpen(false);
+      requestAnimationFrame(() => document.getElementById('lenta-order-trigger')?.focus());
+    }} /></main>;
+  }
   return (
     <main className="result">
       {/* Кадр (FR-LOOK-007, DEC-A-050) — над плитками чисел, `null` вообще не рисуется
@@ -451,7 +465,7 @@ export function ScanResultScreen({
 
       <DiscrepancyBanner scan={scan} actions={actions} />
 
-      <JourneyActions actions={actions} notice={journeyNotice} />
+      <JourneyActions actions={{ ...actions, onOrder: canOrder ? () => { setOrderOpen(true); } : undefined }} notice={journeyNotice} />
 
       <ul className="result__items">
         {scan.items.map((item, index) => (

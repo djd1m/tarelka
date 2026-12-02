@@ -33,6 +33,8 @@ import { registerAdminPartnersRoutes } from './routes/admin-partners.js';
 import { registerExportRoutes } from './routes/exports.js';
 import { registerNotificationsRoutes } from './routes/notifications.js';
 import { registerPayoutDetailsRoutes } from './routes/payout-details.js';
+import { registerLentaShoppingRoutes } from './routes/lenta.js';
+import { createLentaMcpClient, type LentaGateway } from './shopping/lenta-mcp.js';
 import { createTelegramSender } from './notifications/notify.js';
 import { selectPaymentProvider } from './payments/select-provider.js';
 import type { PaymentProvider } from './payments/provider.js';
@@ -42,6 +44,8 @@ import { createPhotoStorage, type PhotoStorage } from './photo/store-original.js
 export interface ServerDeps {
   readonly config: ApiConfig;
   readonly pool: DbPool;
+  /** Публичная витрина Ленты. Внедряется тестами без сетевых shopping-запросов. */
+  readonly lenta?: LentaGateway;
   readonly logger: Logger;
   /** Готовый ограничитель. По умолчанию создаётся ОДИН на сервер, а не на запрос. */
   readonly rateLimiter?: RateLimiter;
@@ -98,6 +102,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   registerAuthDeviceRoute(app, deps.pool, deps.logger);
   const storage = deps.storage ?? createPhotoStorage(deps.config.storage);
   registerScansRoutes(app, { pool: deps.pool, config: deps.config, storage, logger: deps.logger });
+  registerLentaShoppingRoutes(app, { pool: deps.pool, lenta: deps.lenta ?? createLentaMcpClient() });
   registerAuthTelegramRoute(app, deps.pool, deps.config, deps.logger);
   registerConsentRoute(app, deps.pool, deps.logger);
   registerAccountDeleteRoute(app, deps.pool, deps.logger);

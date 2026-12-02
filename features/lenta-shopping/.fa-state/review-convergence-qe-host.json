@@ -1,0 +1,144 @@
+{
+  "schema": "fa-review-convergence-1",
+  "phase": "qe",
+  "reviewers": [
+    {
+      "id": "qe-primary",
+      "family": "codex"
+    }
+  ],
+  "snapshot": {
+    "nonce": "a5ab282f-b78c-401a-912b-342cf009d2c6",
+    "revision": "017962363889e0e5710eff49670a513595f3776bdaff3ce7644f3208e18abe30",
+    "manifest": [
+      {
+        "path": "apps/api/src/routes/lenta.ts",
+        "digest": "dbcf6781ad75182bc22588bda6c0545f5d0ad7f0a098c11a6feed1b6571c77ca"
+      },
+      {
+        "path": "apps/api/src/server.ts",
+        "digest": "7736f645d0bb3ee5bdad00468f35cb5763a50c7df11cca9db67e42446e025603"
+      },
+      {
+        "path": "apps/api/src/shopping/lenta-mcp.ts",
+        "digest": "8555ddf17e8c21580ef05e71442df90201c6025602bc80a2d20a524e33669e66"
+      },
+      {
+        "path": "apps/api/src/shopping/lenta-shopping.ts",
+        "digest": "29d86b958cd60ab48167a841644cfc3a9286c57af45531f249799e77c22bdd73"
+      },
+      {
+        "path": "apps/web/app/globals.css",
+        "digest": "b629e0c51d4188536ef524d46f3fda810dcbda826c0214cec6a0d9ba3c305796"
+      },
+      {
+        "path": "apps/web/app/legal/documents/privacy-policy.json",
+        "digest": "58a759b80aab7241cf35ce0d0e3c52213593d5a86c523579f37a9ae569e8f302"
+      },
+      {
+        "path": "apps/web/app/legal/documents/public-offer.json",
+        "digest": "75336e17dcbed4ebd057340f12edca31192ca54beb4462994f5d372faa821a66"
+      },
+      {
+        "path": "apps/web/app/result/lenta-order.tsx",
+        "digest": "7211abe12e577475d73e7ed2abfbb08f927b447197e51b43798d1b24b4a7c7b6"
+      },
+      {
+        "path": "apps/web/app/result/result-screen.tsx",
+        "digest": "42784ed56d390f9506e8de86edbaa6be3dc973854388ad86dc4a50bb3fb03c25"
+      },
+      {
+        "path": "apps/web/public/legal/privacy-policy.docx",
+        "digest": "df7834b41756881b919f32bc3675ea0ebf7cd35cb465d29902e05277a89f743a"
+      },
+      {
+        "path": "apps/web/public/legal/public-offer.docx",
+        "digest": "6ea9c8e1f8445da52d6da6b2d71ba84c14c64860f327f2fb614b9d88f7668d35"
+      },
+      {
+        "path": "docs/legal/revision-2026-12-02.json",
+        "digest": "a221ead419f562c78501fe157991a587d364819a5806d24580c3efe81c1b333b"
+      },
+      {
+        "path": "docs/legal/revision-2026-12-02.md",
+        "digest": "aeffcbfcae052735d9410dd699ff7f7f2955b8243d144f309abf71e528637cd3"
+      },
+      {
+        "path": "features/lenta-shopping/00_complexity_assessment.md",
+        "digest": "f5ed4f8ef1b02ad551bb3c0e62593339f13f34cf96b6f7b1b51cfa04334d1a6f"
+      },
+      {
+        "path": "features/lenta-shopping/01_requirements.md",
+        "digest": "242352315039fd75c196fe343b7c2aa3f82f83eed96887e7bc1c00b927c2ca22"
+      },
+      {
+        "path": "features/lenta-shopping/02_research.md",
+        "digest": "05e7be75ba1342abb14269b67b3cf31cd9a36d7f61bf56a92c189830d4712e0d"
+      },
+      {
+        "path": "features/lenta-shopping/03.5_ideation_report.md",
+        "digest": "2815fe61fa8cb138392832c133a7d815b7dd8718bd68d0a4d1fadff61121d69b"
+      },
+      {
+        "path": "features/lenta-shopping/03_adr/001-use-reviewed-mcp-cart-drafts.md",
+        "digest": "ab1cce26c76338fe3610917ee7271afe13707f6b31dccf32a10d5d23be037fca"
+      },
+      {
+        "path": "features/lenta-shopping/05_architecture.md",
+        "digest": "98d434f9cb02a334a6ea0abbb04d0d2601175aa3e801a5b02624f79a1d9c70c3"
+      },
+      {
+        "path": "features/lenta-shopping/06_implementation_plan.md",
+        "digest": "72397343e1a1954ba4fa63030660367ccebf6fb5eb383343176e423a6521478d"
+      },
+      {
+        "path": "openspec/changes/lenta-shopping/design.md",
+        "digest": "fe9c581201fc3c3591ab9ccf5b7f419d5eb03d20349348a04c3e161e0ce7641f"
+      },
+      {
+        "path": "openspec/changes/lenta-shopping/proposal.md",
+        "digest": "72607bf7973a3a040ae015967d234800c24d7df2a05480ad9c1d8bd569862afd"
+      },
+      {
+        "path": "openspec/changes/lenta-shopping/specs/lenta-shopping/spec.md",
+        "digest": "d00abd52d905f535c3bdb7b0a26164634d260703a77b6080c64555b87950e867"
+      },
+      {
+        "path": "openspec/changes/lenta-shopping/tasks.md",
+        "digest": "1fc6c224bff7d2c7edbe53be14ddc0c7bdfefd8917c6e2e1ebae1ec89d282f3a"
+      },
+      {
+        "path": "packages/shared/src/index.ts",
+        "digest": "6532647bac59b521334ca90dd004561f064625683491ff0c6d4f0471fef60037"
+      },
+      {
+        "path": "packages/shared/src/shopping/lenta-types.ts",
+        "digest": "3e3680dd3d8dad7aba51747628cb8dd2ee88d77673e0a0fd5f14c6056203cfb5"
+      },
+      {
+        "path": "tests/integration/lenta-shopping.test.ts",
+        "digest": "2f89ab78d950783d42bdf7d42e1964319bbb725a0faa74529e75ec46e9c3d27d"
+      },
+      {
+        "path": "tests/unit/lenta-mcp.test.ts",
+        "digest": "b75c3befd93832a084c4fb8ecca8b21cfe5dd8deed8a87d7c9905c644563ba90"
+      },
+      {
+        "path": "tests/unit/lenta-order.test.tsx",
+        "digest": "b2b98bbb6b55138b009366c9704c56676d721a9f704a1848ad20a00e9a41bca4"
+      },
+      {
+        "path": "tests/unit/lenta-shopping.test.ts",
+        "digest": "f466dca2c7175f979a588026584c002917e310474e5228d818e66c84d526678a"
+      },
+      {
+        "path": "work/lenta-shopping-mockups.html",
+        "digest": "3fd469061b020b04fe1d13fcaf40fb845aa78a3d23970ce2784e877d2c193ddc"
+      }
+    ]
+  },
+  "conditions": [],
+  "reviewSeen": true,
+  "rework": true,
+  "changedPaths": []
+}
