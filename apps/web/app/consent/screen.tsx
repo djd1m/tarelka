@@ -13,6 +13,7 @@
 // для повтора.
 
 import { useState } from 'react';
+import { LegalLinks } from '../legal/legal-links';
 
 const CONSENT_VERSION = '2026-09-v1';
 const CONSENT_TEXT =
@@ -56,6 +57,7 @@ export function ConsentScreen({ consentTextHash, onDecided }: { readonly consent
       <div className="card">
         <p className="consent__text">{CONSENT_TEXT}</p>
       </div>
+      <LegalLinks newTab />
       <div className="consent__actions">
         <button type="button" className="btn btn--primary" disabled={pending} onClick={() => decide('grant')}>
           Согласен(а)

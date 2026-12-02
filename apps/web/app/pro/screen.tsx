@@ -12,6 +12,7 @@
 
 import { useState } from 'react';
 import { PromoCode } from './promo-code';
+import { LegalLinks } from '../legal/legal-links';
 
 export interface ProScreenProps {
   readonly priceMinor: number;
@@ -85,7 +86,7 @@ export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, 
         <div className="card">
           <h1 className="pro__title">Подписка действует</h1>
           <p className="pro__line">{scanLimitPro} распознаваний в сутки вместо {scanLimitFree}.</p>
-          <p className="pro__cancel">Отменить можно в любой момент — оплаченный период доработает до конца.</p>
+          <p className="pro__cancel">Для продления потребуется новая оплата. Автоматических списаний нет.</p>
         </div>
       </main>
     );
@@ -110,7 +111,11 @@ export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, 
           {resetHint ?? 'Счётчик обновляется ночью по московскому времени.'}
         </p>
         {/* Отмена описана ДО оплаты. */}
-        <p className="pro__cancel">Отменить можно в любой момент — оплаченный период доработает до конца, деньги за него не сгорают.</p>
+        <p className="pro__cancel">Отменить можно в любой момент — порядок отказа и возврата средств описан в публичной оферте.</p>
+        <div className="legal-notice">
+          <p>Перед оформлением подписки ознакомьтесь с публичной офертой и политикой конфиденциальности.</p>
+          <LegalLinks newTab />
+        </div>
         <button type="button" className="btn btn--primary btn--wide" onClick={onSubscribe} disabled={pending}>
           {pending
             ? 'Открываем оплату…'

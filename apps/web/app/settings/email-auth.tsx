@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { fetchMe, LOGIN_URL, logout, REGISTER_URL, submitCredentials, type Me } from '../auth/auth-request';
+import { LegalLinks } from '../legal/legal-links';
 
 type Mode = 'login' | 'register';
 
@@ -110,6 +111,12 @@ export function EmailAuth({ onChange }: { readonly onChange?: (me: Me) => void }
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
+        {mode === 'register' ? (
+          <div className="legal-notice">
+            <p>Перед регистрацией ознакомьтесь с политикой конфиденциальности и публичной офертой.</p>
+            <LegalLinks newTab />
+          </div>
+        ) : null}
         <button type="submit" className="btn btn--primary btn--wide" disabled={pending}>
           {pending ? '…' : mode === 'login' ? 'Войти' : 'Создать аккаунт'}
         </button>
