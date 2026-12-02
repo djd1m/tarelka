@@ -1,10 +1,7 @@
-// `SearchFoodCandidates` (`02_pseudocode.md`, FR-source-and-correct-3, NFR-source-and-
-// correct-1). Три стратегии ПО ПОРЯДКУ, останавливается на первом результате:
-//   1. точное совпадение `food_synonym.name_ru_normalized`;
-//   2. нечёткое по триграммам `food_synonym.name_ru_normalized` (`word_similarity`, >= 0,45,
-//      см. примечание у `TRGM_SYNONYM_SQL` — короткий запрос против многословной курации);
-//   3. auto: нечёткое по `food_item.name_en` ТОЛЬКО среди `candidates[]` модели;
-//      manual: нечёткое по `food_item.name_en` по ВСЕЙ базе, LIMIT 20.
+// Auto принимает только единственный точный курируемый синоним. Сходство написания
+// не доказывает тождество продукта: «сало» совпало с «салат» при word_similarity=0.6.
+// Manual сохраняет точный поиск, триграммы по RU-курации и поиск по name_en:
+// варианты с числами видит и выбирает человек.
 //
 // Порог 0,45 и пределы 5/20 — ЛИТЕРАЛЫ кода, не переменные окружения
 // (`03_architecture.md`, «Переменные окружения»): их вынос наружу тихо превратил бы
@@ -23,7 +20,7 @@ export type SearchMode = 'auto' | 'manual';
 export interface SearchFoodCandidatesInput {
   readonly query: string;
   readonly mode: SearchMode;
-  /** `fdc_id` кандидатов модели — читаются ТОЛЬКО в режиме `auto`, шаг 4. */
+  /** Совместимость с прежними вызывающими. Подсказки модели не разрешают автоподмену продукта. */
   readonly modelCandidateSourceIds?: readonly string[];
 }
 
@@ -87,15 +84,6 @@ const TRGM_SYNONYM_SQL = `
   WHERE word_similarity($1, fs.name_ru_normalized) >= $2
   ORDER BY similarity DESC
   LIMIT $3
-`;
-
-const TRGM_FOOD_ITEM_SCOPED_SQL = `
-  SELECT id AS food_item_id, name_en, default_portion_g, kcal_per_100g, protein_per_100g, fat_per_100g, carb_per_100g,
-         source_id, import_snapshot_date::text AS import_snapshot_date, similarity(name_en, $1) AS similarity
-  FROM food_item
-  WHERE source_id = ANY($3::text[]) AND similarity(name_en, $1) >= $2
-  ORDER BY similarity DESC
-  LIMIT $4
 `;
 
 const TRGM_FOOD_ITEM_SQL = `
@@ -165,10 +153,18 @@ export async function searchFoodCandidates(db: DbPool | DbClient, input: SearchF
 
   // Шаг 2: точное совпадение синонима. Вторая стратегия НЕ выполняется вовсе при успехе —
   // проверяется счётчиком обращений (AC-source-and-correct-6), а не текстом журнала.
-  const exact = await db.query<SynonymRow>(EXACT_SYNONYM_SQL, [q, input.mode === 'auto' ? 1 : limit]);
+  // Две строки, а не LIMIT 1: разные кураторы могут задать одно имя. Неоднозначный
+  // результат нельзя скрывать порядком строк или доверять первому совпадению.
+  const exact = await db.query<SynonymRow>(EXACT_SYNONYM_SQL, [q, input.mode === 'auto' ? 2 : limit]);
+  if (input.mode === 'auto') {
+    const [row] = exact.rows;
+    if (exact.rows.length !== 1 || row === undefined) return [];
+    const only = toFoodMatchResult(row);
+    return only === undefined ? [] : [only];
+  }
   if (exact.rows.length > 0) {
     const mapped = exact.rows.map(toFoodMatchResult).filter((r): r is FoodMatchResult => r !== undefined);
-    if (mapped.length > 0) return input.mode === 'auto' ? mapped.slice(0, 1) : mapped;
+    if (mapped.length > 0) return mapped;
   }
 
   // Шаг 3: триграммы по курации, порог 0,45 — литерал.
@@ -176,15 +172,6 @@ export async function searchFoodCandidates(db: DbPool | DbClient, input: SearchF
   if (trgmSynonym.rows.length > 0) {
     const mapped = trgmSynonym.rows.map(toFoodMatchResult).filter((r): r is FoodMatchResult => r !== undefined);
     if (mapped.length > 0) return mapped;
-  }
-
-  if (input.mode === 'auto') {
-    // Шаг 4: только среди кандидатов модели — полная база по английскому названию НЕ
-    // опрашивается (русский запрос похож на английское название лишь случайно).
-    const candidateIds = input.modelCandidateSourceIds ?? [];
-    if (candidateIds.length === 0) return [];
-    const scoped = await db.query<FoodItemRow>(TRGM_FOOD_ITEM_SCOPED_SQL, [q, SIMILARITY_THRESHOLD, candidateIds, limit]);
-    return scoped.rows.map(toFoodItemCandidate);
   }
 
   // Шаг 5: manual — вся база, LIMIT 20. Выбор делает человек, видя числа.

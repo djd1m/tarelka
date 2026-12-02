@@ -39,14 +39,15 @@ describe('searchFoodCandidates (AC-source-and-correct-6/7)', () => {
     expect(found[0]?.kind).toBe('item');
   }, 30_000);
 
-  it('AC-7: порог 0,45 — опечатка находит совпадение, случайная строка — нет; не более 5 кандидатов', async () => {
+  it('опечатка предлагается вручную, но не выбирается автоматически; случайная строка — промах', async () => {
     const pool = await migratedPool('n4-tests-food-search-2');
     await truncateAll(pool);
     await importFdcDump(pool, FIXTURE_DIR, '2026-04-01');
     await loadFoodSynonyms(pool, SEED_ROWS);
 
-    const typo = await searchFoodCandidates(pool, { query: 'гречк вареная', mode: 'auto' });
+    const typo = await searchFoodCandidates(pool, { query: 'гречк вареная', mode: 'manual' });
     expect(typo.length).toBeGreaterThan(0);
+    expect(await searchFoodCandidates(pool, { query: 'гречк вареная', mode: 'auto' })).toEqual([]);
 
     const nonsense = await searchFoodCandidates(pool, { query: 'автомобильное колесо', mode: 'auto' });
     expect(nonsense).toHaveLength(0);
@@ -63,5 +64,42 @@ describe('searchFoodCandidates (AC-source-and-correct-6/7)', () => {
     await importFdcDump(pool, FIXTURE_DIR, '2026-04-01');
     await loadFoodSynonyms(pool, SEED_ROWS);
     expect(await searchFoodCandidates(pool, { query: '   ', mode: 'auto' })).toEqual([]);
+  }, 30_000);
+});
+
+describe('безопасность автоматического сопоставления продуктов', () => {
+  it('не заменяет отсутствующий продукт похожим словом, не теряет модификаторы и не доверяет candidates', async () => {
+    const pool = await migratedPool('n4-tests-food-match-safety');
+    await truncateAll(pool);
+    await importFdcDump(pool, FIXTURE_DIR, '2026-04-01');
+    await loadFoodSynonyms(pool, SEED_ROWS);
+    // Удаляем точные aliases, если они есть в полной курации: проверяется сам поиск,
+    // а не наличие двух конкретных строк в seed.
+    const missing = ['сало', 'хлебец', 'сыр плавленый', 'рис жареный'];
+    await pool.query('DELETE FROM food_synonym WHERE name_ru_normalized = ANY($1::text[])', [missing]);
+    const temptation = await pool.query<{ similarity: number }>("SELECT word_similarity('сало','салат') AS similarity");
+    expect(temptation.rows[0]?.similarity).toBeGreaterThanOrEqual(0.45);
+    for (const query of missing) {
+      expect(await searchFoodCandidates(pool, { query, mode: 'auto', modelCandidateSourceIds: ['салат', '168431'] }), query).toEqual([]);
+    }
+    const manual = await searchFoodCandidates(pool, { query: 'сало', mode: 'manual' });
+    expect(manual.length).toBeGreaterThan(0); // человек по-прежнему может искать с опечаткой
+  }, 30_000);
+
+  it('не выбирает первый из двух точных синонимов, в том числе item против recipe', async () => {
+    const pool = await migratedPool('n4-tests-food-match-ambiguity');
+    await truncateAll(pool);
+    await importFdcDump(pool, FIXTURE_DIR, '2026-04-01');
+    await loadFoodSynonyms(pool, SEED_ROWS);
+    const target = await pool.query<{ id: string }>("SELECT id FROM food_item WHERE source_id='168431'");
+    await pool.query(`INSERT INTO food_synonym (name_ru,name_ru_normalized,food_item_id,curated_by)
+      VALUES ('яблоко','яблоко',$1,'test-conflicting-curator')`, [target.rows[0]?.id]);
+    expect(await searchFoodCandidates(pool, { query: 'ЯБЛОКО', mode: 'auto' })).toEqual([]);
+    expect((await searchFoodCandidates(pool, { query: 'яблоко', mode: 'manual' })).length).toBe(2);
+
+    await pool.query("DELETE FROM food_synonym WHERE curated_by='test-conflicting-curator'");
+    await pool.query(`INSERT INTO food_synonym (name_ru,name_ru_normalized,recipe_parts,curated_by)
+      VALUES ('яблоко','яблоко',$1::jsonb,'test-recipe-curator')`, [JSON.stringify([{ foodItemId: target.rows[0]?.id, share: 1 }])]);
+    expect(await searchFoodCandidates(pool, { query: 'яблоко', mode: 'auto' })).toEqual([]);
   }, 30_000);
 });

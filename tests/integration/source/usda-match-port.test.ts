@@ -16,6 +16,7 @@ import { loadFoodSynonyms } from '@n4/db';
 import { migratedPool, truncateAll } from '../../helpers/db.js';
 import { importFdcDump } from '../../../scripts/import-fdc.js';
 import { createUsdaMatchIngredientPort } from '../../../apps/recognizer/src/match/usda-match-port.js';
+import { persistedItem } from '../../../apps/recognizer/src/recognize/recognize-scan.js';
 import { assertMatchIngredientPortContract, CONTRACT_TITLE } from '../../contract/match-ingredient-port.contract.js';
 import { buildServer } from '../../../apps/api/src/server.js';
 import { generateSessionToken, hashSessionToken, SESSION_COOKIE_NAME } from '../../../apps/api/src/session/create-device-session.js';
@@ -24,6 +25,20 @@ import { testScanApiConfig } from '../../helpers/scan-config.js';
 const FIXTURE_DIR = fileURLToPath(new URL('../../fixtures/fdc', import.meta.url));
 const SEED_PATH = fileURLToPath(new URL('../../../packages/db/seed/food-synonym.ru.json', import.meta.url));
 const SEED_ROWS: SeedSynonymRow[] = JSON.parse(readFileSync(SEED_PATH, 'utf8'));
+
+describe('регресс карточки: сало и хлебцы считаются по своим источникам', () => {
+  it('25 г сала = 203 ккал по backfat, 20 г хлебца = 73 ккал по rye crispbread', async () => {
+    const pool = await migratedPool('n4-tests-real-food-card');
+    await truncateAll(pool);
+    await importFdcDump(pool, FIXTURE_DIR, '2026-04-01');
+    await loadFoodSynonyms(pool, SEED_ROWS);
+    const input = [{ labelRu: 'Сало', massG: 25 }, { labelRu: 'Хлебец', massG: 20 }];
+    const matched = await createUsdaMatchIngredientPort(pool).match(input);
+    const items = input.map((item, index) => persistedItem(item, matched[index]));
+    expect(items[0]).toMatchObject({ unmatched: false, kcal: 203, source_snapshot: { source_id: '167811', name_en: 'Pork, fresh, backfat, raw', kcal_per_100g: 812 } });
+    expect(items[1]).toMatchObject({ unmatched: false, kcal: 73, source_snapshot: { source_id: '172739', name_en: 'Crackers, crispbread, rye', kcal_per_100g: 366 } });
+  });
+});
 
 describe('AC-source-and-correct-8: контрактный тест MatchIngredientPort БЕЗ ИЗМЕНЕНИЙ (сверка с null-port.test.ts)', () => {
   it(CONTRACT_TITLE, async () => {

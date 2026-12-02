@@ -95,3 +95,6 @@ fdc_id,data_type,description,food_category_id,publication_date
 746771,foundation_food,"Oranges, raw, navels",9,2019-12-16
 999001,foundation_food,"Test food missing protein",100,2026-04-01
 999002,foundation_food,"Test food missing portion",100,2026-04-01
+167811,sr_legacy_food,"Pork, fresh, backfat, raw",10,2019-04-01
+168287,sr_legacy_food,"Pork, cured, salt pork, raw",10,2019-04-01
+172739,sr_legacy_food,"Crackers, crispbread, rye",18,2019-04-01

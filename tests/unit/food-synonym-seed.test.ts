@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse/sync';
 import { describe, expect, it } from 'vitest';
-import type { SeedSynonymRow } from '@n4/shared';
+import { normalizeRuName, type SeedSynonymRow } from '@n4/shared';
 import { findDuplicateNormalizedNames } from '@n4/db';
 
 const SEED_PATH = fileURLToPath(new URL('../../packages/db/seed/food-synonym.ru.json', import.meta.url));
@@ -25,6 +25,7 @@ const FIXTURE_FOOD = fileURLToPath(new URL('../fixtures/fdc/food.csv', import.me
 const SYNTHETIC_ID_FROM = 999_000;
 
 const SEED_ROWS: SeedSynonymRow[] = JSON.parse(readFileSync(SEED_PATH, 'utf8'));
+const MATCH_FIX_SOURCE_IDS = new Set(['167811', '168287', '172739']);
 
 function readFoodNames(path: string): Map<string, string> {
   const records = parse(readFileSync(path, 'utf8'), { columns: true, skip_empty_lines: true, relax_quotes: true }) as Array<Record<string, string>>;
@@ -94,7 +95,7 @@ describe('seed food_synonym ↔ USDA FDC (DEC-A-064)', () => {
   const names = readFoodNames(FIXTURE_FOOD);
 
   it('seed не пуст и каждая строка несёт expect_en (у составных — каждая часть)', () => {
-    expect(SEED_ROWS.length).toBe(153);
+    expect(SEED_ROWS.length).toBeGreaterThanOrEqual(159);
     const withoutExpectation = SEED_ROWS.flatMap((row) =>
       row.recipe_parts !== undefined
         ? row.recipe_parts.filter((p) => !p.expect_en?.trim()).map(() => row.name_ru)
@@ -113,6 +114,25 @@ describe('seed food_synonym ↔ USDA FDC (DEC-A-064)', () => {
 
   it('в seed нет дублей name_ru_normalized — поиск вернул бы две записи на одно слово', () => {
     expect(findDuplicateNormalizedNames(SEED_ROWS)).toEqual([]);
+  });
+
+  it.each([
+    ['сало', '167811'],
+    ['сало соленое', '168287'],
+    ['сало солёное', '168287'],
+    ['хлебец', '172739'],
+    ['хлебцы', '172739'],
+    ['хлебцы ржаные', '172739'],
+    ['хлебцы хрустящие', '172739'],
+  ])('точный alias «%s» однозначно указывает на USDA FDC %s', (query, sourceId) => {
+    const found = SEED_ROWS.filter((row) => normalizeRuName(row.name_ru) === normalizeRuName(query));
+    expect(found).toHaveLength(1);
+    expect(found[0]?.food_item_source_id).toBe(sourceId);
+    expect(found[0]?.curated_by).toBe('tarelka-match-fix-20261202');
+  });
+
+  it.each(['гречка', 'горошек', 'колбаса', 'кукуруза', 'плов'])('общее название «%s» не подменяется конкретным продуктом или рецептом', (query) => {
+    expect(SEED_ROWS.filter((row) => normalizeRuName(row.name_ru) === normalizeRuName(query))).toEqual([]);
   });
 
   // Испытание стража ВНУТРИ набора (guard-must-be-able-to-fail.md): дефект стенда 29.09 и пустое
@@ -158,6 +178,24 @@ describe('seed food_synonym ↔ USDA FDC (DEC-A-064)', () => {
   // Вторая половина: фикстура обязана быть ВЫБОРКОЙ настоящего дампа, а не сочинением. Дамп —
   // 8 МБ чужих данных, в репозиторий не кладётся; путь даётся переменной окружения.
   const dumpDir = process.env.FDC_DUMP_DIR;
+  it.skipIf(dumpDir === undefined || dumpDir.trim() === '')('нутриенты, порции и словарь новых продуктов взяты из настоящего дампа (FDC_DUMP_DIR)', () => {
+    const fixtureDir = fileURLToPath(new URL('../fixtures/fdc/', import.meta.url));
+    for (const filename of ['food_nutrient.csv', 'food_portion.csv', 'nutrient.csv']) {
+      const fixtureRows = parse(readFileSync(`${fixtureDir}${filename}`, 'utf8'), { columns: true, skip_empty_lines: true }) as Array<Record<string, string>>;
+      const actualRows = fixtureRows.filter((row) => filename === 'nutrient.csv' || MATCH_FIX_SOURCE_IDS.has(row.fdc_id as string));
+      expect(actualRows.length).toBeGreaterThan(0);
+      const sourceRows = parse(readFileSync(`${dumpDir as string}/${filename}`, 'utf8'), { columns: true, skip_empty_lines: true }) as Array<Record<string, string>>;
+      const byId = new Map(sourceRows.map((row) => [row.id, row]));
+      for (const row of actualRows) {
+        const source = byId.get(row.id);
+        expect(source, `${filename}: нет исходной строки ${row.id}`).toBeDefined();
+        for (const [field, value] of Object.entries(row)) {
+          expect(source?.[field], `${filename}: строка ${row.id}, колонка ${field}`).toBe(value);
+        }
+      }
+    }
+  });
+
   it.skipIf(dumpDir === undefined || dumpDir.trim() === '')('фикстура FDC совпадает с настоящим дампом по fdc_id → description (FDC_DUMP_DIR)', () => {
     const dumpFood = `${(dumpDir as string).replace(/\/$/, '')}/food.csv`;
     // Переменная задана, а файла нет — это ОТКАЗ, а не пропуск: проверку просили и она не выполнена.

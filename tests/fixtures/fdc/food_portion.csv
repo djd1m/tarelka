@@ -94,3 +94,15 @@ id,fdc_id,seq_num,amount,measure_unit_id,portion_description,modifier,gram_weigh
 93,328637,1,1.0,1050,,,17.0
 94,746771,1,1.0,1000,,sections no membranes,165.0
 95,999001,1,1,1000,1 serving,serving,50
+82010,167811,1,4,9999,,oz,113
+82011,167811,2,1,9999,,lb,453.6
+82822,168287,1,4,9999,,oz,113
+82823,168287,2,8,9999,,oz,227
+91236,172739,1,0.5,9999,,oz,14.2
+91237,172739,2,1,9999,,"cup, crushed",55
+91238,172739,3,1,9999,,crispbread,10
+91239,172739,4,1,9999,,"wafer, thin",2
+91240,172739,5,1,9999,,wafer,10
+91241,172739,6,1,9999,,"cracker, Norwegian flatbread (4-3/4"" x 2-3/4"" x 1/16"")",5.8
+91242,172739,7,1,9999,,"wafer, Rye Krisp (triple cracker)",25
+91243,172739,8,1,9999,,"crispbread, Wasa rye",10

@@ -906,7 +906,7 @@
   {
     "name_ru": "свинина",
     "food_item_source_id": "168230",
-    "expect_en": "Pork; raw",
+    "expect_en": "Pork; loin; raw",
     "curated_by": "coordinator-ru-02",
     "curated_at": "2026-09-13T19:30:00.000Z"
   },
@@ -1224,5 +1224,47 @@
     "expect_en": "Peanuts; raw",
     "curated_by": "coordinator-ru-02",
     "curated_at": "2026-09-13T19:30:00.000Z"
+  },
+  {
+    "name_ru": "сало",
+    "food_item_source_id": "167811",
+    "expect_en": "Pork, fresh, backfat, raw",
+    "curated_by": "tarelka-match-fix-20261202",
+    "curated_at": "2026-12-02T00:00:00.000Z"
+  },
+  {
+    "name_ru": "сало соленое",
+    "food_item_source_id": "168287",
+    "expect_en": "Pork, cured, salt pork, raw",
+    "curated_by": "tarelka-match-fix-20261202",
+    "curated_at": "2026-12-02T00:00:00.000Z"
+  },
+  {
+    "name_ru": "хлебец",
+    "food_item_source_id": "172739",
+    "expect_en": "Crackers, crispbread, rye",
+    "curated_by": "tarelka-match-fix-20261202",
+    "curated_at": "2026-12-02T00:00:00.000Z"
+  },
+  {
+    "name_ru": "хлебцы",
+    "food_item_source_id": "172739",
+    "expect_en": "Crackers, crispbread, rye",
+    "curated_by": "tarelka-match-fix-20261202",
+    "curated_at": "2026-12-02T00:00:00.000Z"
+  },
+  {
+    "name_ru": "хлебцы ржаные",
+    "food_item_source_id": "172739",
+    "expect_en": "Crackers, crispbread, rye",
+    "curated_by": "tarelka-match-fix-20261202",
+    "curated_at": "2026-12-02T00:00:00.000Z"
+  },
+  {
+    "name_ru": "хлебцы хрустящие",
+    "food_item_source_id": "172739",
+    "expect_en": "Crackers, crispbread, rye",
+    "curated_by": "tarelka-match-fix-20261202",
+    "curated_at": "2026-12-02T00:00:00.000Z"
   }
 ]
