@@ -186,7 +186,7 @@ def main():
     (args.output_dir/'final-calculations.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
     keys = ['profile','workload','conversion','vm','tax_rate','scan_cost_rub','effective_margin_per_paid_rub','paid','free','total_mau','fixed_rub','balance_rub','monthly_scans','monthly_quota_units','status']
     with (args.output_dir/'scenarios.csv').open('w',newline='') as stream:
-        writer=csv.DictWriter(stream,fieldnames=keys,extrasaction='ignore');writer.writeheader();writer.writerows(result['scenarios'])
+        writer=csv.DictWriter(stream,fieldnames=keys,extrasaction='ignore',lineterminator='\n');writer.writeheader();writer.writerows(result['scenarios'])
     print(json.dumps({key:result[key] for key in ['money_flows','fixed_costs','scan_costs']},ensure_ascii=False,indent=2))
 
 
