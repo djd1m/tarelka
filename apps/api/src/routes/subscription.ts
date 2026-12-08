@@ -42,7 +42,8 @@ export function registerSubscriptionRoutes(app: FastifyInstance, deps: Subscript
 
     const active = await deps.pool.query<SubscriptionRow>(
       `SELECT id, status::text AS status, current_period_end, price_minor, canceled_at
-       FROM subscription WHERE account_id = $1 AND status = 'active'`,
+       FROM subscription WHERE account_id = $1
+         AND (status = 'active' OR (status = 'canceled' AND current_period_end > now()))`,
       [session.accountId],
     );
     if (active.rows[0] !== undefined) {

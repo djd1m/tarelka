@@ -29,6 +29,7 @@ const BASE_ENV: Record<string, string | undefined> = {
   S3_ACCESS_KEY: 'access-key-value',
   S3_SECRET_KEY: 'secret-key-value',
   N4_SCAN_LIMIT_USER: '10',
+  N4_SCAN_LIMIT_PRO: '100',
   N4_SCAN_LIMIT_DAY: '3000',
   N4_ESCALATION_LIMIT_DAY: '600',
   N4_MODEL_PROVIDER: 'fake',
@@ -49,6 +50,7 @@ function request(overrides: Partial<ModelImage & ModelCallOptions> = {}) {
 
 const LIVE_CONFIG = {
   databaseUrl: 'x',
+  scanLimitPro: 100,
   storage: { region: 'us-east-1', forcePathStyle: true, endpoint: 'x', bucket: 'x', accessKey: 'x', secretKey: 'x' },
   quota: { scanLimitUser: 10, scanLimitDay: 3000, escalationLimitDay: 600 },
   modelProvider: 'live' as const,
@@ -61,6 +63,7 @@ const STUB_IMAGES: ImageFetcher = { fetchBase64: () => Promise.reject(new Error(
 
 const OPENROUTER_CONFIG = {
   databaseUrl: 'x',
+  scanLimitPro: 100,
   storage: { region: 'us-east-1', forcePathStyle: true, endpoint: 'x', bucket: 'x', accessKey: 'x', secretKey: 'x' },
   quota: { scanLimitUser: 10, scanLimitDay: 3000, escalationLimitDay: 600 },
   modelProvider: 'openrouter' as const,

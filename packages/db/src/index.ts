@@ -1,4 +1,5 @@
 export { createPool, withTransaction, type DbPool, type DbClient, type PoolOptions } from './pool.js';
+export { hasActiveSubscription, quotaLimitsForSession } from './subscription-access.js';
 export { runMigrations, inventory, MIGRATIONS_DIRECTORY, MIGRATION_ROLE, type MigrationOptions, type MigrationResult } from './migrate.js';
 export {
   checkAndConsumeQuota,

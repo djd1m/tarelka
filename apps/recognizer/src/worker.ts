@@ -13,7 +13,7 @@
 // `recognize/recognize-scan.ts`) — это и есть содержание фичи.
 
 import { randomUUID } from 'node:crypto';
-import type { DbPool } from '@n4/db';
+import { quotaLimitsForSession, type DbPool } from '@n4/db';
 import type { Logger, QuotaLimits } from '@n4/shared';
 import { acquireLease, recordResult } from './lease.js';
 import { type ModelId, type ModelProvider } from './provider/types.js';
@@ -33,6 +33,7 @@ export interface WorkerOptions {
   readonly provider: ModelProvider;
   readonly matchPort: MatchIngredientPort;
   readonly quotaLimits: QuotaLimits;
+  readonly scanLimitPro: number;
   readonly normalize: (job: RecognizeJob, signal: AbortSignal) => Promise<NormalizeOutcome>;
   readonly logger: Logger;
   readonly ownerId?: string;
@@ -91,7 +92,7 @@ export function createWorker(options: WorkerOptions): Worker {
 
     const outcome = await recognizeScan(job, {
       pool: options.pool,
-      quotaLimits: options.quotaLimits,
+      quotaLimits: await quotaLimitsForSession(options.pool, job.deviceSessionId, options.quotaLimits, options.scanLimitPro),
       provider: options.provider,
       matchPort: options.matchPort,
       normalize: options.normalize,

@@ -181,6 +181,7 @@ services:
       REQUESTY_API_KEY: ${REQUESTY_API_KEY:-}
       REQUESTY_BASE_URL: ${REQUESTY_BASE_URL:-}
       N4_SCAN_LIMIT_USER: ${N4_SCAN_LIMIT_USER:?потолок на пользователя не задан}
+      N4_SCAN_LIMIT_PRO: ${N4_SCAN_LIMIT_PRO:?платный потолок распознаваний не задан}
       N4_SCAN_LIMIT_DAY: ${N4_SCAN_LIMIT_DAY:?суточный потолок попыток не задан}
       N4_ESCALATION_LIMIT_DAY: ${N4_ESCALATION_LIMIT_DAY:?суточный потолок эскалаций не задан}
     networks: [private, egress]

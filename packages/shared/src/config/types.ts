@@ -69,6 +69,7 @@ export interface RecognizerConfig {
   readonly databaseUrl: string;
   readonly storage: StorageConfig;
   readonly quota: QuotaLimits;
+  readonly scanLimitPro: number;
   readonly modelProvider: ModelProvider;
   /** Пусто законно ТОЛЬКО при `modelProvider === 'fake'`; при `live` старт уже отказал. */
   readonly anthropicApiKey: string | undefined;

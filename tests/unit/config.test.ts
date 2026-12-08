@@ -37,6 +37,7 @@ const FULL_API_ENV: Record<string, string | undefined> = {
 };
 
 const FULL_RECOGNIZER_ENV: Record<string, string | undefined> = {
+  N4_SCAN_LIMIT_PRO: '100',
   DATABASE_URL: 'postgresql://n4_app:secret@db:5432/n4',
   S3_ENDPOINT: 'http://storage:9000',
   S3_REGION: 'us-east-1',
@@ -146,6 +147,9 @@ describe('валидатор конфигурации api', () => {
 });
 
 describe('валидатор конфигурации recognizer', () => {
+  it('не запускается без согласованного платного потолка', () => {
+    expect(refusalFor(() => loadRecognizerConfig(withoutVariable(FULL_RECOGNIZER_ENV, 'N4_SCAN_LIMIT_PRO'))).variables).toEqual(['N4_SCAN_LIMIT_PRO']);
+  });
   it('режим fake без ключа законен: фейк денег не тратит и наружу не ходит', () => {
     const config = loadRecognizerConfig(FULL_RECOGNIZER_ENV);
     expect(config.modelProvider).toBe('fake');

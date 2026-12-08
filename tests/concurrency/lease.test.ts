@@ -57,6 +57,7 @@ function leaseWorker(options: { provider: ModelProvider; logger: Logger; normali
     provider: options.provider,
     matchPort: createNullMatchIngredientPort(),
     quotaLimits: GENEROUS_QUOTA,
+    scanLimitPro: 100,
     normalize: options.normalize ?? stubNormalize,
     logger: options.logger,
     modelCallLogFd: options.modelCallLogFd,

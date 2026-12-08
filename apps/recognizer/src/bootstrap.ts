@@ -94,7 +94,7 @@ async function main(): Promise<void> {
   const normalize = createNormalizePhotoForModel(storage, photos);
   const matchPort = createUsdaMatchIngredientPort(pool); // `source-and-correct`: реальная реализация за портом.
 
-  const worker = createWorker({ pool, provider, matchPort, quotaLimits: config.quota, normalize, logger });
+  const worker = createWorker({ pool, provider, matchPort, quotaLimits: config.quota, scanLimitPro: config.scanLimitPro, normalize, logger });
 
   // ОДИН клиент удаления на оба планировщика. Слияние нашло ДВЕ независимые реализации
   // удаления объекта из бакета: `createMinioRemover` (`scan-pipeline`, динамический импорт
