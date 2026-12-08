@@ -10,7 +10,8 @@
 //   3. отмена описана ДО оплаты, а не спрятана в настройках;
 //   4. ничего не обещается сверх того, что есть: никакого «пробного периода», которого нет.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { recordClientEvent } from '../analytics-client';
 import { PromoCode } from './promo-code';
 import { LegalLinks } from '../legal/legal-links';
 
@@ -59,6 +60,20 @@ async function startCheckout(): Promise<{ url: string } | { error: string; needs
 }
 
 export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, status = 'none', paymentsMode = 'live' }: ProScreenProps) {
+  useEffect(() => { recordClientEvent('pro_view'); }, []);
+  const [access, setAccess] = useState<{ status: ProScreenProps['status']; ends: string | null }>({ status, ends: null });
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/v1/subscription', { credentials: 'same-origin', signal: controller.signal }).then(async (response) => {
+      if (!response.ok) return;
+      const body = await response.json() as { data?: { status?: ProScreenProps['status']; current_period_end?: unknown } };
+      const current = body.data;
+      if (current && typeof current.current_period_end === 'string' && Number.isFinite(Date.parse(current.current_period_end)) && (current.status === 'active' || current.status === 'canceled' || current.status === 'expired' || current.status === 'past_due')) {
+        if (!controller.signal.aborted) setAccess({ status: current.status, ends: current.current_period_end });
+      }
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
@@ -80,13 +95,13 @@ export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, 
       .finally(() => setPending(false));
   };
 
-  if (status === 'active') {
+  if ((access.status === 'active' || access.status === 'canceled') && (access.ends === null ? status === 'active' : Date.parse(access.ends) > Date.now())) {
     return (
       <main className="page" aria-label="подписка Pro">
         <div className="card">
           <h1 className="pro__title">Подписка действует</h1>
           <p className="pro__line">{scanLimitPro} распознаваний в сутки вместо {scanLimitFree}.</p>
-          <p className="pro__cancel">Для продления потребуется новая оплата. Автоматических списаний нет.</p>
+          <p className="pro__cancel">{access.status === 'canceled' && access.ends ? `Продление отменено. Pro действует до ${new Date(access.ends).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })}.` : 'Для продления потребуется новая оплата. Автоматических списаний нет.'}</p>
         </div>
       </main>
     );

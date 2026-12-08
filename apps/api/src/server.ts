@@ -34,6 +34,7 @@ import { registerExportRoutes } from './routes/exports.js';
 import { registerNotificationsRoutes } from './routes/notifications.js';
 import { registerPayoutDetailsRoutes } from './routes/payout-details.js';
 import { registerLentaShoppingRoutes } from './routes/lenta.js';
+import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { createLentaMcpClient, type LentaGateway } from './shopping/lenta-mcp.js';
 import { createTelegramSender } from './notifications/notify.js';
 import { selectPaymentProvider } from './payments/select-provider.js';
@@ -102,7 +103,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   registerAuthDeviceRoute(app, deps.pool, deps.logger);
   const storage = deps.storage ?? createPhotoStorage(deps.config.storage);
   registerScansRoutes(app, { pool: deps.pool, config: deps.config, storage, logger: deps.logger });
-  registerLentaShoppingRoutes(app, { pool: deps.pool, lenta: deps.lenta ?? createLentaMcpClient() });
+  registerLentaShoppingRoutes(app, { pool: deps.pool, lenta: deps.lenta ?? createLentaMcpClient(), logger: deps.logger });
   registerAuthTelegramRoute(app, deps.pool, deps.config, deps.logger);
   registerConsentRoute(app, deps.pool, deps.logger);
   registerAccountDeleteRoute(app, deps.pool, deps.logger);
@@ -140,6 +141,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
   // OWN-012: PWA-родная идентичность и грант партнёра.
   const owners = { ownerTelegramUserIds: deps.ownerTelegramUserIds, ownerEmails: deps.ownerEmails };
+  registerAnalyticsRoutes(app, deps.pool, owners);
   registerAuthEmailRoutes(app, { pool: deps.pool, logger: deps.logger, owners });
   registerPartnerInvitesRoutes(app, { pool: deps.pool, logger: deps.logger, owners, appOrigin: deps.config.appOrigin });
   registerAdminPartnersRoutes(app, { pool: deps.pool, logger: deps.logger, owners });

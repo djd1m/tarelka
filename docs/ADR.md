@@ -349,3 +349,9 @@ TTL проверяется на объекте с искусственно сд�
 **Confirmation.** Тест: начисление с `available_at` в будущем не попадает в доступное; попытка
 выплатить его отвергается `422` с названным доступным остатком; три отдельных прогона проверяют,
 что отсутствие переменной валит старт.
+
+## ADR-015 — Provider-reported usage and cost with explicit unknown coverage
+
+Accepted 2026-12-08. Record content-free billing metadata for each fenced model attempt before parsing its generated payload. Claim an attempt in PostgreSQL before spending; use provider-reported USD cost, preserve NULL for unknown values, and exclude fake activity from real costs and payment conversion. Keep first-purchase conversion and repeat payments separate. Owner-only aggregated reporting has bounded Moscow date ranges; account erasure removes all new identifying references.
+
+Details and confirmation: `openspec/changes/pro-access-and-usage-analytics/design.md`, `tests/unit/provider-usage.test.ts`, `tests/integration/service-analytics.test.ts`, `tests/integration/subscription-tier.test.ts`, and existing concurrent quota/payment tests.

@@ -72,3 +72,9 @@ Sonnet 5 по ≈ 0,52 ₽ ≈ 312 ₽ в сутки сверх ≈ 780 ₽ за
 не ходит: читает четыре локальных CSV (`food.csv`, `food_nutrient.csv`, `nutrient.csv`,
 `food_portion.csv`) из каталога, который передал оператор (`scripts/import-fdc.ts`). Скачивание архивов
 FoodData Central — отдельный шаг оператора (`operations/import-fdc.md`), вне пользовательского пути.
+
+## Update 08.12.2026 — measured usage
+
+Requesty is the deployed provider. The worker now resolves the Pro ceiling for retries and escalation, including canceled subscriptions until their paid period ends. Atomic daily global and escalation limits still apply.
+
+Migration 014 adds a content-free ledger per fenced model attempt. Input/output tokens and Requesty's reported `usage.cost` (USD) are persisted before parsing the generated food payload. Missing costs remain NULL and are reported as unknown; timeouts and billed schema failures are retained. The owner cabinet `/cabinet` reports measured cost, coverage and average cost for fully metered terminal scans. Fake calls/payments are separate. No historical usage is reconstructed and no exchange rate is assumed. The existing synchronous model-call audit remains enabled.

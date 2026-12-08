@@ -7,6 +7,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
 import { requireSession } from './scans.js';
+import { recordServiceEvent } from '../analytics/record-event.js';
 import { PaymentProviderUnavailable, PaymentVerificationError, type PaymentProvider } from '../payments/provider.js';
 
 export interface SubscriptionRoutesDeps {
@@ -77,6 +78,8 @@ export function registerSubscriptionRoutes(app: FastifyInstance, deps: Subscript
       if (intent === undefined) return reply.code(503).send(fail('dependency_unavailable', 'база данных недоступна'));
     }
 
+    await recordServiceEvent(deps.pool, 'checkout_started', session.deviceSessionId, null, intent.id, deps.payments.name === 'fake' ? 'fake' : 'live')
+      .catch(() => deps.logger.warn('analytics_write_failed', {}));
     try {
       // Сетевой вызов — ВНЕ транзакции (`shared-resource-verification.md`, вопрос 1):
       // соединение пула не удерживается, пока отвечает чужой сервис.

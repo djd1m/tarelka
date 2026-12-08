@@ -116,6 +116,18 @@ describe('Lenta shopping HTTP + real PostgreSQL boundaries', () => {
     expect((await pool.query('SELECT row_to_json(r) AS row FROM recognition r WHERE id=$1', [id])).rows[0]!.row).toEqual(before);
     for (const table of ['diary_entry', 'share_card', 'payment_intent', 'payment']) expect((await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0]!.n).toBe(0);
     expect(logs.join('\n')).not.toContain(ADDRESS); expect(logs.join('\n')).not.toContain('must-not-leak');
+    expect((await pool.query(`SELECT type FROM service_event ORDER BY type`)).rows.map((row) => row.type)).toEqual(['lenta_cart_ready', 'lenta_products_ready', 'lenta_stores_ready']);
+  });
+  it('does not count empty store/product results as available offers', async () => {
+    const owner = await session(); const id = await scan(owner);
+    lenta.resolveStores.mockResolvedValueOnce([]);
+    expect((await post(id, 'stores', owner.cookie, { address: ADDRESS, selected_indices: [0], transfer_confirmed: true })).statusCode).toBe(200);
+    expect(Number((await pool.query(`SELECT count(*) FROM service_event`)).rows[0]!.count)).toBe(0);
+    const second = await session(); const secondId = await scan(second);
+    const chosen = await draft(secondId, second.cookie, [0]);
+    lenta.searchProducts.mockResolvedValueOnce([]);
+    expect((await post(secondId, 'products', second.cookie, { draft_id: chosen.draft_id, store_id: 1342 })).statusCode).toBe(200);
+    expect(Number((await pool.query(`SELECT count(*) FROM service_event WHERE type='lenta_products_ready'`)).rows[0]!.count)).toBe(0);
   });
 
   it('uses the user replacement from the actual correct route, ignores client search text, and excludes deleted items', async () => {

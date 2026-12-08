@@ -20,6 +20,7 @@ import { type ModelId, type ModelProvider } from './provider/types.js';
 import type { MatchIngredientPort } from './match/port.js';
 import { recognizeScan, type NormalizeOutcome, type RecognizeJob } from './recognize/recognize-scan.js';
 import { sweepStuckScans } from './recognize/sweep-stuck-scans.js';
+import { createMeteredProvider } from './observability/metered-provider.js';
 
 /**
  * Первичная модель канона §6. Модель выбирает ВЫЗЫВАЮЩИЙ, а не адаптер: арифметику
@@ -59,6 +60,7 @@ export interface Worker {
 }
 
 export function createWorker(options: WorkerOptions): Worker {
+  const meteredProvider = createMeteredProvider(options.pool, options.provider);
   const ownerId = options.ownerId ?? randomUUID();
   const interval = options.pollIntervalMs ?? 1_000;
   const sweepEvery = options.sweepEveryNTicks ?? 1;
@@ -93,7 +95,7 @@ export function createWorker(options: WorkerOptions): Worker {
     const outcome = await recognizeScan(job, {
       pool: options.pool,
       quotaLimits: await quotaLimitsForSession(options.pool, job.deviceSessionId, options.quotaLimits, options.scanLimitPro),
-      provider: options.provider,
+      provider: meteredProvider,
       matchPort: options.matchPort,
       normalize: options.normalize,
       recordResult: (target, record) => recordResult(options.pool, target, record),

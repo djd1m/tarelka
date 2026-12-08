@@ -142,6 +142,7 @@ async function invokeModel(
   const startedAt = now();
   try {
     const response = await deps.provider.recognize({
+      attemptId: id,
       scanId: job.id,
       imageKey: params.normalizedKey,
       // Схема передаётся ВЫЗЫВАЮЩИМ из единственного объявления (`foundation`, ADR-001):
@@ -151,7 +152,7 @@ async function invokeModel(
       deadlineMs: params.callDeadlineMs,
       signal: controller.signal,
     });
-    logModelCallOutcome(deps.logger, { attemptId: id, outcome: 'ok', ms: elapsedMs(startedAt, now()) }, logTarget);
+    logModelCallOutcome(deps.logger, { attemptId: id, outcome: 'ok', ms: elapsedMs(startedAt, now()), inputTokens: response.usage?.inputTokens ?? undefined, outputTokens: response.usage?.outputTokens ?? undefined }, logTarget);
     return { kind: 'ok', response, attemptId: id };
   } catch (error) {
     // RV-scan-pipeline-08: нарушение СХЕМЫ ответа (`ModelSchemaViolationError`, любая

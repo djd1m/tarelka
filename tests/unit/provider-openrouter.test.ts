@@ -241,7 +241,8 @@ describe('поставщик модели openrouter', () => {
     const providerImport = path.relative(fixtureDir, providerDir).split(path.sep).join('/');
     const relocated = mutated
       .replace("from './types.js'", `from '${providerImport}/types.js'`)
-      .replace("from './live.js'", `from '${providerImport}/live.js'`);
+      .replace("from './live.js'", `from '${providerImport}/live.js'`)
+      .replace("from './usage.js'", `from '${providerImport}/usage.js'`);
     expect(relocated).not.toBe(mutated); // импорты действительно переписаны
     const fixturePath = path.join(fixtureDir, `__guard-fixture-${randomUUID()}.ts`);
     await writeFile(fixturePath, relocated, 'utf8');

@@ -11,4 +11,4 @@ Owner requested on 2026-12-08: first fix Pro escalation limits and canceled paid
 - Owner-only report shows a bounded date range, coverage of metering, cost per scan, conversion denominators, repeat payments, and Lenta usage. Anonymous/non-owner requests must not access the report.
 - Tests cover paid cancellation/expiry/refund, actual worker escalation, concurrent caps, provider usage validation, deduplication, report arithmetic and authorization.
 
-No pricing changes, live payment activation, assumed affiliate revenue, or private business conclusions are part of this change.
+No pricing changes, live payment activation, assumed affiliate revenue are part of this change.

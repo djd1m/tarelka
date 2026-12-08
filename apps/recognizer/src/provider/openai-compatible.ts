@@ -14,6 +14,7 @@ import {
   type ModelResponse,
 } from './types.js';
 import type { ImageFetcher } from './live.js';
+import { parseProviderUsage } from './usage.js';
 
 // Строгая JSON-схема (structured outputs, `response_format: json_schema`, `strict: true`).
 // Форма — производная от `MODEL_RESPONSE_SCHEMA` (`types.ts`), сверка ниже, ровно как в
@@ -235,6 +236,8 @@ export function createOpenAICompatibleModelProvider(
         if (response.status === 400) throw new ModelSchemaViolationError('провайдер отклонил запрос по схеме: HTTP 400');
         if (!response.ok) throw new ProviderUnavailableError(new Error(`HTTP ${response.status}`));
         const body: unknown = await abortable(response.json(), timing.signal);
+        const usage = parseProviderUsage(body, options.models[request.model]);
+        await request.onUsage?.(usage);
         const content = extractContent(body);
         let parsedJson: unknown;
         try {
@@ -244,6 +247,7 @@ export function createOpenAICompatibleModelProvider(
         }
         const parsed = parseRecognitionPayload(parsedJson);
         return {
+          usage,
           model: request.model,
           items: parsed.items.map((item) => ({ labelRu: item.label_ru, massG: item.mass_g, candidates: item.candidates })),
           confidence: parsed.confidence,

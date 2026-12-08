@@ -108,7 +108,7 @@ describe('Requesty OpenAI-compatible provider', () => {
     const provider = createRequestyModelProvider(API_KEY, { fetchBase64: imageFetcher });
     const result = await provider.recognize(request({ model: role }));
     expect(provider.kind).toBe('requesty');
-    expect(result).toEqual({ model: role, items: [{ labelRu: 'гречка', massG: 150, candidates: ['170686'] }], confidence: 0.9, modelEstimateKcal: 200 });
+    expect(result).toEqual({ model: role, items: [{ labelRu: 'гречка', massG: 150, candidates: ['170686'] }], confidence: 0.9, modelEstimateKcal: 200, usage: { modelName: carrier, inputTokens: null, outputTokens: null, costUsd: null } });
     expect(imageFetcher).toHaveBeenCalledExactlyOnceWith('private-bucket/normalized.jpg');
     expect(http).toHaveBeenCalledTimes(1);
     const [url, init] = http.mock.calls[0]!;

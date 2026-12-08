@@ -9,6 +9,7 @@
 // законный источник второго вызова на попытку — эскалация, не библиотека.
 
 import Anthropic from '@anthropic-ai/sdk';
+import { parseProviderUsage } from './usage.js';
 import {
   MODEL_RESPONSE_SCHEMA,
   ModelSchemaViolationError,
@@ -148,11 +149,14 @@ export function createLiveModelProvider(apiKey: string, images: ImageFetcher): M
           },
           { signal: request.signal, timeout: request.deadlineMs },
         );
+        const usage = parseProviderUsage(response, request.model === 'sonnet-5' ? 'claude-sonnet-5' : 'claude-haiku-4-5', 'anthropic');
+        await request.onUsage?.(usage);
         const toolUse = response.content.find((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
         if (toolUse === undefined) throw new ModelSchemaViolationError('нет structured-output блока в ответе');
         const parsed = parseToolInput(toolUse.input);
 
         return {
+          usage,
           items: parsed.items.map((item) => ({ labelRu: item.label_ru, massG: item.mass_g, candidates: item.candidates })),
           confidence: parsed.confidence,
           modelEstimateKcal: parsed.model_estimate_kcal,

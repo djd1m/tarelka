@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { recordClientEvent } from '../analytics-client';
 import type { LentaCartResponse, LentaCartSelection, LentaHub, LentaProduct, LentaQuoteResponse, LentaSourceItem, LentaStoresResponse } from '@n4/shared';
 
 type SourceItem = { readonly label_ru: string; readonly mass_g: number };
@@ -26,7 +27,7 @@ type Action =
   | { readonly type: 'transfer'; readonly value: boolean }
   | { readonly type: 'store'; readonly id: number }
   | { readonly type: 'product'; readonly index: number; readonly id: number }
-  | { readonly type: 'find-stores' | 'find-products' | 'review' | 'edit-products' | 'edit-store' | 'restart' | 'create' | 'copy' | 'close' };
+  | { readonly type: 'find-stores' | 'find-products' | 'review' | 'edit-products' | 'edit-store' | 'restart' | 'create' | 'copy' | 'close' | 'cart-open' };
 
 export function initialLentaOrderState(items: readonly SourceItem[]): LentaOrderState {
   return { step: 'address', address: '', selected: items.map((_, index) => index), transferConfirmed: false, draft: null, storeId: null, quote: null, choices: {}, pending: null, error: null, cartAttempted: false, url: null, copied: false };
@@ -214,9 +215,9 @@ export function LentaOrderView({ items, state, onAction }: { readonly items: rea
       </div> : null}
       {state.step === 'link' && state.url && isSafeLentaUrl(state.url) ? <div className="lenta-order__stack">
         <p>Выбранные товары собраны в отдельный список с предложением добавить их в корзину.</p>
-        <a className="btn btn--primary btn--wide" href={state.url} target="_blank" rel="noopener noreferrer">Открыть корзину в Ленте</a>
+        <a className="btn btn--primary btn--wide" href={state.url} target="_blank" rel="noopener noreferrer" onClick={() => onAction({ type: 'cart-open' })}>Открыть корзину в Ленте</a>
         <button type="button" className="btn btn--accent btn--wide" onClick={() => onAction({ type: 'copy' })}>{state.copied ? 'Ссылка скопирована' : 'Скопировать ссылку'}</button>
-        <a className="lenta-order__url" href={state.url} target="_blank" rel="noopener noreferrer">{state.url}</a>
+        <a className="lenta-order__url" href={state.url} target="_blank" rel="noopener noreferrer" onClick={() => onAction({ type: 'cart-open' })}>{state.url}</a>
         <p className="lenta-order__notice">Список доступен по ссылке. Адрес, наличие и цена будут проверены в Ленте перед оформлением.</p>
       </div> : null}
     </section>
@@ -225,6 +226,7 @@ export function LentaOrderView({ items, state, onAction }: { readonly items: rea
 
 const REQUEST_TIMEOUT_MS = 40_000;
 export function LentaOrderPanel({ scanId, items, onClose }: { readonly scanId: string; readonly items: readonly SourceItem[]; readonly onClose: () => void }) {
+  useEffect(() => { recordClientEvent('lenta_open', scanId); }, [scanId]);
   const [state, setState] = useState<LentaOrderState>(() => initialLentaOrderState(items));
   const active = useRef<AbortController | null>(null);
   const generation = useRef(0);
@@ -249,6 +251,7 @@ export function LentaOrderPanel({ scanId, items, onClose }: { readonly scanId: s
     } finally { clearTimeout(timeout); if (active.current === controller) active.current = null; }
   };
   const act = (action: Action): void => {
+    if (action.type === 'cart-open') { recordClientEvent('lenta_cart_open', scanId); return; }
     if (action.type === 'close') { invalidate(); onClose(); return; }
     if (action.type === 'restart') { restart(); return; }
     if (state.pending !== null || active.current) return;

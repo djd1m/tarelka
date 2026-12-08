@@ -177,6 +177,12 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // Шаг 3 — ТОЛЬКО теперь, когда фотографий `present` для аккаунта не осталось: обнулить
         // сессии и зафиксировать `erased`.
         await withTransaction(pool, async (client) => {
+          // Retain anonymous billing totals, remove every link to the erased person's sessions.
+          await client.query(`UPDATE service_event
+            SET account_id = NULL, device_session_id = NULL, recognition_id = NULL, partner_code_id = NULL
+            WHERE account_id = $1 OR device_session_id IN (SELECT id FROM device_session WHERE account_id = $1)`, [accountId]);
+          await client.query(`UPDATE model_usage_attempt SET device_session_id = NULL, recognition_id = NULL
+            WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id = $1)`, [accountId]);
           await client.query(`UPDATE device_session SET account_id = NULL WHERE account_id = $1`, [accountId]);
           await client.query(`UPDATE account SET status = 'erased' WHERE id = $1`, [accountId]);
         });

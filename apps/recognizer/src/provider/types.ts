@@ -82,6 +82,17 @@ export interface ModelCallOptions {
  */
 export interface ModelRequest extends ModelImage, ModelCallOptions {
   readonly schema: ModelResponseSchema;
+  readonly attemptId?: string;
+  /** Billing metadata arrives before parsing the generated food payload. */
+  readonly onUsage?: (usage: ModelUsage) => Promise<void>;
+}
+
+export interface ModelUsage {
+  readonly modelName: string | null;
+  readonly inputTokens: number | null;
+  readonly outputTokens: number | null;
+  /** USD reported by the provider, not a local estimate or a currency conversion. */
+  readonly costUsd: string | null;
 }
 
 export interface RecognizedItemDraft {
@@ -92,6 +103,7 @@ export interface RecognizedItemDraft {
 }
 
 export interface ModelResponse {
+  readonly usage?: ModelUsage;
   /**
    * Модель, с которой БЫЛ сделан этот вызов — ЭХО запроса, а не выбор ответа
    * (AC-scan-pipeline-29): ответ сам говорит, чей он, и это не восстанавливается по
