@@ -30,7 +30,7 @@ export function ServiceAnalyticsPanel() {
       }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [days]);
-  return <section className="card" aria-label="аналитика сервиса">
+  return <section className="card service-analytics" aria-label="аналитика сервиса">
     <h3>Расходы и использование</h3>
     <label>Период <select value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="период аналитики"><option value={7}>7 дней</option><option value={30}>30 дней</option><option value={90}>90 дней</option></select></label>
     {error ? <p role="alert">Не удалось загрузить аналитику.</p> : !data ? <p role="status">Загружаем данные…</p> : <>

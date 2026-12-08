@@ -1038,6 +1038,20 @@ input:focus-visible {
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-2);
 }
+.service-analytics,
+.service-analytics > *,
+.service-analytics .tile {
+  min-width: 0;
+}
+.service-analytics {
+  overflow-wrap: anywhere;
+}
+.service-analytics .cabinet__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.service-analytics .tile__value {
+  font-size: clamp(16px, 4vw, 19px);
+}
 .cabinet__windows {
   display: flex;
   gap: var(--sp-2);
