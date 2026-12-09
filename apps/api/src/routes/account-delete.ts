@@ -91,6 +91,9 @@ export function registerAccountDeleteRoute(app: FastifyInstance, pool: DbPool, l
         return { kind: 'withdrawn', cardsRevokedAt, cardsCount };
       }
 
+      await client.query('DELETE FROM email_verification_token WHERE account_id=$1', [accountId]);
+      await client.query('UPDATE account SET email_verified_at=NULL WHERE id=$1', [accountId]);
+
       if (status === 'erasing') {
         // Карточки, закрытые ЭТИМ вызовом, остаются закрытыми (коммит выше) — закрытие
         // необратимо и не ошибка; новую строку в очередь удаления НЕ ставим.

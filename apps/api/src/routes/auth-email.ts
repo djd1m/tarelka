@@ -15,12 +15,12 @@
 // хеша-заглушки: время ответа не должно отличать «нет такой почты» от «пароль не тот».
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { lockScanBudget, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
+import { lockScanBudget, revokeSessionEmailTokens, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type Logger } from '@n4/shared';
 import { createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
 import { linkSessionToAccount } from '../auth/link-session-to-account.js';
-import { dummyHash, hashPassword, isValidPassword, normalizeEmail, verifyPassword } from '../auth/password.js';
+import { dummyHash, isValidPassword, normalizeEmail, verifyPassword } from '../auth/password.js';
 import { requireSession } from './scans.js';
 import { isOwnerAccount, type OwnerLists } from './admin.js';
 import { resolveTier } from '../subscription/is-pro.js';
@@ -34,9 +34,9 @@ export interface AuthEmailDeps {
   readonly pool: DbPool;
   readonly logger: Logger;
   readonly owners: OwnerLists;
+  readonly mailAvailable: boolean;
 }
 
-class EmailTakenError extends Error {}
 class AccountErasingError extends Error {}
 
 function setSessionCookie(reply: FastifyReply, token: string): void {
@@ -50,46 +50,6 @@ function setSessionCookie(reply: FastifyReply, token: string): void {
 }
 
 export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDeps): void {
-  app.post('/api/v1/auth/register', async (request: FastifyRequest<{ Body: CredentialsBody }>, reply: FastifyReply) => {
-    const body = request.body ?? {};
-    const email = normalizeEmail(body.email);
-    if (email === null) return reply.code(422).send(fail('invalid_email', 'почта не похожа на адрес'));
-    if (!isValidPassword(body.password)) return reply.code(422).send(fail('invalid_password', 'пароль — от 8 до 200 знаков'));
-
-    const passwordHash = await hashPassword(body.password);
-    const address = clientAddressFrom(request.headers['x-forwarded-for'], request.ip);
-    const ipPrefix = toIpPrefix(address);
-    const presentedToken = request.cookies[SESSION_COOKIE_NAME];
-
-    try {
-      const outcome = await withTransaction(deps.pool, async (client) => {
-        await lockScanBudget(client);
-        const inserted = await client.query<{ id: string }>(
-          `INSERT INTO account (email, password_hash, tier, status) VALUES ($1, $2, 'free', 'active')
-           ON CONFLICT (lower(email)) WHERE status <> 'erased' AND email IS NOT NULL DO NOTHING
-           RETURNING id`,
-          [email, passwordHash],
-        );
-        const row = inserted.rows[0];
-        if (row === undefined) throw new EmailTakenError();
-        const session = await createOrReuseDeviceSession(client, { presentedToken, ipPrefix });
-        await linkSessionToAccount(client, {
-          sessionId: session.session.id,
-          accountId: row.id,
-          sessionWasUnlinked: session.session.account_id === null,
-        });
-        return { accountId: row.id, issuedToken: session.issuedToken };
-      });
-      if (outcome.issuedToken !== undefined) setSessionCookie(reply, outcome.issuedToken);
-      deps.logger.info('account_registered_email', { ip_prefix: ipPrefix });
-      return reply.code(201).send(ok({ email }));
-    } catch (error) {
-      if (error instanceof EmailTakenError) return reply.code(409).send(fail('email_taken', 'на эту почту уже есть аккаунт — войдите'));
-      deps.logger.error('register_failed', { message: (error as Error).message });
-      return reply.code(503).send(fail('dependency_unavailable', 'база данных недоступна'));
-    }
-  });
-
   app.post('/api/v1/auth/login', async (request: FastifyRequest<{ Body: CredentialsBody }>, reply: FastifyReply) => {
     const body = request.body ?? {};
     const email = normalizeEmail(body.email);
@@ -137,7 +97,7 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
   app.post('/api/v1/auth/logout', async (request: FastifyRequest, reply: FastifyReply) => {
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
-    await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); await ensureTrialBudget(db, session.deviceSessionId); await db.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]); });
+    await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); await ensureTrialBudget(db, session.deviceSessionId); await revokeSessionEmailTokens(db, session.deviceSessionId); await db.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]); });
     return reply.code(200).send(ok({ logged_out: true }));
   });
 
@@ -145,27 +105,31 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
   // Роль владельца НЕ раскрывается постороннему: она вычисляется по тому же закрытому списку,
   // что и маршруты кабинета, и для не-владельца просто `false`.
   app.get('/api/v1/auth/me', async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
     const session = await requireSession(request, deps.pool);
-    if (session === null) return reply.code(200).send(ok({ authenticated: false }));
-    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(200).send(ok({ authenticated: false }));
+    if (session === null) return reply.code(200).send(ok({ authenticated: false, email_verification_available: deps.mailAvailable }));
+    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(200).send(ok({ authenticated: false, email_verification_available: deps.mailAvailable }));
     const freeTrial = await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); return trialView(await ensureTrialBudget(db, session.deviceSessionId)); });
-    if (session.accountId === null) return reply.code(200).send(ok({ authenticated: false, free_trial: freeTrial }));
-    const account = await deps.pool.query<{ email: string | null; telegram_user_id: string | null }>(
-      `SELECT email, telegram_user_id FROM account WHERE id = $1`,
+    if (session.accountId === null) return reply.code(200).send(ok({ authenticated: false, free_trial: freeTrial, email_verification_available: deps.mailAvailable }));
+    const account = await deps.pool.query<{ email: string | null; telegram_user_id: string | null; email_verified_at: Date | null }>(
+      `SELECT email, telegram_user_id, email_verified_at FROM account WHERE id = $1`,
       [session.accountId],
     );
     const row = account.rows[0];
-    if (row === undefined) return reply.code(200).send(ok({ authenticated: false }));
+    if (row === undefined) return reply.code(200).send(ok({ authenticated: false, email_verification_available: deps.mailAvailable }));
     const partner = await deps.pool.query<{ id: string }>(`SELECT id FROM partner WHERE account_id = $1`, [session.accountId]);
     const owner = isOwnerAccount({ telegramUserId: row.telegram_user_id, email: row.email }, deps.owners);
     return reply.code(200).send(ok({
       authenticated: true,
       free_trial: freeTrial,
       email: row.email,
+      email_verified: row.email !== null && row.email_verified_at !== null,
+      email_verification_available: deps.mailAvailable,
       telegram_linked: row.telegram_user_id !== null,
       tier: await resolveTier(deps.pool, session.accountId),
       partner: partner.rows.length > 0,
       owner,
     }));
+    } catch { return reply.code(503).send(fail('dependency_unavailable', 'Не удалось проверить состояние аккаунта.')); }
   });
 }

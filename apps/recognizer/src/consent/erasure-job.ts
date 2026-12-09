@@ -208,6 +208,8 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
           await client.query(`UPDATE scan_quota_receipt SET device_session_id=NULL, recognition_id=NULL WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id=$1) OR recognition_id IN (SELECT id FROM recognition WHERE account_id=$1)`, [accountId]);
           await client.query(`DELETE FROM recognition r WHERE r.account_id = $1
             OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1))`, [accountId]);
+          await client.query('DELETE FROM email_verification_token WHERE account_id=$1', [accountId]);
+          await client.query('UPDATE account SET email_verified_at=NULL WHERE id=$1', [accountId]);
           await client.query(`UPDATE device_session SET account_id = NULL WHERE account_id = $1`, [accountId]);
           await client.query(`UPDATE account SET free_trial_budget_id=NULL, status = 'erased' WHERE id = $1`, [accountId]);
         });

@@ -8,7 +8,10 @@ import { buildServer } from '../../apps/api/src/server.js';
 import { createFakePaymentProvider } from '../../apps/api/src/payments/fake.js';
 import { SESSION_COOKIE_NAME } from '../../apps/api/src/session/create-device-session.js';
 import { migratedPool, truncateAll } from '../helpers/db.js';
-import { testScanApiConfig } from '../helpers/scan-config.js';
+import { testApiConfig } from '../helpers/config.js';
+import { confirmedRegistration, TEST_MAIL_CONFIG } from '../helpers/email-registration.js';
+import type { VerificationMessage } from '../../apps/api/src/email/mailer.js';
+const captures: VerificationMessage[] = [];
 
 const OWNER_EMAIL = 'owner@example.com';
 let pool: DbPool;
@@ -17,7 +20,8 @@ let app: FastifyInstance;
 beforeAll(async () => {
   pool = await migratedPool('n4-tests-auth-email');
   app = buildServer({
-    config: testScanApiConfig(),
+    config: { ...testApiConfig({ rateLimits: { mutatePerMinute: 1000, readPerMinute: 1000 } }), mail: TEST_MAIL_CONFIG },
+    mailCapture: async message => { captures.push(message); },
     pool,
     logger: createLogger({ service: 'api-test', sink: () => {} }),
     payments: createFakePaymentProvider(),
@@ -33,6 +37,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await truncateAll(pool);
+  captures.length = 0;
 });
 
 function cookieOf(response: { headers: Record<string, unknown> }): string | undefined {
@@ -44,7 +49,7 @@ function cookieOf(response: { headers: Record<string, unknown> }): string | unde
 }
 
 async function register(email: string, password: string, cookie?: string) {
-  return app.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { email, password }, cookies: cookie ? { [SESSION_COOKIE_NAME]: cookie } : {} });
+  return confirmedRegistration(app, captures, email, password, cookie);
 }
 async function login(email: string, password: string, cookie?: string) {
   return app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email, password }, cookies: cookie ? { [SESSION_COOKIE_NAME]: cookie } : {} });

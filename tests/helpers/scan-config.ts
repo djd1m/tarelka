@@ -16,6 +16,7 @@ function required(name: string): string {
 
 export function testScanApiConfig(overrides: { rateLimits?: RateLimits; quota?: ApiConfig['quota'] } = {}): ApiConfig {
   return {
+    mail: { mode: 'disabled' },
     databaseUrl: process.env.DATABASE_URL ?? '',
     appOrigin: 'https://tarelka.test',
     storage: {

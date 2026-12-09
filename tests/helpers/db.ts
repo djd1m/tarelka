@@ -71,6 +71,7 @@ export async function migratedPool(applicationName = 'n4-tests'): Promise<DbPool
 /** Чистое состояние между файлами: данные, а не схема. */
 export async function truncateAll(pool: DbPool): Promise<void> {
   await pool.query(`TRUNCATE
+    email_verification_token, pending_email_registration, email_verification_admission,
     scan_quota_daily_charge, scan_quota_receipt, free_trial_charge, free_trial_budget,
     commission_entry, payment, payment_event, payment_intent, subscription,
     growth_event, pro_interest, attribution, partner_code, partner,

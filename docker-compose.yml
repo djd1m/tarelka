@@ -98,6 +98,11 @@ services:
       # Дефолта нет намеренно: APP_ORIGIN определяет КАЖДУЮ выдаваемую наружу ссылку,
       # и тихий localhost сделал бы все выданные адреса нерабочими при зелёных тестах.
       APP_ORIGIN: ${APP_ORIGIN:?внешний адрес обязателен — он определяет каждую выдаваемую ссылку}
+      # Email secrets belong only to API; owner domain is not configured initially.
+      N4_MAIL_MODE: ${N4_MAIL_MODE:?задайте disabled, test или resend явно}
+      N4_MAIL_FROM: ${N4_MAIL_FROM:-}
+      N4_RESEND_API_KEY: ${N4_RESEND_API_KEY:-}
+      N4_EMAIL_ABUSE_HMAC_KEY: ${N4_EMAIL_ABUSE_HMAC_KEY:-}
       # Роль n4_app создаётся миграцией 001 (фича foundation), а не этим файлом.
       DATABASE_URL: postgresql://n4_app:${N4_DB_APP_PASSWORD:?задайте пароль роли приложения}@db:5432/n4
       # Пустое значение валидируется env.ts при старте приложения.

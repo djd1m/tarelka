@@ -39,7 +39,7 @@ async function main(): Promise<void> {
     // разрешённом поле — этим и был дефект RV-foundation-01.
     allowedFields: SERVICE_LOG_FIELDS,
     // Секреты затираются по значению, даже если попадут в чужое поле.
-    secrets: [config.storage.secretKey, config.storage.accessKey],
+    secrets: [config.storage.secretKey, config.storage.accessKey, ...(config.mail.mode === 'resend' ? [config.mail.apiKey, config.mail.abuseKey] : config.mail.mode === 'test' ? [config.mail.abuseKey] : [])],
   });
 
   // Событие старта печатает ИМЕНА проверенных переменных и три потолка — без значений

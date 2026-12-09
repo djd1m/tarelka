@@ -13,6 +13,9 @@ import { createNullMatchIngredientPort } from '../../apps/recognizer/src/match/n
 import { runErasureJob } from '../../apps/recognizer/src/consent/erasure-job.js';
 import { appDatabaseUrl,migratedPool,truncateAll } from '../helpers/db.js';
 import { testApiConfig } from '../helpers/config.js';
+import { confirmedRegistration, TEST_MAIL_CONFIG } from '../helpers/email-registration.js';
+import type { VerificationMessage } from '../../apps/api/src/email/mailer.js';
+const captures: VerificationMessage[] = [];
 import { deviceSession, RICE_SNAPSHOT } from '../helpers/diary.js';
 import { buildInitData } from '../helpers/telegram.js';
 import { makeJpegFixture } from '../helpers/image-fixtures.js';
@@ -24,7 +27,7 @@ const logger=createLogger({service:'trial-test',sink:()=>undefined});
 beforeAll(async()=>{pool=await migratedPool('n4-tests-lifetime-trial');jpeg=await makeJpegFixture();});
 beforeEach(async()=>{await truncateAll(pool);objects=new Map();removed=[];failPut=false;
  const storage:PhotoStorage={async ensureBucket(){},async putOriginal(k,b){if(failPut)throw new Error('test PUT failure');objects.set(k,b);},async removeObject(k){removed.push(k);objects.delete(k);},async exists(k){return objects.has(k);},async presignedGetUrl(){return 'data:image/jpeg;base64,'+jpeg.toString('base64');}};
- app=buildServer({pool,logger,storage,config:testApiConfig({rateLimits:{mutatePerMinute:1000,readPerMinute:1000}})});await app.ready();});
+ app=buildServer({pool,logger,storage,mailCapture:async message=>{captures.push(message);},config:{...testApiConfig({rateLimits:{mutatePerMinute:1000,readPerMinute:1000}}),mail:TEST_MAIL_CONFIG}});await app.ready();});
 afterEach(async()=>{await app.close();});afterAll(async()=>{await pool.end();});
 const cookie=(token:string)=>({cookie:`n4_session=${token}`});
 const device=(ip='203.0.113.51')=>deviceSession(app,pool,ip);
@@ -121,7 +124,7 @@ describe('ten lifetime Free attempts',()=>{
   expect(out.status).toBe('done');expect(out.failureReason).toBe('quota_exhausted_escalation');expect(calls).toBe(1);expect((await budget(d.sessionId)).used).toBe(10);
  });
  it('rechecks email account activity after waiting for the budget lock and never merges into an erasing account',async()=>{
-  const owner=await device();const created=await app.inject({method:'POST',url:'/api/v1/auth/register',headers:cookie(owner.token),payload:{email:'trial-lock@example.invalid',password:'only-a-test-password'}});expect(created.statusCode).toBe(201);
+  const owner=await device();const created=await confirmedRegistration(app,captures,'trial-lock@example.invalid','only-a-test-password',owner.token);expect(created.statusCode).toBe(201);
   const account=(await pool.query(`SELECT account_id FROM device_session WHERE id=$1`,[owner.sessionId])).rows[0]!.account_id;
   const newcomer=await device('192.0.2.61');const blocker=await pool.connect();await blocker.query('BEGIN');await lockScanBudget(blocker);
   const pending=app.inject({method:'POST',url:'/api/v1/auth/login',headers:cookie(newcomer.token),payload:{email:'trial-lock@example.invalid',password:'only-a-test-password'}}).then(response=>response);

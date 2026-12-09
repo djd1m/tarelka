@@ -18,6 +18,7 @@ const PROJECT = fileURLToPath(new URL('../../', import.meta.url));
 // Настоящий полный прогон (`bash scripts/check-env-wiring.sh .`) предъявляется отдельно
 // в квитанции Phase 3 — здесь проверяется СПОСОБНОСТЬ стража различать три состояния.
 const API_VARIABLES = [
+  'N4_MAIL_MODE', 'N4_MAIL_FROM', 'N4_RESEND_API_KEY', 'N4_EMAIL_ABUSE_HMAC_KEY', 'NODE_ENV',
   'APP_ORIGIN', 'DATABASE_URL', 'N4_ESCALATION_LIMIT_DAY', 'N4_RATE_LIMIT_MUTATE_PER_MIN',
   'N4_RATE_LIMIT_READ_PER_MIN', 'N4_SCAN_LIMIT_DAY', 'N4_SCAN_LIMIT_USER',
   'S3_ACCESS_KEY', 'S3_BUCKET', 'S3_ENDPOINT', 'S3_SECRET_KEY', 'S3_REGION', 'S3_FORCE_PATH_STYLE',
@@ -31,6 +32,7 @@ const API_VARIABLES = [
   'YOOKASSA_SECRET_KEY', 'YOOKASSA_SHOP_ID', 'YOOKASSA_TEST_MODE',
 ];
 const RECOGNIZER_VARIABLES = [
+  'N4_SCAN_LIMIT_PRO',
   // OPENROUTER_API_KEY добавлена ТРЕТЬЕЙ реализацией поставщика (DEC-A-045/046):
   // `apps/recognizer/src/env.ts` теперь читает её той же формой, что ANTHROPIC_API_KEY.
   'ANTHROPIC_API_KEY', 'DATABASE_URL', 'N4_ESCALATION_LIMIT_DAY', 'N4_MODEL_PROVIDER',
@@ -51,7 +53,7 @@ function composeConfig(apiVariables: string[]): string {
     // проверяется в `api` (`secrets-management.md`). 16.09.2026 (c47f369) оно переехало из
     // литерала в разметке в конфигурацию; пока его не было в этой фикстуре, вход 1 («полная
     // конфигурация») давал код 1 — фикстура полноты сама была неполной, и страж это показал.
-    block('web', ['APP_ORIGIN', 'API_INTERNAL_URL', 'N4_PAYMENTS_MODE', 'N4_SCAN_LIMIT_PRO', 'N4_SCAN_LIMIT_USER', 'N4_SUBSCRIPTION_PRICE_MINOR', 'TELEGRAM_BOT_USERNAME']),
+    block('web', ['APP_ORIGIN', 'API_INTERNAL_URL', 'N4_PAYMENTS_MODE', 'N4_SCAN_LIMIT_PRO', 'N4_SCAN_LIMIT_USER', 'N4_SUBSCRIPTION_PRICE_MINOR', 'TELEGRAM_BOT_USERNAME', 'SUPPORT_TELEGRAM_BOT_URL']),
     '',
   ].join('\n');
 }

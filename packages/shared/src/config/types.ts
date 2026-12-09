@@ -50,7 +50,13 @@ export interface SubscriptionConfig {
   readonly scanLimitPro: number;
 }
 
+export type MailConfig =
+  | { readonly mode: 'disabled' }
+  | { readonly mode: 'test'; readonly abuseKey: string }
+  | { readonly mode: 'resend'; readonly abuseKey: string; readonly from: string; readonly apiKey: string };
+
 export interface ApiConfig {
+  readonly mail: MailConfig;
   readonly databaseUrl: string;
   readonly appOrigin: string;
   readonly storage: StorageConfig;

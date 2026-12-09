@@ -1,3 +1,6 @@
+import { VerificationMailer, type MailCapture } from './email/mailer.js';
+import { EmailVerificationStore } from './email/store.js';
+import { registerEmailBoundary, registerEmailPrivacy, registerEmailVerificationRoutes } from './email/routes.js';
 // Сборка сервера: хуки и маршруты. Сокет здесь НЕ открывается — это делает `bootstrap.ts`
 // после проверки конфигурации. Разделение нужно тестам: они собирают тот же самый сервер
 // и обращаются к нему через `inject`, не занимая порт.
@@ -44,6 +47,8 @@ import { clientAddressFrom, toIpPrefix } from './session/ip-prefix.js';
 import { createPhotoStorage, type PhotoStorage } from './photo/store-original.js';
 
 export interface ServerDeps {
+  readonly mailCapture?: MailCapture;
+  readonly mailFetch?: typeof fetch;
   readonly config: ApiConfig;
   readonly pool: DbPool;
   /** Публичная витрина Ленты. Внедряется тестами без сетевых shopping-запросов. */
@@ -98,7 +103,16 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   // Порядок регистрации — часть защиты: ограничитель частоты вешается на `onRequest`
   // ПЕРЕД любым маршрутом, поэтому он выполняется раньше разбора тела для ВСЕХ путей.
+  registerEmailPrivacy(app);
   registerRateLimit(app, limiter, keyOf);
+  registerEmailBoundary(app, deps.config.appOrigin);
+  const mailer = new VerificationMailer(deps.config.mail, deps.mailCapture, deps.mailFetch);
+  const emailStore = new EmailVerificationStore(deps.pool, deps.config.mail.mode === 'disabled' ? '' : deps.config.mail.abuseKey);
+  registerEmailVerificationRoutes(app, { config: deps.config, store: emailStore, mailer });
+  const cleanupEmail = () => emailStore.cleanup().catch(() => deps.logger.warn('email_cleanup_failed', { route: 'email_cleanup' }));
+  const emailCleanupTimer = setInterval(() => { void cleanupEmail(); }, 60000);
+  emailCleanupTimer.unref();
+  app.addHook('onClose', async () => { clearInterval(emailCleanupTimer); });
 
   registerHealthRoute(app, deps.pool);
   registerAuthDeviceRoute(app, deps.pool, deps.logger);
@@ -144,7 +158,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   // OWN-012: PWA-родная идентичность и грант партнёра.
   const owners = { ownerTelegramUserIds: deps.ownerTelegramUserIds, ownerEmails: deps.ownerEmails };
   registerAnalyticsRoutes(app, deps.pool, owners);
-  registerAuthEmailRoutes(app, { pool: deps.pool, logger: deps.logger, owners });
+  registerAuthEmailRoutes(app, { pool: deps.pool, logger: deps.logger, owners, mailAvailable: mailer.available });
   registerPartnerInvitesRoutes(app, { pool: deps.pool, logger: deps.logger, owners, appOrigin: deps.config.appOrigin });
   registerAdminPartnersRoutes(app, { pool: deps.pool, logger: deps.logger, owners });
   registerExportRoutes(app, { pool: deps.pool, logger: deps.logger, owners });

@@ -11,6 +11,7 @@ import { loadApiConfig } from '../../apps/api/src/env.js';
 import { loadRecognizerConfig } from '../../apps/recognizer/src/env.js';
 
 const FULL_API_ENV: Record<string, string | undefined> = {
+  N4_MAIL_MODE: 'disabled',
   DATABASE_URL: 'postgresql://n4_app:secret@db:5432/n4',
   APP_ORIGIN: 'https://tarelka.example',
   S3_ENDPOINT: 'http://storage:9000',

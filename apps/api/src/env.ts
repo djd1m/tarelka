@@ -21,6 +21,7 @@ import {
   type ApiConfig,
 } from '@n4/shared';
 import { isValidTelegramBotTokenFormat } from './auth/token-format.js';
+import { mailConfig } from './email/config.js';
 import { assertPaymentsEnv } from './payments/select-provider.js';
 
 /** Источник значений. По умолчанию — окружение процесса; тест подставляет своё. */
@@ -28,6 +29,7 @@ export type EnvSource = Readonly<Record<string, string | undefined>>;
 
 export function loadApiConfig(env: EnvSource = process.env): ApiConfig {
   return collectConfig<ApiConfig>((fail) => ({
+    mail: attempt(fail, () => mailConfig({ N4_MAIL_MODE: env.N4_MAIL_MODE, N4_MAIL_FROM: env.N4_MAIL_FROM, N4_RESEND_API_KEY: env.N4_RESEND_API_KEY, N4_EMAIL_ABUSE_HMAC_KEY: env.N4_EMAIL_ABUSE_HMAC_KEY, NODE_ENV: env.NODE_ENV }, env.APP_ORIGIN ?? ''), { mode: 'disabled' }),
     databaseUrl: attempt(
       fail,
       () => requireText('DATABASE_URL', env.DATABASE_URL, 'без строки подключения не выдаётся ни одна сессия и не считается ни один потолок'),
@@ -170,6 +172,7 @@ export function loadApiConfig(env: EnvSource = process.env): ApiConfig {
 
 /** Имена переменных, проверенных при старте. В журнал уходят ИМЕНА, значения — никогда. */
 export const API_REQUIRED_VARIABLES: readonly string[] = [
+  'N4_MAIL_MODE',
   'DATABASE_URL',
   'APP_ORIGIN',
   'S3_REGION',

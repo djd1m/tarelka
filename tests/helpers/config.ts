@@ -7,6 +7,7 @@ import { TEST_BOT_TOKEN } from './telegram.js';
 
 export function testApiConfig(overrides: { rateLimits?: RateLimits } = {}): ApiConfig {
   return {
+    mail: { mode: 'disabled' },
     databaseUrl: process.env.DATABASE_URL ?? '',
     appOrigin: 'https://tarelka.test',
     storage: { region: 'us-east-1', forcePathStyle: true, endpoint: 'http://storage:9000', bucket: 'n4-photos', accessKey: 'test-access', secretKey: 'test-secret' },

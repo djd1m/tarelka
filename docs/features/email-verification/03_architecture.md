@@ -145,3 +145,30 @@ disabled, существующие login/TG/anonymous доступны; новы
 выбран token invalidation без новой auth-lifetime → открыты4 первичных Resend pages → владелец уточнил
 mandatory registration и отсутствие domain → добавлен pending boundary вместо активного unverified
 нового аккаунта → подготовлены test/config handoff и concurrency gates.
+
+
+## Reconciliation with Pseudocode
+
+EV-V2 закрывается этой явной сверкой с восемью Algorithm блоками02_pseudocode; specification не меняется.
+Миграция018_email_verification.sql реализует: account.email_verified_at; pending_email_registration
+(id,email,password_hash,created_at,expires_at); email_verification_token (subject XOR account/pending,
+purpose,digest,email_snapshot,issuing_session_hash,created/expiry/used/delivery); admission(id,created,
+email_hash,ip_hash). Существующая device_session не получает invented expiry/revoked columns.
+
+| Algorithm in02_pseudocode | Реализация / граница |
+|---|---|
+| Configuration and request boundary | email/config.ts, email/routes.ts privacy hook → global limiter → Origin → strict body |
+| Legacy account state and anonymous access | routes/auth-email.ts me включая availability гостю; legacy login не читает pending |
+| Atomic admission, replacement and token issuance | email/store.ts issue/admission; PostgreSQL global budget lock первым, hash-only tokens |
+| Resend delivery outcome | email/mailer.ts + routes deliver; commit до сети, delivery UPDATE отдельно |
+| Existing account confirmation | store.confirmExisting; sameaccount/current+issuing + conditional consume и verified update |
+| Mandatory pending registration completion | store.completeRegistration; KDF внеTX, exact snapshot recheck, account/link/delete однаTX |
+| Revocation, cleanup and capacity | db revokeSessionEmailTokens + link/logout/erase; cleanup <=100 rows/class/TX |
+| Browser confirmation and PWA return | FRONTEND единица pending; backend fixed API/links не доказывают EV-V1 bootstrap |
+
+Уточнение физической очистки без изменения логического TTL: expiry pending24h проверяется БД при
+confirm. API обслуживает bounded cleanup раз в минуту и перед выдачей (без отправок); один тик
+удаляет максимум100 expired pending rows. При максимуме10000 записей и доступной БД полный
+backlog требует до100 минут; это не утверждение мгновенного физического удаления в момент expiry.
+При остановленном API/БД физическое удаление ждёт восстановления. Эразура account snapshots выполняется
+сразу при erase_all и не ждёт такого TTL; существующее обещание72h не меняется.
