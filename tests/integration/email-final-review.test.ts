@@ -1,0 +1,52 @@
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { type DbPool } from '@n4/db';
+import { createLogger } from '@n4/shared';
+import { buildServer } from '../../apps/api/src/server.js';
+import { hashPassword } from '../../apps/api/src/auth/password.js';
+import { hashSessionToken } from '../../apps/api/src/session/create-device-session.js';
+import type { VerificationMessage } from '../../apps/api/src/email/mailer.js';
+import { migratedPool, truncateAll } from '../helpers/db.js';
+import { testApiConfig } from '../helpers/config.js';
+import { TEST_MAIL_CONFIG, EMAIL_TEST_ORIGIN as origin, responseCookie } from '../helpers/email-registration.js';
+let pool:DbPool, app:FastifyInstance, captures:VerificationMessage[];
+const password='independent-final-proof-password';
+beforeAll(async()=>{pool=await migratedPool('n4-email-final-review');});
+beforeEach(async()=>{await truncateAll(pool);await pool.query('TRUNCATE email_verification_admission');captures=[];
+ app=buildServer({pool,config:{...testApiConfig({rateLimits:{mutatePerMinute:1000,readPerMinute:1000}}),mail:TEST_MAIL_CONFIG},mailCapture:async m=>{captures.push(m);},logger:createLogger({service:'independent-final',sink:()=>{}})});await app.ready();});
+afterEach(async()=>{await app.close();});afterAll(async()=>{await pool.end();});
+const post=(path:string,body:unknown,cookie?:string)=>app.inject({method:'POST',url:'/api/v1/auth/'+path,headers:{origin},cookies:cookie?{n4_session:cookie}:{},payload:body});
+const token=()=>new URL(captures.at(-1)!.url).hash.slice('#token='.length);
+const register=(cookie?:string,p=password)=>post('register',{email:'independent@example.test',password:p},cookie);
+const device=async()=>responseCookie(await post('device',{}))!;
+const me=async(c:string)=>(await app.inject({url:'/api/v1/auth/me',cookies:{n4_session:c}})).json().data;
+async function legacy(){const id=(await pool.query("INSERT INTO account(email,password_hash,status,tier) VALUES($1,$2,'active','free') RETURNING id",['legacy-independent@example.test',await hashPassword(password)])).rows[0]!.id;
+ const c=await device();await pool.query('UPDATE device_session SET account_id=$1 WHERE cookie_token_hash=$2',[id,hashSessionToken(c)]);return {id,c};}
+it('proof routes reject tokens issued for the other purpose without consuming them',async()=>{
+ const issued=await register(),c=responseCookie(issued)!,registrationToken=token();const old=await legacy();
+ expect((await post('email-verification/confirm',{token:registrationToken},old.c)).statusCode).toBe(410);
+ expect((await post('register/confirm',{token:registrationToken},c)).statusCode).toBe(201);
+ expect((await post('email-verification/send',{},old.c)).statusCode).toBe(202);const legacyToken=token();
+ expect((await post('register/confirm',{token:legacyToken,password},await device())).statusCode).toBe(410);
+ expect((await post('email-verification/confirm',{token:legacyToken},old.c)).statusCode).toBe(200);
+ expect((await me(old.c)).email_verified).toBe(true);
+});
+it('replacement challenge requires its current password in the prior issuing context',async()=>{
+ const first=await register(),oldCookie=responseCookie(first)!,oldToken=token();
+ await pool.query("UPDATE email_verification_admission SET created_at=clock_timestamp()-interval '61 seconds'");
+ const newerPassword=password+'-replacement',second=await register(undefined,newerPassword),newCookie=responseCookie(second)!,newToken=token();
+ expect((await post('register/confirm',{token:oldToken},oldCookie)).statusCode).toBe(410);
+ expect((await post('register/confirm',{token:newToken},oldCookie)).statusCode).toBe(428);
+ expect((await post('register/confirm',{token:newToken,password},oldCookie)).statusCode).toBe(410);
+ expect((await post('register/confirm',{token:newToken,password:newerPassword},oldCookie)).statusCode).toBe(201);
+ expect((await me(oldCookie)).authenticated).toBe(true);expect((await me(newCookie)).authenticated).toBe(false);
+ expect((await pool.query('SELECT count(*)::int AS n FROM account')).rows[0]!.n).toBe(1);
+});
+it('foreign authenticated context cannot consume or replace a new registration account',async()=>{
+ const first=await register(),issuing=responseCookie(first)!,t=token(),other=await legacy();
+ const before=(await pool.query('SELECT id,email,email_verified_at FROM account WHERE id=$1',[other.id])).rows[0];
+ expect((await post('register/confirm',{token:t,password},other.c)).statusCode).toBe(409);
+ expect((await pool.query('SELECT id,email,email_verified_at FROM account WHERE id=$1',[other.id])).rows[0]).toEqual(before);
+ expect((await post('register/confirm',{token:t},issuing)).statusCode).toBe(201);
+ expect((await me(other.c)).email).toBe('legacy-independent@example.test');
+});
