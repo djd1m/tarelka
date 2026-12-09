@@ -69,3 +69,31 @@ export interface PwaPushPayload {
   readonly category: PwaCategory;
   readonly free_remaining?: number;
 }
+
+/** Internal coordinator ports, with no endpoint/key representation in the wire DTO. */
+export interface PwaDispatchClaim {
+  readonly dispatchId: string;
+  readonly installationId: string;
+  readonly leaseOwner: string;
+  readonly leaseFence: string;
+}
+
+export interface PwaSendAdmission<Secret> {
+  readonly claim: PwaDispatchClaim;
+  readonly generation: number;
+  readonly secret: Secret;
+  readonly payload: PwaPushPayload;
+  readonly payloadSnapshotAt: string;
+  readonly expiresAt: string;
+}
+
+export type PwaDispatchOutcome =
+  | { readonly kind: 'accepted' | 'provider_gone' | 'provider_auth' | 'provider_rejected' | 'unknown' }
+  | { readonly kind: 'retry'; readonly retryAfterMs?: number };
+
+export interface PwaDispatchRepository<Secret> {
+  enqueueDue(enabled: boolean, batch?: number): Promise<number>;
+  claim(enabled: boolean, owner: string, batch?: number): Promise<readonly PwaDispatchClaim[]>;
+  admit(claim: PwaDispatchClaim, enabled: boolean, vapidKeyId: string): Promise<PwaSendAdmission<Secret> | null>;
+  complete(claim: PwaDispatchClaim, outcome: PwaDispatchOutcome): Promise<boolean>;
+}

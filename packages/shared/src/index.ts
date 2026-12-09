@@ -20,3 +20,4 @@ export * from './domain/commission.js';
 export type { LentaHub, LentaProduct, LentaSourceItem, LentaStoresResponse, LentaQuoteResponse, LentaCartSelection, LentaCartResponse } from './shopping/lenta-types.js';
 export type { ScanQuotaKind, ScanQuotaDetails } from './scan-quota.js';
 export type { PwaCategory, PwaInstallationState, PwaMealChoice, PwaPreferences, PwaCapabilities, PwaInstallationMetadata, PwaCurrentState, PwaBrowserSubscription, PwaOptInInput, PwaPreferenceInput, PwaDisableInput, PwaDisabledState, PwaPushPayload } from './pwa-types.js';
+export type { PwaDispatchClaim, PwaSendAdmission, PwaDispatchOutcome, PwaDispatchRepository } from './pwa-types.js';
