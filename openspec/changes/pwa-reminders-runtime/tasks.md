@@ -20,7 +20,7 @@ Author changes are awaiting independent acceptance; no item above clears the fro
 
 - [ ] 2.1 Root/reviewer проверяет exact runtime specification hash, INVEST/SMART и10AC→SC.
 - [ ] 2.2 Закрыть blocking findings; не использовать старое design READY как runtime approval.
-- [ ] 2.3 R0 freezes final ede56e05+later source diffs, code-owned provider registry/evidence, dependency pin/audit; rechecks reserved021 PWA/022 payments.
+- [ ] 2.3 R0 freezes actual final main AFTER fresh intent VALIDATE; preserves03a3794 root-owned dependency/audit evidence, caller/recovery diffs, provider registry and reserved021 PWA/022 payments.
 
 ## 3. IMPLEMENT — только после2
 
@@ -45,3 +45,16 @@ Author changes are awaiting independent acceptance; no item above clears the fro
 
 Ни VAPID/private values, ни реальные permission/provider requests, push/email/DNS/production
 изменения не выполняются этим docs-only change. Отчёт PLAN не является delivery evidence.
+
+## Intent correction and fresh validation gate
+
+Original request explicitly asks meal questions and free-photo remainder in push. Neutral-only
+runtime restriction removed; frozen design/prototype/validation reports stay unchanged. Prior READY
+7a9b3e8 (main011c49c) applies only to old a07971bd…; fresh independent VALIDATE required before code.
+Typed≤512byte payload v1/event_id/expiry/category=lunch|dinner/optional free_remaining0..10; SW only
+code-owned Russian question/pluralization, never arbitrary title/body/URL/actions. Exact contract02.
+Read-only canonical budget snapshot under actor/global admission locks; no quota writes/ensureTrialBudget.
+Revoke-first0network; admit-first may finish previously consented snapshot within fixed15min, click fresh.
+Preserve provider code universe/env subset/AC9 controls, immutable admission accounting and R3money/FK
+barrier audit; host-only policy does not prove same-host Google/preprod path exclusion. R0 freezes
+actual final main after fresh VALIDATE, preserving root-owned03a3794 dependency manifest/audit evidence.

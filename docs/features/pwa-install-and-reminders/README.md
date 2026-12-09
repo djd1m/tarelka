@@ -20,3 +20,10 @@
 замороженная спецификация и design validation сохранены: READY относится к дизайну/CJM.
 Новый контракт API/schema/sender/locks находится отдельно и требует независимого VALIDATE
 до кода; runtime readiness, native permission и доставка здесь не утверждаются.
+
+## Runtime intent handoff
+
+[Новый runtime CJM handoff](../pwa-reminders-runtime/cjm-runtime-handoff.md) сохраняет исходную
+просьбу: OS вопросы об обеде/ужине и optional actual Free остаток по explicit checkbox/preview.
+Предыдущий generic-only runtime вариант сужал запрос автором; frozen макеты, этот design CJM и
+design validation не переписаны. Fresh independent runtime validation required before code.

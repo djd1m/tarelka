@@ -1,8 +1,12 @@
 # PWA reminders runtime — Specification
 
-Дата: 2026-12-09. Стадия: **PLAN revision; независимая ревалидация pending**.
-Первый PLAN на `312544a` получил NEEDS WORK в frozen report `b4dcf260`. Будущая R0 source
-база: `ede56e05eddf29b82c282a421b91cd9b8caf6054`, с финальным email frontend; только docs здесь.
+Дата: 2026-12-09. Стадия: **PLAN intent revision; свежий независимый VALIDATE обязателен до кода**.
+Исходный запрос: в push сообщать остаток бесплатных снимков и спрашивать про обед/ужин.
+Ограничение «OS только generic invite, quota только в приложении» было введено автором и снимается.
+Frozen revalidation `7a9b3e8` / main `011c49c` READY связана только с прежним hash `a07971bd…`,
+не с этой изменённой спецификацией. Отчёты не меняются. R0 замораживает actual final main
+после свежего VALIDATE; наблюдаемый root checkpoint `03a3794` содержит dependency patch, ещё не
+PWA runtime. Historical caller audit на ede56e05 сохраняется, более поздние изменения обязательны к сверке.
 Область: устанавливаемый анонимный клиент, public-only SW, opt-in, серверная подписка,
 расписание и настоящий Web Push sender CODE. Реальные permission/send/device проверки и
 активация не выполнены. Старая design-stage READY не является разрешением на runtime IMPLEMENT.
@@ -13,7 +17,8 @@
 - US-PWAR-2: как пользователь, хочу отдельно выбрать вопросы об обеде/ужине, местное время,
   паузу и отключение, чтобы получать только выбранные напоминания.
 - US-PWAR-3: как пользователь общего устройства, хочу, чтобы выход/смена/удаление прекращали
-  старые отправки, а открытие не раскрывало чужие данные или остаток на экране блокировки.
+  старые отправки, а уведомления не раскрывали данные питания; остаток на экране блокировки
+  показывался только по моему явному выбору, с понятным preview и пределом snapshot.
 - US-PWAR-4: как оператор, хочу ограниченную доставку, уборку и выключатель, чтобы сбой
   провайдера/процесса не создавал повторы и без конфигурации сеть оставалась выключена.
 
@@ -39,19 +44,31 @@ Notification; на iOS требуется подходящий Home Screen ко�
 Permission запрашивается в обработчике жеста, не после сетевого await; предварительные данные
 готовятся заранее. Нельзя тайно подписываться на новые категории после уже выданного permission.
 
-### FR-pwa-reminders-runtime-3 — Остаток фото и приватный экран блокировки
+### FR-pwa-reminders-runtime-3 — Вопрос в push и выбранный остаток Free
 
-SHALL читать свежий `GET /api/v1/auth/me` и его `free_trial` для остатка внутри приложения,
-используя серверную entitlement. Существующий индикатор Free в приложении сохраняется;
-выбор show_remaining относится только к новой панели напоминания. Free — 10 попыток за всё время, без ежедневного пополнения;
-nullable/неполные исторические данные не превращаются в точное число. При нуле нет обещания
-бесплатного анализа, при Pro Free не выдаётся за текущий лимит. Низкий остаток ≤3 показывается
-только внутри приложения при пользовательском выборе «Показывать остаток»; отдельной внеплановой
-push-кампании нет. Push по умолчанию и в первой реализации не содержит ни числа остатка,
-ни тарифа, фото, ккал, еды, имени, почты или сведений об оплате. Текст: «Тарелка» /
-«Заглянете в приложение?»; выбранный lunch/dinner остаётся серверным назначением времени.
-Вопрос «Как прошёл обед/ужин?» показывается внутри после новой проверки личности; календарь
-дневника остаётся в московской зоне. Возможность числа на lock screen отложена.
+SHALL показывать в OS code-owned вопрос выбранной категории: «А что у тебя на обед?» или
+«А что у тебя на ужин?». Отдельный видимый control «Показывать остаток бесплатных снимков в
+уведомлении» (`show_remaining`) по умолчанию false. Явное включение разрешает показать в OS
+реальный service-quota snapshot Free, не сведения о еде/здоровье. До enable пользователь видит
+preview предполагаемого текста из свежего auth/me или без числа при unknown/Pro; никаких
+непомеченных демонстрационных3/10. Preview/изменение checkbox не вызывают native permission.
+Helper объясняет видимость на экране блокировки и «число на момент подготовки уведомления».
+
+Sender SHALL читать канонический уже существующий Free budget/entitlement read-only в момент
+допуска, под существующим global-budget и actor/session/binding locks. Он НЕ вызывает
+ensureTrialBudget, не создаёт/сливает/обнуляет/списывает budget и не читает дневник. Count включён
+только если актуальный допуск подтверждает show_remaining=true, действующую привязку, Free и
+достоверный remaining integer0..10 по текущему trialView. Pro/unknown/missing или несогласованный
+budget reference→вопрос без числа, без Free upsell; inactive/неподтверждённая привязка→нет допуска.
+Free сохраняет10попыток за всё время; не ежедневное пополнение. Ноль: «Бесплатные снимки
+закончились.» без обещания бесплатного анализа. Формат1/2–4/5–10 определён в02.
+
+После допуска скан/оплата могут изменить остаток до доставки. Push честно является snapshot,
+не live счётчиком; на открытии приложение заново читает auth/me no-store и текущую entitlement.
+Существующий обычный индикатор Free не зависит от show_remaining и не скрывается. Отдельной
+quota-only кампании/дополнительной частоты нет: число добавляется к выбранному meal push.
+Никогда не передаются/показываются фото, блюда, состав, нутриенты, дневник, имя/почта/actor IDs,
+финансовые/partner сведения или произвольный provider text. Московские даты дневника неизменны.
 
 ### FR-pwa-reminders-runtime-4 — Одна текущая личность установки
 
@@ -98,8 +115,10 @@ Unknown/unmapped/absent/empty policy/selection, wildcard/suffix/произвол
 ### FR-pwa-reminders-runtime-7 — Безопасный клик и свежая личность
 
 SHALL игнорировать любой присланный URL и использовать единственную code-owned цель
-`${APP_ORIGIN}/?reminder=1`. Payload ≤512 UTF-8 bytes: `{v:1,event_id:UUID,expires_at:ISO}`;
-ни owner/account, ни подписи входа, ни категории/бюджета. SW всегда показывает code-owned copy,
+`${APP_ORIGIN}/?reminder=1`. Payload ≤512 UTF-8 bytes: `{v:1,event_id:UUID,expires_at:ISO,category:lunch|dinner,free_remaining?:integer0..10}`.
+expires_at фиксирован scheduled_at+15мин; optional число присутствует только по FR3. Никаких
+owner/account/auth token/title/body/URL/actions/provider text/health fields. SW строго проверяет
+closed keys/types/expiry и строит Russian question/pluralization только своим formatter,
 иконку, tag по event_id; не интерпретирует payload как HTML. По клику закрыть уведомление,
 сначала navigate существующее окно на фиксированную цель или openWindow этой цели, затем focus;
 успех focus без navigate не считается безопасным возвратом. После navigation приложение очищает старый UI
@@ -130,7 +149,9 @@ PWA mutation лимит5/мин на установку и20/мин на IP не
 Telegram — challenge locks перед общим finish. Hook не меняет уже взятые locks задним числом;
 R3 обязан согласовать actual callers, сохранив proof/replay/budget/rollback и global lock первым.
 Отзыв и допуск сериализуются; сеть после commit. Допуск, выигравший до отзыва, может закончиться
-нейтральным уведомлением: уже отданное провайдеру/ОС не обещается отозвать. Ключи/endpoint шифруются
+ранее разрешённым meal уведомлением с выбранным quota snapshot: уже отданное провайдеру/ОС
+не обещается отозвать. Если revoke выиграл до допуска, сетевых запросов0; если допуск первый,
+один bounded in-flight payload может содержать ранее согласованное число, без health/identity. Ключи/endpoint шифруются
 в БД отдельным keyring только api sender; в логи идут enums/counters без сырого Error.message.
 Bounded cleanup: endpoint active≤90д после последнего клиента; revoke стирает secret в транзакции;
 installation tombstone/dispatch≤30д, mutation receipt≤24ч; erasure стирает привязку/историю сразу.
@@ -163,18 +184,23 @@ Then permission не запрашивается на mount, denied/disabled не
 подтверждённой сервером текущей привязки и выбранных настроек.
 
 ### AC-pwa-reminders-runtime-3
-Scenario: SC-PWAR-3 Budget inside and neutral outside
-Given remaining=3/null/0 либо Pro и пользователь вернулся из push
-When обновлён auth/me
-Then показан свежий допустимый остаток/неизвестно и локальный вопрос; OS payload/copy не содержат
-бюджета/здоровья/личности, квота и тарифы не меняются и при нуле нет free обещания.
+Scenario: SC-PWAR-3 Meal push with explicitly selected quota snapshot
+Given выбран lunch/dinner, show_remaining=false/true и Free remaining=3/null/0 либо Pro
+When показан pre-enable preview, выполнен admission и затем открыт push
+Then OS задаёт выбранный вопрос; число есть только при show_remaining=true+достоверном Free
+snapshot из read-only canonical budget, неизвестное/Pro число опущено;0не обещает free анализ.
+Preview использует реальное свежее число либо без числа, явно объясняет snapshot и OS видимость;
+нет native prompt на preview. Health/identity/provider text никогда не payload; sender не вызывает
+ensureTrialBudget/не пишет quota. На клике auth/me даёт новое число; обычный Free индикатор сохранён.
 
 ### AC-pwa-reminders-runtime-4
 Scenario: SC-PWAR-4 Shared device and atomic identity revocation
 Given установка анонимная/A и параллельный logout/login B/confirm/erase/withdraw
 When send claim соревнуется с изменением личности или B знает UUID A
 Then возможен только текущий generation; чужая мутация404, старые queued отменены, secret стёрт;
-старый допуск может завершить только нейтральный push, его клик не показывает A пользователю B.
+revoked-first даёт0network. Допуск-first может завершить ранее разрешённый meal+optional quota
+snapshot в пределах15мин, без health/identity; это явно объяснённая граница consent. Клик всегда
+проверяет текущую личность и не показывает данные A пользователю B.
 
 ### AC-pwa-reminders-runtime-5
 Scenario: SC-PWAR-5 DST, quiet, edit and duplicate worker
@@ -195,8 +221,9 @@ expired subscription очищена и ambiguous sending не переотпра
 Scenario: SC-PWAR-7 Fixed notification click and fresh auth
 Given payload содержит external/javascript/protocol-relative URL, старый event или открытое окно B
 When push показан/нажат
-Then content code-owned, цель только APP_ORIGIN/?reminder=1, stale скрыт, focus не доказывает
-личность, UI очищается и no-store auth/me предшествует вопросу/остатку.
+Then только валидный closed payload category/optional0..10 строит code-owned meal/quantity text;
+произвольные поля/типы/строки/URL/actions reject, stale скрыт. Цель только APP_ORIGIN/?reminder=1,
+focus не доказывает личность; UI очищается и no-store auth/me предшествует текущему вопросу/остатку.
 
 ### AC-pwa-reminders-runtime-8
 Scenario: SC-PWAR-8 No private cache across users

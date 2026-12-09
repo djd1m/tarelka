@@ -32,17 +32,20 @@ VALIDATE old revision дал frozen NEEDS WORK b4dcf260; новая незави
 - **THEN** mount не вызывает native prompt и enabled требует server-confirmed current subscription
 - **AND** пропуск/отказ сохраняет приложение доступным
 
-### Requirement: Остаток внутри приложения и нейтральный OS push
+### Requirement: Выбранный OS вопрос и optional quota snapshot
 
-Приложение SHALL показывать свежий free_trial/tier из auth/me, сохраняя lifetime10, неизвестный
-остаток и Pro; OS copy/payload не содержат health/budget/personality и не требуют diary reading.
+Приложение SHALL задавать выбранный meal вопрос в OS и добавлять actual Free snapshot только
+при явном show_remaining opt-in после truthful preview. Sender читает canonical budget read-only
+при admission, без ensureTrialBudget/создания/слияния/дебита. Health/identity/provider text запрещены;
+Pro/unknown без числа, lifetime10 сохранён, click заново проверяет auth/me.
 
-#### Scenario: SC-PWAR-3 Бюджет и вопрос после открытия
+#### Scenario: SC-PWAR-3 OS вопрос и явно выбранный остаток
 
-- **GIVEN** remaining3/null/0 или Pro
-- **WHEN** пользователь возвращается через напоминание
-- **THEN** auth/me проверяется заново перед отображением остатка/вопроса
-- **AND** OS содержит только code-owned нейтральный текст без остатка/фото/еды/ккал/аккаунта
+- **GIVEN** lunch/dinner, show_remaining=false/true и actual Free3/null/0 либо Pro
+- **WHEN** до enable показан preview и admission формирует push
+- **THEN** OS задаёт выбранный вопрос; integer0..10 только при opt-in+достоверном Free snapshot, no health/identity
+- **AND** preview actual auth/me либо без числа, без silent demo3/10 и native prompt;0не обещает free analyse, Pro без Free upsell
+- **AND** snapshot может измениться до доставки; click обновляет auth/me, обычный Free индикатор не скрывается
 
 ### Requirement: Единственная привязка и атомарный отзыв
 
@@ -54,7 +57,7 @@ VALIDATE old revision дал frozen NEEDS WORK b4dcf260; новая незави
 - **GIVEN** анонимная/A установка и параллельный claim/logout/loginB/registration confirm/erase
 - **WHEN** победитель коммитит по global-budget-first lock order
 - **THEN** старый queued/leased не отправляет, чужой UUID даёт404 и новый opt-in явный
-- **AND** уже допущенный network/OS push не обещается отозвать, остаётся нейтральным
+- **AND** revoke-first даёт0requests; admit-first bounded ранее согласованный meal/optional quota snapshot может закончиться, без health/identity, без обещания отзыва ОС
 
 ### Requirement: Ограниченная локальная очередь без catch-up дублей
 
@@ -92,11 +95,12 @@ Unknown/unmapped/missing/empty policy отказывает startup/capability. F
 SW SHALL использовать только code-owned APP_ORIGIN/?reminder=1, игнорируя payload URL;
 focus/navigate не подтверждает текущую личность и требует очищения памяти/нового auth/me.
 
-#### Scenario: SC-PWAR-7 Подмена адреса и старое окно
+#### Scenario: SC-PWAR-7 Typed payload подмена адреса и старое окно
 
 - **GIVEN** payload external/javascript URL или старое окно B
 - **WHEN** пользователь нажимает push
-- **THEN** цель только fixed same-origin entry, старый UI очищен и текущий actor проверен
+- **THEN** только closed v/event_id/expiry/category/lunch|dinner/optional integer0..10≤512bytes допускаются; SW builds Russian copy, arbitrary title/body/URL/actions reject
+- **AND** expiry scheduled_at+15min, цель fixed same-origin entry, старый UI очищен и текущий actor проверен
 - **AND** push не является токеном входа/источником бюджета
 
 ### Requirement: Только public static cache

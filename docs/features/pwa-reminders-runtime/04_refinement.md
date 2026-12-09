@@ -15,7 +15,7 @@ sources establish API semantics, never an actual permission, accepted request or
 | Mail unavailable | no verified sender domain | installation unchanged; email UI honest | no mail config edits or PWA email request |
 | Logout to anonymous | same n4_session cookie, account_id→null | revoke old before detach, re-enable opt-in needed | common identity hook |
 | A→B switch | same installcookie/session, known A UUID |404 foreign,409 stale, no A state | account snapshot+generation checks |
-| Erasure vs send | sending/queued/leased coexist | queued/leased cancelled; in-flight neutral only | linearized admission, immediate cipher wipe |
+| Erasure vs send | sending/queued/leased coexist | revoke-first0network; admit-first bounded previously-consented meal/optional-quota snapshot may finish, never health/identity | linearized admission, immediate cipher wipe |
 | Withdraw consent | reminder active without diary access | stop queued, new opt-in possible without diary consent | conservative revoke, separate permissions |
 | Browser permission changes | denied in OS while server active | reconcile on next open, no fake enabled | getSubscription/permission + server deactivate |
 | Null expiry | browser expirationTime=null | own90day idle limit | sends don't refresh client_seen |
@@ -29,8 +29,11 @@ sources establish API semantics, never an actual permission, accepted request or
 | AC9-P1 recognized exact host | updates.push.services.mozilla.com selected in valid subset, synthetic subscription | pure policy accepts,0 real provider calls | same production policy function with no transport |
 | Provider-policy invalid config | missing/empty/unmapped/misspelled/wildcard/env extra hostname | live fails startup; capability unavailable, no key | no default-all or environment-defined universe |
 | Quiet across midnight |22:00–09:00 or start=end | suppress vs explicitly no quiet | local interval comparison, no reschedule |
-| Budget unknown | free_trial partial or absent on503 | unknown/retry, no made-up10 | fresh auth/me, no SW budget reads |
-| Paid state | Pro active, then expired while app background | fresh entitlement after return | no budget cache or OS numbers |
+| Budget unknown | canonical row/ref missing/mismatch or trialView nullable; preview503 | OS meal question without count, no made-up10; preview explains omission | read-only snapshot, no ensureTrialBudget/repair |
+| OS quota off/on | show_remaining=false/true, known0/1/2/4/5/10 | off has no quota field/text; on exact number+Russian form,0no free promise | actual typed payload+formatter preview fixture |
+| Preview truth | user toggles checkbox before enable with actual3/null/Pro | fresh actual3 only when valid+selected, otherwise no number; no native prompt | native call counter0, ordinary Free indicator unaffected |
+| Snapshot race | quota charge or payment after admission | payload retains authorized snapshot; fresh click sees new state | real DB before/after barriers, no live-counter claim |
+| Paid state | Pro active at snapshot or acquired before explicit retry | OS meal question only, no Free count/upsell; click fresh entitlement | canonical subscription predicate, refresh snapshot on allowed retry |
 | SSRF | localhost,private IPv6,mapped,redirect,rebind on otherwise recognized host | reject before secret-bearing request | separate code-owned provider policy, DNS pin, certificate verify |
 | Provider auth failure |401/403 | stop live sender, structured reason | no retry/secret output |
 | HTTP429 | Retry-After long/malformed | capped3 attempts within15min, min60s | validate header numeric/date; else60/180s |
@@ -49,8 +52,9 @@ sources establish API semantics, never an actual permission, accepted request or
 
 Unit: input schemas and limits, code-owned provider registry version/subset matcher and AC9-N1/P1
 controls, invalid policy matrix, public-static matcher, private deny before lookup/write, payload limits,
-fixed click routing, capability/default/denied/granted, DST resolver, quiet/pause/expiry, copy variants,
-crypto request details with test-only keys. One negative/mutation per new security guard: replace
+fixed click routing, capability/default/denied/granted, DST resolver, quiet/pause/expiry, copy variants and strict typed payload0..10/extra-key/duplicate-key rejection,
+real encrypted payload request details with test-only keys. Preview uses actual known count or
+no number, never silent demo3/10; show_remaining defaultfalse and toggle has no native side effect. One negative/mutation per new security guard: replace
 fixed target with payload URL; bypass cache deny; remove generation/CAS/unique; permit private DNS;
 allow sending lease reclaim. Each must fail relevant assertion before restoring source.
 
@@ -62,7 +66,13 @@ separate20h category cooldown; quota charge/merge vs PWA; existing partner webho
 R3 caller tests include issuing+consumer session lock participants, failed token/replay/challenge
 rollback, new-account creation exception and both Telegram callers; inspect explicit/implicit FK
 locks, not merely central-hook SQL. No present deadlock is inferred from this future test matrix. Assert forbidden
-request counter stays0, no deadlock and no partial binding/budget/attribution writes after rollback.
+request counter stays0 when revoke wins; if admission wins inspect actual encrypted plaintext on
+local fixture for only previously opted-in quota snapshot+chosen meal, no health/identity. Assert
+canonical budget/charge/receipt rows byte-identical across sender and missing-reference rows remain
+missing: no ensureTrialBudget allocation/merge/debit. Test show_remaining off/on,0/known/null/Pro,
+partial history, identity reset and quota-change-before/after-admission. Capture DB barriers, not
+sequential mocks. Include R3 cross-actor PWA A/B/payment B→notification FK A barrier, correct lock
+modes, no deadlock and no partial binding/budget/attribution/financial writes after rollback.
 Sequential happy tests do not establish lock or uniqueness behavior.
 
 Transport integration: real encrypted request generation with synthetic test keys, a local TLS
@@ -95,7 +105,8 @@ Scenario: Happy path selected anonymous reminder, no real provider
   And the user chose lunch at 12:30 in Europe/Moscow and confirmed quiet settings
   When a stubbed granted gesture produces a subscription and the due job is admitted
   Then one encrypted request reaches only the local fixture and its response is accepted
-  And OS copy is neutral and the fixed app entry refreshes auth/me before the meal question
+  And OS asks the selected meal question and includes actual Free snapshot only if explicitly opted in
+  And the fixed app entry refreshes auth/me before showing its current count or question
 
 Scenario: Error case logout wins before sender admission
   Given a leased generation A reminder blocked at a transaction barrier
@@ -141,4 +152,5 @@ Global advisory lock limits throughput; optimize only after measured contention 
 Real delivery remains unmeasured; server accepted and clicked app entry do not prove OS display.
 A deliberate crash between sending commit and actual network can lose that reminder, accepted to
 prevent duplicate nuisance. No guarantee of exact delivery time, uninstall detection or universal
-install detection. No background silent push, health-aware suppression or lockscreen budget mode.
+install detection. No background silent push or health-aware suppression. OS service-quota count is supported only
+by explicit show_remaining opt-in/preview; health/diary/photo/ingredients/identity stay forbidden.

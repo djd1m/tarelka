@@ -3,7 +3,9 @@
 PLAN revision after frozen NEEDS WORK report `b4dcf260`; new independent revalidation pending.
 Initial audit312544a; final email-integrated R0 source is `ede56e05eddf29b82c282a421b91cd9b8caf6054`
 (frontend author `dbda23f`), inspected read-only via git show. No source/schema/routes/SW/keys
-changed here. New ADR candidate PWA-RUNTIME-01 still requires independent revalidation. Prior design validation remains unchanged and scoped to design.
+changed here. New ADR candidate PWA-RUNTIME-01 and changed OS intent require fresh independent validation;
+7a9b3e8 READY is historical for a07971bd… only. R0 must freeze actual final main after this new
+validation; root checkpoint03a3794 is observed, not declared the eventual implementation base. Prior design validation remains unchanged and scoped to design.
 
 ## Architecture Overview
 
@@ -22,7 +24,7 @@ flowchart LR
   S[API-hosted scheduler + real sender CODE] --> D
   S --> P[Browser-vendor Push Service, disabled until configured]
   P --> SW[Public-only Service Worker]
-  SW --> N[Neutral OS notification]
+  SW --> N[Selected meal question + opted-in Free snapshot]
   N --> F[Fixed app entry + fresh auth/me]
   W --> PC[Only versioned public static CacheStorage]
 ```
@@ -66,12 +68,14 @@ flowchart LR
 | Crypto/transport | web-push request generation + Node HTTPS | Real standards sender CODE with DNS pinning/hard abort; no custom WebPush crypto |
 | Local-time engine | Intl IANA zone data + tested occurrence resolver | Implement bounded search around UTC candidate, verify actual instant mapping; no server timezone assumption |
 
-Dependency selection: candidate pinned `web-push@3.6.7` has tagged request-builder source and Node≥16
-support; upstream master currently declares4.0.0, so master documentation is not a lockfile.
-Unit R0 MUST verify published package integrity, security audit and tagged API on Node22; select a
-maintained exact patch/minor within same generateRequestDetails contract, update this plan if contract
-changes, and lock transitive integrity. No package is installed by PLAN. Dependency release/licensing
-changes are not silently inferred; no project license choice is made here.
+Dependency checkpoint is root-owned commit03a3794: web-push3.6.7/@types3.6.4 and security patches
+Fastify5.12.8/PostCSS8.5.28 override/source-map-js1.3.0/fast-uri3.1.9+4.2.4. This docs unit does not
+edit manifests/lockfile or install packages. Root reported production/clean-consumer npm audit0,
+valid tree and real builder encryption instrumented0HTTP/DNS; those are root's separate evidence,
+not tests rerun here and not runtime delivery proof. R0 must freeze actual final main after fresh
+intent VALIDATE, confirm integrity/audit/API evidence still matches and reconcile later diffs.
+Tagged3.6.7 contract remains authoritative for builder; upstream master is not a lockfile. No project
+license choice is made here.
 
 ## External Dependencies
 
@@ -130,6 +134,26 @@ ID or full endpoint, ≤2KiB, cap100 per installation24h. For bootstrap without 
 caps unbound installations at4/session and deletes >24h unbound rows. Parallel first tabs must prove
 winning install cookie on a second request before activation; no native permission is assumed shared.
 
+## Admission quota snapshot and visible content
+
+PwaDispatch.payload_snapshot/payload_snapshot_at from02 store only the bounded typed message and
+read time under existing private DB ownership/30day dispatch cleanup; no food/identity/endpoint.
+First dispatch admission or explicitly permitted retry: global budget→actual actor/session/binding
+locks→single consistent read of existing canonical account/session budget+subscription entitlement.
+Read-only selection + pure trialView semantics only, never ensureTrialBudget/allocate/merge/debit.
+Account canonical ref must exist and agree with session ref; missing/mismatch→omit count without
+repair. Anonymous uses existing session ref. Partial history follows trialView (known0 allowed when
+exhaustion proven, otherwise nullable). Active/canceled paid period→question only; inactive binding
+skips. No diary/recognition/photo request or paid model call. Payment/FK interaction audited below.
+
+Persist payload snapshot only after current preference.show_remaining+actor checks; build encrypt/
+VAPID outside transaction after commit. A later quota charge/payment/opt-out/revoke may race already
+admitted in-flight delivery: number is as-of preparation, not current lockscreen guarantee. Revoke
+wins before admission→0network; admit wins→bounded previously-consented meal/optional-quota payload
+can finish within original15min. Retry reauthorizes and refreshes snapshot (e.g. omit now-Pro count)
+while original admitted_at/day/category cooldown/count stay immutable. Click uses fresh auth/me,
+never payload count as current authority; session_reset_required recovery prevents cached A display.
+
 ## Security Architecture
 
 **PWA-RUNTIME-01 proposed decision:** reuse global scan-budget advisory lock FIRST for every PWA
@@ -156,6 +180,18 @@ is established and before account_id/status/consent mutation, never attempt to r
 | `routes/auth-telegram-browser.ts` challenge and finish | Challenge budget→advisory(740015,session)→session row→challenge INSERT. Finish budget→same challenge advisory→single-use challenge UPDATE→finishTelegramLogin account/replay/session steps | R3 owns both callers. Challenge advisory/row gate stays inside budget before linking; challenge/replay validation and expiry stay before identity mutation, same rollback scope. Its device_session FK can take a session key-share lock during challenge write, so R3 must inspect actual implicit locks too. Resolve/account+session-lock participants before challenge mutation where needed, preserve single-use/nonce proof, then invoke common finish with held-lock contract. A central-hook-only edit is insufficient. |
 | `routes/account-delete.ts`, recognizer `consent/erasure-job.ts` | Budget→account lock/card/status phases, later erase finalization/detach | R3 owns both, gathers snapshot/session participants and applies sorted existing account/session locks before PWA revocation/deletion; keep photo purge outside locks,72h deadline and all rollback/ownership guarantees. |
 
+R3 must ALSO audit actual money writers/FK participants on final source. Current applyPayment/
+applyRefund take account FOR NO KEY UPDATE and do not take global budget lock; notification FK may
+reference a different partner account. Prefer the weakest sufficient account/session row mode where
+keys unchanged, preserving status/consent/write exclusion and actual delete/key-change needs. FOR
+UPDATE conflicts with FK KEY SHARE while NO KEY UPDATE permits KEY SHARE; don't weaken blindly
+or add budget lock to money writers as shortcut. Primary source checked2026-12-09:
+[PostgreSQL16 row locks](https://www.postgresql.org/docs/16/explicit-locking.html): “will not block
+SELECT FOR KEY SHARE”. Required real-DB barrier: PWA/link/erase holds A and needs B/session while
+payment B reaches notification FK to A; force both orders, assert completion/intentional serialization,
+correct entitlement/revocation/notification and full rollback. Existing crossed-payment and budget-gate
+progress tests remain regression controls; neither alone proves this new PWA/FK interaction.
+
 The existing global advisory budget gate already serializes the audited identity paths. This table
 asserts no present deadlock. Target UUID order is future integration work; R3 must record actual
 explicit/implicit locks after refactor and test both orderings at PostgreSQL barriers. If proof/token/
@@ -178,7 +214,7 @@ parent-domain match, alias/CNAME trust, arbitrary env-added hostname or fixture/
 | Code-owned provider ID | Exact recognized hostname | Primary evidence opened2026-12-09 | Evidence scope / policy decision |
 |---|---|---|---|
 | apple-webpush | `web.push.apple.com` | [Apple server preparation](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers.md): “allow access for `https://*.push.apple.com`” | Primary Apple documentation establishes the provider-controlled WebPush namespace, not a complete exact-host list. This code-owned exact member is our narrower reviewed subset; the source does NOT guarantee all Safari subscriptions use it. Actual endpoint compatibility/delivery remains A1 UNCONFIRMED; other Apple-family hosts refuse until reviewed code-policy revision. No wildcard is accepted by app policy. |
-| chromium-fcm-webpush | `fcm.googleapis.com` | [Chromium tagged provider constants](https://chromium.googlesource.com/chromium/src/+/refs/tags/141.0.7390.94/components/push_messaging/push_messaging_constants.cc): “https://fcm.googleapis.com/wp/” | Primary browser source names production WebPush host and old /fcm/send path on same host. Staging jmt17/preprod and arbitrary Google hosts excluded. Full opaque subscription path preserved; hostname policy is not a fabricated endpoint. |
+| chromium-fcm-webpush | `fcm.googleapis.com` | [Chromium tagged provider constants](https://chromium.googlesource.com/chromium/src/+/refs/tags/141.0.7390.94/components/push_messaging/push_messaging_constants.cc): “https://fcm.googleapis.com/wp/” | Primary browser source names production WebPush host and old /fcm/send path on same host. Different staging hostname jmt17/other Google hosts are excluded; /preprod/wp/ shares the recognized fcm.googleapis.com host, so host-only policy does NOT prove that path excluded. Full opaque subscription path preserved; hostname policy is not a fabricated endpoint. |
 | mozilla-autopush | `updates.push.services.mozilla.com` | [Mozilla current HTTP API](https://mozilla-services.github.io/autopush-rs/http.html): “https://updates.push.services.mozilla.com/wpush/v1/...”; [Mozilla production list](https://autopush.readthedocs.io/en/stable/) | Primary Mozilla provider docs name the HTTPS send endpoint, distinct from push.services.mozilla.com WebSocket host. Dev/stage excluded. Provider may change opaque URLs: unsupported new hostname is an honest refusal until code review, not env expansion. |
 
 Policy cases: live rejects an absent/unavailable/empty registry, unknown/unmapped policy ID/provider
@@ -226,7 +262,8 @@ must not log raw URL query or malformed bodies before schema. SW stores no ident
 PwaPreference, PwaSchedule, PwaDispatch, PwaMutationReceipt; алгоритмы: InstallAndPublicShell,
 AuthorizeOptInOrPreference, RevokeIdentityAndCleanup, ScheduleAndClaim, AdmitAndSend,
 OpenFreshReminderAndBudget. Logical/physical enum sets identical; required lease_fence,
-admitted_at, next_due_at, digest and ciphertext metadata are present. Account snapshot RESTRICT
+admitted_at, next_due_at, digest, ciphertext metadata, bounded typed payload_snapshot and
+payload_snapshot_at are present; payload/copy contract and nullable snapshot types agree with02. Account snapshot RESTRICT
 is a deliberate storage constraint supporting logical ownership; erasure deletes these rows first.
 No alternate boolean sent/delivered field is introduced. Actual DDL/code reconciliation remains
 future integration work and must rerun on final schema, not assume this doc proves migrations.

@@ -1,10 +1,10 @@
 # PWA runtime — dispatch, gates and operational handoff
 
-**PLAN revision only. Not a completion receipt for implementation.** Frozen independent VALIDATE
-commit b4dcf260 is NEEDS WORK on old spec hash; root must independently revalidate the corrected
-revision. No tests/build/live-delivery results asserted. Future R0 source freeze is final
-email-integrated ede56e05eddf29b82c282a421b91cd9b8caf6054 (frontend author dbda23f); caller audit
-was read-only. Source in this docs worktree was not merged/refactored by planner. The previous design validation
+**PLAN intent revision only. Not implementation completion.** Historical READY report7a9b3e8
+(main011c49c) applies only to a07971bd… generic-OS scope; a fresh independent VALIDATE must
+cover selected OS meal questions and explicitly opted-in quota snapshot before code. No tests/build/live-delivery results asserted. R0 must freeze actual final main after that fresh validation; observed root checkpoint
+03a3794 contains root-owned dependency patches. Historical ede56e05/dbda23f caller audit and
+later009051d inactive-session recovery must be reconciled, not treated as latest source. Source in this docs worktree was not merged/refactored by planner. The previous design validation
 is preserved with its original scope. Root may validate this plan independently before dispatch.
 
 ## Pre-dispatch contract
@@ -24,12 +24,12 @@ runtime VALIDATE. Times are sequence/dependencies, not invented calendar estimat
 
 | Unit | Owner scope / planned files | Depends / result / required evidence |
 |---|---|---|
-| R0-contract-freeze | plan integrator only: this five-doc pack, dependency pin decision, final source audit | after corrected independent revalidation; freeze ede56e05eddf29b82c282a421b91cd9b8caf6054 plus reconcile later main diffs, verify provider-policy provenance/exact-host membership and published web-push/tag/audit; reserve021 PWA (022 payments), freeze contracts/hash |
+| R0-contract-freeze | plan integrator only: this five-doc pack, dependency pin decision, final source audit | after corrected independent revalidation; freeze actual final main after this intent revision fresh VALIDATE, preserve root-owned03a3794 dependency lock/audit/builder evidence and later recovery/proxy diffs, verify provider-policy provenance (host-only, no preprod path claim); reserve021 PWA (022 payments), freeze contracts/hash |
 | R1-public-shell | web worker: new `app/pwa/install-*`, `public/sw.js`, `public/offline.html`, generated allowlist, `icons/apple-touch-icon.png`, focused SW/install tests | after R0; no layout/settings/middleware/source shared edits; capability/offline/private cache tests and icon derivation evidence; existing icon is input, new art out of scope |
 | R2-state-api | backend worker: new `src/pwa` repository/routes/boundary + db PWA module, reserved migration, synthetic DB tests | after R0; schema, cookie+origin/idempotency and retained-state bounds; owns no auth/server/bootstrap/erasure/shared redactor files |
-| R3-identity-bridge | single integration owner: `auth/link-session-to-account.ts`, `email/store.ts`, `routes/auth-email.ts`, `routes/auth-telegram.ts`, `routes/auth-telegram-browser.ts` challenge+finish, account-delete and recognizer erasure | after R2 and final ede56e05 source freeze; refactor actual caller-held lock order/new-account creation exception from03 BEFORE hook, preserve email proof/token/replay/challenge/budget/rollback; DB simultaneous tests, no other writer |
+| R3-identity-bridge | single integration owner: `auth/link-session-to-account.ts`, `email/store.ts`, `routes/auth-email.ts`, `routes/auth-telegram.ts`, `routes/auth-telegram-browser.ts` challenge+finish, account-delete and recognizer erasure | after R2 and actual final-main R0 freeze; refactor actual caller-held locks/new-account exception BEFORE hook, audit money writers and account/session FK lock modes and cross-actor payment-notification barrier from03, preserve email proof/token/replay/challenge/budget/rollback; DB simultaneous tests, no other writer |
 | R4-schedule-sender | sender worker: new api `pwa/schedule`, outbox lease/admission, cleanup, crypto request builder, constrained transport; package lock managed by integrator | after R2 and R3 contract; actual real sender CODE, disabled/live selector plus locally injected NODE_ENV=test fixture constructor; local TLS fixture and crash/429/DNS/private-address tests; no external request |
-| R5-ui-settings | frontend worker: new app/pwa preference/capability/budget helpers and tests; settings integration reserved integrator | after R1/R2 and final email UI; optional choice/permission+times, current-state refresh, offline/denied/fallback; use native API stubs only |
+| R5-ui-settings | frontend worker: new app/pwa preference/capability/budget helpers and tests; settings integration reserved integrator | after R1/R2 and final email UI; optional choice/permission+times, visible OS quota checkbox/defaultfalse, truthful pre-enable preview+shared Russian formatter, current-state refresh, offline/denied/fallback; use native API stubs only |
 | R6-wire-integrate | single integration owner: api server/bootstrap, web layout/settings/middleware/next config, config types/env, compose/.env.example/log redactor, package manifests/lock | after R1–R5 terminal valid receipts; only api gets private VAPID/data key names; mode disabled, no real values; merge one shared path at a time; update actual Criterion coverage/tests |
 | R7-review-code | independent reviewer, read final spec/hash+validation and final source; code owner fixes | after R6; full appropriate checks, seeded mutation guards, DB concurrency, built browser/offline matrix; report each AC met/not met/unverifiable; blockers fixed before merge |
 | A1-controlled-device-activation | separately authorized device/operator work, not an ordinary coding worker | after code review and configured keys/allowlist; opt-in test device only, actual permission/install/click/disable/expiry; no production user subscription enrollment without choices |
@@ -65,8 +65,8 @@ packaged checker. It is intentionally not fabricated in PLAN: future files do no
 |---|---|
 | AC1 | built browser install-context matrix + physical icon/install checklist |
 | AC2 | stubbed browser permission call counter0on mount/denied/disabled + selected preference API |
-| AC3 | unit/state+auth/me fixtures3/null/0/Pro; OS payload inspection absent health/budget |
-| AC4 | actual PostgreSQL barriers claim vs logout/link/confirm/erase/withdraw; request counter |
+| AC3 | actual typed OS payload+Russian formatter for show_remaining off/on,0/known/null/Pro; readonly budget barriers; no health/identity; fresh click |
+| AC4 | actual PostgreSQL both-order admission/revoke/identity+quota barriers; revoke-first0, admit-first consented snapshot; money/FK progress |
 | AC5 | deterministic DST/travel/quiet + two PostgreSQL workers/unique event and caps |
 | AC6 | local TLS fixture202/429/404/410/auth/reset/10s/crash; immutable retry admitted_at/day; real encryption bytes |
 | AC7 | built SW click with hostile URL+stale B window; fresh no-store auth required |
@@ -78,7 +78,7 @@ packaged checker. It is intentionally not fabricated in PLAN: future files do no
 
 ### Pre-Deployment checklist — all pending implementation
 
-- [ ] Independent runtime validation on exact specification hash, no blocker.
+- [ ] FRESH independent intent validation on exact new spec hash, no blocker; prior7a9b3e8 READY cannot authorize changed OS copy/payload.
 - [ ] All tests appropriate to integrated diff pass; lint/typecheck/build pass Node22.
 - [ ] Real PostgreSQL concurrency and seeded negative guard trials pass and restore source.
 - [ ] Endpoint policy/keys scoped to api only; security review complete.
@@ -148,9 +148,9 @@ lag and rehearsed SW kill rollback. No live credentials or private monetization 
 Mechanical results are recorded in the atomic private receipt for RUN_ID `pwa-runtime-20261209`,
 WORK_UNIT_ID `plan` for the first pack and `plan-revision` for this correction; separate parent
 run manifests/atomic receipts preserve their own exact command statuses/source/spec hashes.
-Frozen independent NEEDS WORK report b4dcf260 is not authored/edited by planner; new
-independent revalidation remains mandatory on corrected spec hash. RV-PWAR-01..03 author changes
-are documented in README and03, not asserted independently accepted. External blockers: no configured VAPID/data
+Frozen reports b4dcf260/7a9b3e8 are not authored/edited by this intent unit. Prior READY is historical
+for a07971bd…; fresh independent VALIDATE must cover OS meal+opted-in quota payload and read-only
+admission snapshot on this new spec hash. RV-PWAR-01..04/provider/lock safeguards remain required. External blockers: no configured VAPID/data
 keyring/endpoint hosts and no opted-in physical device measurement; they block LIVE-ACTIVATION,
 not writing/testing the real sender CODE after independent requirements VALIDATE. Email domain
 absence blocks live email only, not anonymous install. Product runtime readiness remains pending

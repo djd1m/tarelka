@@ -13,7 +13,7 @@ This is the single field/enum dictionary; Architecture maps it to storage, not a
 | PwaInstallation | install_token_hash: hex64 UNIQUE; device_session_id: UUID FK; account_id: UUID? snapshot; generation: bigint≥1; state: unbound/active/revoked; endpoint_digest: hex64? UNIQUE when non-null; secret_ciphertext: bytes? (endpoint,p256dh,auth encrypted together); secret_key_id: text?; secret_nonce: bytes?; secret_tag: bytes?; subscription_expires_at: Timestamp?; vapid_key_id: text?; last_client_seen_at: Timestamp; revoked_at: Timestamp?; purge_after: Timestamp? |
 | PwaPreference | installation_id: UUID UNIQUE FK; version: bigint≥1; enabled: boolean default false; timezone: IANA string; quiet_start: HH:mm; quiet_end: HH:mm; paused_until: Timestamp?; show_remaining: boolean default false; selected_at: Timestamp? |
 | PwaSchedule | installation_id: UUID FK; category: lunch/dinner; enabled: boolean default false; local_time: HH:mm; next_due_at: Timestamp?; last_admitted_at: Timestamp?; UNIQUE(installation_id,category) |
-| PwaDispatch | installation_id: UUID FK; category: lunch/dinner; local_date: YYYY-MM-DD; binding_generation: bigint; preference_version: bigint; scheduled_at: Timestamp; expires_at: Timestamp; status: queued/leased/sending/accepted/skipped/failed/delivery_unknown; attempts: integer0..3; not_before: Timestamp; lease_owner: UUID?; lease_fence: bigint≥0; leased_until: Timestamp?; admitted_at: Timestamp?; completed_at: Timestamp?; terminal_reason: closed enum?; UNIQUE(installation_id,category,local_date) |
+| PwaDispatch | payload_snapshot: TypedPushPayload? (closed≤512bytes, null before admission); payload_snapshot_at: Timestamp?; installation_id: UUID FK; category: lunch/dinner; local_date: YYYY-MM-DD; binding_generation: bigint; preference_version: bigint; scheduled_at: Timestamp; expires_at: Timestamp; status: queued/leased/sending/accepted/skipped/failed/delivery_unknown; attempts: integer0..3; not_before: Timestamp; lease_owner: UUID?; lease_fence: bigint≥0; leased_until: Timestamp?; admitted_at: Timestamp?; completed_at: Timestamp?; terminal_reason: closed enum?; UNIQUE(installation_id,category,local_date) |
 | PwaMutationReceipt | installation_id: UUID FK; device_session_id: UUID FK; binding_generation: bigint; method: POST/PUT/DELETE; route: bootstrap/opt-in/preferences/subscription; idempotency_key: UUID; request_hash: hex64; status_code: integer; response_snapshot: JSON safe metadata only; expires_at: Timestamp; UNIQUE(installation_id,device_session_id,method,route,idempotency_key) |
 
 `terminal_reason`: revoked/stale_preferences/expired/quiet/paused/cooldown/daily_cap/
@@ -103,7 +103,8 @@ STEPS:
 2. BEFORE account_id mutation, revoke all affected installations by device_session_id and, on
    erasure/withdrawal, account snapshot too. Increment generation, null digest+cipher/key metadata,
    disable preference/schedules, next_due=null, mark queued/leased skipped(revoked); purge receipts
-   that could replay old state. Existing sending row is not resent and may finish neutral.
+   that could replay old state. Existing sending row is not resent and may finish its previously
+   authorized meal/optional quota snapshot within15min, never health/identity; revoke-first yields0network.
 3. Continue existing linkSessionToAccount/logout/registration-confirm/Telegram/erasure behavior in
    SAME transaction; preserve budget merges, diary ownership and explicit partner source precedence.
    IF rollback THEN all revocation and identity change roll back together. No new lock after dispatch.
@@ -147,6 +148,8 @@ COMPLEXITY: O(b log n), b≤50 per tick; per-installation counters/query cover b
 
 ### Algorithm: AdmitAndSend
 REQUIREMENT: `FR-pwa-reminders-runtime-6`
+REQUIREMENT: `FR-pwa-reminders-runtime-3`
+REQUIREMENT: `AC-pwa-reminders-runtime-3`
 REQUIREMENT: `NFR-pwa-reminders-runtime-3`
 REQUIREMENT: `AC-pwa-reminders-runtime-6`
 REALISES: SC-PWAR-6
@@ -160,21 +163,34 @@ STEPS:
    no live/env hostname option enables it. A recognized exact-host pure policy control uses no network.
 2. Before DNS/network enforce normalized exact hostname membership in BOTH code universe and
    validated selected subset (registration and send), then perform separate DNS/public-IP pin checks.
-   Generate encrypted request details with
-   aes128gcm, VAPID, urgency normal, TTL=min(remaining expiry seconds,900), opaque topic derived
-   event UUID≤32chars. Body is code-owned minimal payload; do not accept request headers from client.
+   Prepare validated endpoint/transport outside locks; do NOT prebuild a stale quota payload before
+   the admission snapshot below. Request header names/options remain code-owned, never client input.
 3. Transaction full lock order rechecks mode enabled, active actor/binding/generation/version,
    permission-backed opt-in, expiry/quiet/pause and lease owner/fence. IF invalid THEN skip.
    Distinct-event caps/cooldown are checked only for a first admission below, not charged on retry.
+   Refresh now/UTC day from DB clock after locks (not candidate or transaction-start time).
    IF admitted_at IS NULL THEN atomically assign first admitted_at=now, check installation+category
    cooldown20h and count distinct admitted dispatch IDs on installation+UTC-date(now)<2, then set
    this category's last_admitted_at to that first timestamp. ELSE preserve original admitted_at and
    its UTC admission day; retry never adds a new event/count or overwrites last_admitted_at=now.
    A retry across UTC midnight remains charged to its original admission day, still within expiry.
+   Read existing canonical budget+entitlement as one consistent query snapshot under these locks.
+   For account actor use account.free_trial_budget_id only when non-null and matching session ref;
+   anonymous uses its session ref. Read existing free_trial_budget row and canonical subscription
+   predicate (active/canceled period>now), never account.tier guess. Missing/mismatch/invalid data
+   or trialView remaining=null→omit count; paid→omit count. Inactive/mismatched actor→skip send.
+   Never call ensureTrialBudget/mergeTrialBudgets or INSERT/UPDATE budget, receipts/charges, diary.
+   Build TypedPushPayload from job category and fixed expiry; include free_remaining only if latest
+   preference.show_remaining=true and this read proves Free/known0..10. Store bounded payload_snapshot
+   and payload_snapshot_at=now; no endpoint/identity/health in it. On a permitted retry re-read current
+   consent/actor/entitlement/quota and replace ONLY this latest payload snapshot (e.g. omit if now Pro),
+   never change original admitted_at/day/cooldown/distinct admission count.
    Mark sending and increment network attempt count for each attempt; commit. This is
-   send-admission linearization; attempts and distinct event admissions are separate counters.
+   send-admission linearization and quota snapshot point; attempts vs admissions are separate.
    No claim may replace sending, even if worker appears dead.
-4. Outside transaction controlled transport sends generated headers/body to same validated endpoint,
+4. Outside transaction generate real encrypted aes128gcm/VAPID request from committed payload
+   snapshot, code-owned urgency normal, TTL=min(expiry remaining,900), opaque event topic≤32chars.
+   Crypto and DNS/HTTP never hold DB locks; controlled transport sends to same validated endpoint,
    using approved DNS-pinned public address and TLS hostname verification, hard10s deadline
    covering DNS/connect/response, no redirects/proxy, max8KiB response drained/discarded.
 5. IF202/201/other documented2xx THEN accepted. IF404/410 THEN failed(provider_gone)+atomic revoke
@@ -190,16 +206,18 @@ STEPS:
 COMPLEXITY: O(1) database/crypto per job plus bounded DNS/network10s; concurrency≤4.
 
 ### Algorithm: OpenFreshReminderAndBudget
-REQUIREMENT: `FR-pwa-reminders-runtime-3`
 REQUIREMENT: `FR-pwa-reminders-runtime-7`
-REQUIREMENT: `AC-pwa-reminders-runtime-3`
 REQUIREMENT: `AC-pwa-reminders-runtime-7`
 REALISES: SC-PWAR-3, SC-PWAR-7
 INPUT: minimal untrusted push bytes, fixed APP_ORIGIN, actual current client/session.
-OUTPUT: neutral notification and authorized current application state.
+OUTPUT: code-owned selected meal notification with consented optional quota snapshot, fresh app state.
 STEPS:
-1. SW validates payload version/UUID/date/≤512bytes and expiry; IF stale/malformed THEN return without
-   showing data. Show code-owned title/body/icon/tag; don't fetch identity, nutrition or budget.
+1. Before enable render exact formatter preview from selected category and fresh auth/me known Free
+   count only if show_remaining checkbox checked; Pro/null/error/session_reset_required→no number.
+   Label the snapshot/lockscreen visibility, never use fictitious3/10 without an example label. Do not
+   request native permission from preview. New categories and quota visibility require explicit choice.
+   SW strict-validates TypedPushPayload below; stale/malformed/extra fields→reject. Format title/body/
+   icon/tag locally; never fetch identity/nutrition/budget from push and never render supplied body.
 2. On click ignore all payload URLs/actions; close notification. Navigate an existing same-origin
    WindowClient to fixed `${APP_ORIGIN}/?reminder=1` BEFORE focus; if navigation fails or returns null,
    openWindow the same fixed entry, never focus stale result/diary/settings content as success.
@@ -210,8 +228,29 @@ STEPS:
    owner matches live actor; missing/stale→generic welcome. URL flag alone never proves a meal.
 5. IF show_remaining chosen THEN display current Free known count/unknown/exhausted or current Pro
    state. Do not copy10 into remaining, daily-refill, merge budgets or debit an attempt.
-6. RETURN fresh app. OS cannot expose health/budget because they never enter payload/copy.
+6. RETURN fresh app. OS never exposes health/identity; quota appears only from a prior explicitly
+   authorized snapshot, may have changed before delivery and is replaced by fresh in-app auth/me.
 COMPLEXITY: O(1) authorized requests/indexed latest-dispatch lookup.
+
+## Push Payload and Copy Contract
+
+TypedPushPayload has exactly required `v:1`, `event_id:UUID`, `expires_at:ISO Timestamp`,
+`category:'lunch'|'dinner'`, optional `free_remaining:integer0..10`; UTF-8 JSON≤512bytes.
+Reject null/string/fraction/NaN/out-of-range count, unknown version/category, duplicate JSON keys,
+extra title/body/URL/actions/owner/health fields, malformed UUID/UTC-Z date, expired timestamp or
+expiry>current time+15min. Server expiry is always scheduled_at+15min, never caller supplied.
+Missing free_remaining means do not show quota copy; no unknown placeholder is interpreted as10.
+Payload is a service-quota snapshot, never proof of current identity/permission; SW builds no URLs
+from payload. Dispatch expiry stays scheduled_at+15min on retries, never refreshes to extend life.
+
+Code-owned title: «Тарелка». Body starts category=lunch→«А что у тебя на обед?», dinner→
+«А что у тебя на ужин?». Only present authorized count adds a second line:
+0→«Бесплатные снимки закончились.»;1→«Остался 1 бесплатный снимок.»;
+2..4→«Осталось N бесплатных снимка.»;5..10→«Осталось N бесплатных снимков.».
+No free-analysis promise at0, no quota upsell for Pro, no data inferred about whether/what user ate.
+One shared pure formatter contract drives preview and SW; no arbitrary server/provider copy accepted.
+UI helper: «Остаток будет виден в уведомлении, в том числе на экране блокировки. Это число на
+момент подготовки; после открытия покажем актуальный остаток». No quota/health/payload in logs.
 
 ## API Contracts
 
