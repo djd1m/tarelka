@@ -15,7 +15,7 @@ async function performPaymentJson(input: {
   if (!/^\/(?:payments|refunds)(?:\/[0-9a-f-]{36})?$/.test(input.path)
     || input.bytes !== undefined && input.path !== '/payments') throw new PaymentProviderUnavailable('request_path_invalid');
   const start = performance.now();
-  const deadline = input.deadline ?? { startedAtMonotonicMs: start, deadlineMonotonicMs: start + 5000 };
+  const deadline = input.deadline ?? { startedAtMonotonicMs: start, deadlineMonotonicMs: Math.floor(start + 5000) };
   const controller = new AbortController();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let body: ReadableStream<Uint8Array> | null | undefined;

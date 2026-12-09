@@ -33,7 +33,9 @@ export function createPaymentDispatchGate(identity: PaymentIdentity, budgetMs = 
   return {
     async prepare(pool, claim) {
       const start = performance.now();
-      const deadline = Object.freeze({ startedAtMonotonicMs: start, deadlineMonotonicMs: start + budgetMs });
+      // Round inward: floating point arithmetic can make the exact5000ms
+      // limit appear slightly larger and reject a valid admission.
+      const deadline = Object.freeze({ startedAtMonotonicMs: start, deadlineMonotonicMs: Math.floor(start + budgetMs) });
       const admitted = await admitPaymentDispatch(pool, { claim, identity, deadline });
       remainingPaymentBudget(deadline);
       if (!samePaymentIdentity(admitted.identity, identity) || admitted.deadline !== deadline

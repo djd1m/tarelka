@@ -16,6 +16,15 @@ beforeEach(async () => { await truncateAll(pool); });
 afterAll(async () => { await pool.end(); });
 const PAYMENT = '2f3a1b4c-5d6e-4f70-8901-23456789abcd';
 const identity = { provider: 'yookassa', environment: 'live', merchantId: '123456' } as const;
+it('fractional monotonic precision preserves a valid fresh admission and one counted create', async () => {
+  const seeded = await seed(), { provider, fetchImpl } = nativeProvider(seeded.orderId);
+  const now = vi.spyOn(performance, 'now').mockReturnValue(3192.6923076923076);
+  try {
+    const token = await provider.prepareDispatch(pool, seeded.claim);
+    expect((await provider.createAdmittedPayment(token)).id).toBe(PAYMENT);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  } finally { now.mockRestore(); }
+});
 function nativeProvider(orderId: string, budgetMs = 5000, responseOverrides: Record<string, unknown> = {}) {
   const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify({
     id: PAYMENT, status: 'pending', paid: false, test: false, recipient: { account_id: '123456' },
