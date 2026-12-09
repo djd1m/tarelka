@@ -1,7 +1,7 @@
 # Дневник: план завершения и выпуска
 
-Статус: PLAN. Ничего в этом документе не подтверждает завершение реализации или публикации.
-Координатор заполнит фактические ревизии, команды, коды и ссылки на receipts после выполнения.
+Статус: IMPLEMENT проверен; независимое итоговое REVIEW и публикация ожидаются.
+Ниже — фактические проверки и границы доказанного. План выпуска не означает выполненного выпуска.
 
 ## Pipeline и документальные ворота
 
@@ -21,26 +21,53 @@
 
 ## Criterion coverage
 
-Пока план, не completion evidence. Координатор заменит ссылки ниже на реальные test files/titles
-после реализации; несуществующие тесты не считаются покрытием.
-
-| Criterion | Planned evidence | Status |
+| Criterion | Test file | Test title |
 |---|---|---|
-| AC-diary-dark-theme-1 | реальныйPG GET day + present/null metadata + no storage | pending |
-| AC-diary-dark-theme-2 | реальныйPG account/anonymous/foreign/inactive/deleted + photo authorization | pending |
-| AC-diary-dark-theme-3 | date/load-day unit regression и browser delayed A/B | pending |
-| AC-diary-dark-theme-4 | UI fixture real values/unknown mass + screenshot/contrast/overflow320/375/1280 | pending |
-| AC-diary-dark-theme-5 | browser protected photo success | pending |
-| AC-diary-dark-theme-6 | nullable/missing URL и failed image fallback | pending |
-| AC-diary-dark-theme-7 | SSR single-anchor semantics + keyboard/44px browser assertions | pending |
-| AC-diary-dark-theme-8 | browser loading/error/invalid/empty/consent states | pending |
+| AC-diary-dark-theme-1 | tests/integration/diary-photo-metadata.test.ts | returns protected anonymous photo paths and nullable metadata without storage calls or leaked keys |
+| AC-diary-dark-theme-2 | tests/integration/diary-photo-metadata.test.ts | isolates foreign days and rejects guessed photo paths before storage |
+| AC-diary-dark-theme-3 | scripts/qa/diary-dark-theme.mjs | SC-DD-3 Latest selected Moscow date wins |
+| AC-diary-dark-theme-4 | scripts/qa/diary-dark-theme.mjs | SC-DD-4 Approved visual hierarchy uses real values |
+| AC-diary-dark-theme-5 | scripts/qa/diary-dark-theme.mjs | SC-DD-5 Available photo preview |
+| AC-diary-dark-theme-6 | scripts/qa/diary-dark-theme.mjs | SC-DD-6 Missing or revoked photo fallback |
+| AC-diary-dark-theme-7 | scripts/qa/diary-dark-theme.mjs | SC-DD-7 One keyboard and touch action per meal |
+| AC-diary-dark-theme-8 | scripts/qa/diary-dark-theme.mjs | SC-DD-8 Explicit loading error empty and consent states |
+
+## Implementation verification — completed
+
+Application source: 857f770 (later commits before publication add documentation only).
+
+- 851 unit/guard checks passed; two pre-existing skips. TypeScript and full ESLint passed;
+  the two added executable browser harnesses also passed explicit ESLint and node --check.
+- 82 PostgreSQL checks passed in 11 files on isolated n4_test: ownership/photo metadata,
+  day snapshot concurrency, authentication and the separately approved lifetime Free budget.
+  The API unit separately ran 20 checks and demonstrated a real red owner-predicate mutation
+  followed by a byte-restored green run. One and eight entries each used five actual SQL calls.
+- 43 browser scenario groups passed on fixed source across Chromium/WebKit at320/375/1280px,
+  with source hashes checked before/after. Includes actual data, URL refusal, photo404 fallback,
+  navigation by keyboard/tap/mouse, all diary states and date race/bounds. Computed main-content
+  text contrast had no failures; footer and physical iPhone were not certified by this audit.
+- Independent review reproduced and then verified fixes for a center-click calendar failure
+  and a Moscow-midnight hydration mismatch. The native picker is visibly open in Chromium;
+  WebKit trusted invocation/fallback/hydration are checked, not the physical iOS system dialog.
+  The midnight SSR unit test was red before the fix and green after it.
+- All three versioned Docker images built from the same clean application revision857f770.
+  Untracked workspace work/ and local secrets were absent from the release checkout.
+
+The first expanded integration command included the older real-MinIO erasure suite and could
+not run that file: its fixture endpoint19999 was absent; historical MinIO image registries
+also refused retrieval. The clean82-check run excludes that file. No real-MinIO/Cloud.ru
+physical-deletion claim is made by this release; fake-storage ownership/erasure checks remain
+part of the passed selected suite. Production S3 configuration is unchanged.
+
+Phase4 review and production release remain pending until their respective receipts/checks.
+Private evidence: /var/lib/tarelka/diary-pipeline-20261209/. No user photographs or secrets in Git.
 
 ## Pre-Deployment
 
 - [ ] PLAN/VALIDATE/document gates/CLI проверки завершены; source revision не устарел.
-- [ ] Unit, targeted integration, typecheck, lint и сборка проходят.
-- [ ] Браузерные артефакты сопоставлены с утверждёнными макетами; оба движка и ширины проверены.
-- [ ] Отрицательный owner тест показал красное на локальной мутации и зелёное после восстановления.
+- [x] Unit, targeted integration, typecheck, lint и сборка проходят.
+- [x] Браузерные артефакты сопоставлены с утверждёнными макетами; оба движка и ширины проверены.
+- [x] Отрицательный owner тест показал красное на локальной мутации и зелёное после восстановления.
 - [ ] Независимое ревью завершено, blockers/high закрыты; неподтверждённое явно названо.
 - [ ] Backup текущих production image tags/override и rollback command сохранены приватно.
 - [ ] Другие незавершённые изменения main не попадут в выпуск случайно; совместимость

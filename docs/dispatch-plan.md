@@ -43,6 +43,7 @@ private terminal receipt. Implementers wait for the coordinator's Phase 2 pass.
 | docs/features/diary-dark-theme/review-report.md | координатор |
 | openspec/changes/diary-dark-theme/tasks.md | координатор |
 | scripts/qa/diary-dark-theme.mjs | координатор |
+| scripts/qa/diary-calendar-regression.mjs | координатор |
 | docs/operations/diary-dark-theme-release-2026-12-09.md | координатор |
 | docs/toolkit-map.md | координатор |
 | docs/verification/diary-dark-2026-12-09/mobile-working.png | координатор |
