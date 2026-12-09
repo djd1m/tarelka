@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PwaCurrentState, PwaInstallationMetadata, PwaOptInInput, PwaPreferenceInput, PwaPreferences } from '@n4/shared';
 import { lockScanBudget } from '../free-trial.js';
+import { lockIdentityParticipants } from '../identity-participants.js';
 import { withTransaction, type DbClient, type DbPool } from '../pool.js';
 import { nextPwaOccurrence } from './time.js';
 import { PwaStateError, type PwaMutation, type PwaProof, type PwaRepository, type PwaRepositoryOptions } from './types.js';
@@ -14,9 +15,10 @@ function number(value: string): number {
   const parsed = Number(value); if (!Number.isSafeInteger(parsed) || parsed < 1) throw new PwaStateError(503, 'pwa_state_unavailable'); return parsed;
 }
 /** Global gate FIRST; account mode permits financial notification FK KEY SHARE. */
-async function actor(db: DbClient, sessionHash: string): Promise<Actor> {
+async function actor(db: DbClient, sessionHash: string, installHash?: string): Promise<Actor> {
   await lockScanBudget(db);
-  const hint = (await db.query<Actor>('SELECT id,account_id FROM device_session WHERE cookie_token_hash=$1', [sessionHash])).rows[0];
+  const participants = await lockIdentityParticipants(db, { sessionHashes: [sessionHash], installationHashes: installHash ? [installHash] : [] });
+  const hint = participants.sessions.find(s => s.cookie_token_hash === sessionHash);
   if (!hint) throw new PwaStateError(401, 'unauthorized');
   if (hint.account_id) {
     const account = (await db.query<{ status: string }>('SELECT status FROM account WHERE id=$1 FOR NO KEY UPDATE', [hint.account_id])).rows[0];
@@ -29,6 +31,7 @@ async function actor(db: DbClient, sessionHash: string): Promise<Actor> {
 async function clock(db: DbClient): Promise<Date> { return (await db.query<{ at: Date }>('SELECT clock_timestamp() AS at')).rows[0]!.at; }
 async function installation(db: DbClient, proof: PwaProof, owner: Actor): Promise<Installation> {
   if (!proof.installHash) throw new PwaStateError(404, 'pwa_not_found');
+  await db.query('SELECT id FROM pwa_installation WHERE device_session_id=$1 OR install_token_hash=$2 ORDER BY id FOR UPDATE', [owner.id, proof.installHash]);
   const row = (await db.query<Installation>('SELECT * FROM pwa_installation WHERE install_token_hash=$1 AND device_session_id=$2 FOR UPDATE', [proof.installHash, owner.id])).rows[0];
   if (!row) throw new PwaStateError(404, 'pwa_not_found');
   if (row.state === 'active' && row.account_id !== owner.account_id) throw new PwaStateError(409, 'pwa_identity_conflict');
@@ -94,14 +97,17 @@ export function createPwaRepository(pool: DbPool, options: PwaRepositoryOptions)
   return {
     async bootstrap(proof) {
       return withTransaction(pool, async db => {
-        const owner = await actor(db, proof.sessionHash);
+        const owner = await actor(db, proof.sessionHash, proof.installHash);
         if (proof.installHash) {
-          const known = (await db.query('SELECT id FROM pwa_installation WHERE install_token_hash=$1', [proof.installHash])).rows[0];
-          if (known) {
+          const known = (await db.query<{ id: string; device_session_id: string; state: string }>('SELECT id,device_session_id,state FROM pwa_installation WHERE install_token_hash=$1', [proof.installHash])).rows[0];
+          if (known?.device_session_id === owner.id) {
             const i = await installation(db, proof, owner), old = await replay<PwaInstallationMetadata>(db, i, owner, proof, 'POST', 'bootstrap');
             if (old) return old;
             const data = await metadata(db, i); await save(db, i, owner, proof, 'POST', 'bootstrap', 200, data); return { status: 200, data };
           }
+          // A surviving opaque cookie can retire exactly its old binding and
+          // bootstrap a fresh unbound proof. It never adopts old identity/state.
+          if (known && known.state !== 'revoked') await revokePwaInstallations(db, [known.id], 'revoked');
         }
         const count = (await db.query<{ count: string }>(`SELECT count(*) FROM pwa_installation WHERE device_session_id=$1 AND state='unbound' AND created_at>clock_timestamp()-interval '24 hours'`, [owner.id])).rows[0]!;
         if (Number(count.count) >= 4) throw new PwaStateError(429, 'pwa_bootstrap_limit');
@@ -111,13 +117,15 @@ export function createPwaRepository(pool: DbPool, options: PwaRepositoryOptions)
         return { status: 201, data: { generation: number(i.generation), state: i.state, preference_version: 0 }, issuedToken };
       });
     },
-    async current(proof) { return withTransaction(pool, async db => { const owner = await actor(db, proof.sessionHash); return state(db, await installation(db, proof, owner)); }); },
+    async current(proof) { return withTransaction(pool, async db => { const owner = await actor(db, proof.sessionHash, proof.installHash); return state(db, await installation(db, proof, owner)); }); },
     async optIn(proof, input: PwaOptInInput) {
       try {
         return await withTransaction(pool, async db => {
-          const owner = await actor(db, proof.sessionHash), i = await installation(db, proof, owner);
+          const owner = await actor(db, proof.sessionHash, proof.installHash), i = await installation(db, proof, owner);
           const old = await replay<PwaCurrentState>(db, i, owner, proof, 'PUT', 'opt-in'); if (old) return old.data;
           generation(i, input.expected_generation);
+          const replaced = (await db.query<{ id: string }>(`SELECT id FROM pwa_installation WHERE device_session_id=$1 AND id<>$2 AND state='active' ORDER BY id`, [owner.id, i.id])).rows.map(row => row.id);
+          await revokePwaInstallations(db, replaced, 'revoked');
           if (i.state !== 'unbound') {
             if (i.state === 'revoked' && !input.confirm_rebind) throw new PwaStateError(409, 'pwa_rebind_required');
             await revokePwaInstallations(db, [i.id], 'revoked'); i.generation = String(number(i.generation) + 1);
@@ -138,7 +146,7 @@ export function createPwaRepository(pool: DbPool, options: PwaRepositoryOptions)
     },
     async preferences(proof, input: PwaPreferenceInput) {
       return withTransaction(pool, async db => {
-        const owner = await actor(db, proof.sessionHash), i = await installation(db, proof, owner);
+        const owner = await actor(db, proof.sessionHash, proof.installHash), i = await installation(db, proof, owner);
         const old = await replay<PwaCurrentState>(db, i, owner, proof, 'PUT', 'preferences'); if (old) return old.data;
         generation(i, input.expected_generation);
         if (i.state !== 'active') throw new PwaStateError(409, 'pwa_no_active_subscription');
@@ -149,7 +157,7 @@ export function createPwaRepository(pool: DbPool, options: PwaRepositoryOptions)
     },
     async disable(proof, expectedGeneration) {
       return withTransaction(pool, async db => {
-        const owner = await actor(db, proof.sessionHash), i = await installation(db, proof, owner);
+        const owner = await actor(db, proof.sessionHash, proof.installHash), i = await installation(db, proof, owner);
         const old = await replay<{ enabled: false; generation: number }>(db, i, owner, proof, 'DELETE', 'subscription'); if (old) return old.data;
         generation(i, expectedGeneration); await revokePwaInstallations(db, [i.id], 'revoked'); i.generation = String(number(i.generation) + 1);
         const data = { enabled: false as const, generation: number(i.generation) }; await save(db, i, owner, proof, 'DELETE', 'subscription', 200, data); return data;

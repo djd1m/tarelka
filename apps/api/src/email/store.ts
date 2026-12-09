@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { lockIdentityParticipants, lockScanBudget, withTransaction, type DbClient, type DbPool } from '@n4/db';
+import { retireForeignPwaProof, lockIdentityParticipants, lockScanBudget, withTransaction, type DbClient, type DbPool } from '@n4/db';
 import { createOrReuseDeviceSession, hashSessionToken } from '../session/create-device-session.js';
 import { linkSessionToAccount } from '../auth/link-session-to-account.js';
 import { verifyPassword } from '../auth/password.js';
@@ -12,7 +12,7 @@ export const tokenDigest = (token: string): string => createHash('sha256').updat
 interface Session { id: string; cookie_token_hash: string; account_id: string | null }
 interface Token { id: string; account_id: string | null; pending_registration_id: string | null; issuing_session_hash: string; email_snapshot: string }
 interface Pending { id: string; email: string; password_hash: string }
-export interface Issuance { id: string; token: string; email: string; registration: boolean; issuedCookie?: string }
+export interface Issuance { id: string; token: string; email: string; registration: boolean; issuedCookie?: string; clearPwaCookie?: boolean }
 const invalid = (): never => { throw new EmailError(410,'verification_invalid'); };
 
 export class EmailVerificationStore {
@@ -58,13 +58,13 @@ export class EmailVerificationStore {
     if(next>now)throw new EmailError(429,'rate_limited',Math.max(1,Math.ceil((next-now)/1000)));
     await db.query('INSERT INTO email_verification_admission(email_hash,ip_hash) VALUES($1,$2)',[emailHash,ipHash]);
   }
-  async issue(input: { cookie?: string; ip: string; registration?: {email: string; passwordHash: string} }): Promise<Issuance | null> {
+  async issue(input: { cookie?: string; ip: string; installationHash?: string; registration?: {email: string; passwordHash: string} }): Promise<Issuance | null> {
     await this.cleanup();
     return withTransaction(this.pool,async db=>{
       await lockScanBudget(db);
       const hash=input.cookie ? hashSessionToken(input.cookie):'';
+      await lockIdentityParticipants(db,{sessionHashes:hash?[hash]:[],installationHashes:input.installationHash?[input.installationHash]:[]});
       const session=await this.session(db,hash);
-      if(session)await lockIdentityParticipants(db,{sessionHashes:[hash]});
       let email: string, accountId: string | null=null;
       if(input.registration) {
         if(session?.account_id)throw new EmailError(409,'already_authenticated');
@@ -72,7 +72,6 @@ export class EmailVerificationStore {
         if((await db.query("SELECT 1 FROM account WHERE lower(email)=$1 AND status<>'erased'",[email])).rowCount)throw new EmailError(409,'email_taken');
       } else {
         if(!session?.account_id)throw new EmailError(401,'authentication_required');
-        await lockIdentityParticipants(db,{accountIds:[session.account_id],sessionHashes:[hash]});
         const account=(await db.query<{email:string|null;status:string;email_verified_at:Date|null}>(
           'SELECT email,status,email_verified_at FROM account WHERE id=$1 FOR NO KEY UPDATE',[session.account_id])).rows[0];
         if(!account || account.status!=='active')throw new EmailError(409,'account_erasing');
@@ -89,19 +88,21 @@ export class EmailVerificationStore {
         [email,input.registration.passwordHash])).rows[0]!;
         pendingId=pending.id;
       }
-      let issuingHash=hash,issuedCookie: string | undefined;
+      let issuingHash=hash,issuedCookie: string | undefined,clearPwaCookie=false;
       if(input.registration && !session) {
-        const created=await createOrReuseDeviceSession(db,{presentedToken:undefined,ipPrefix:input.ip});
+        const created=await createOrReuseDeviceSession(db,{presentedToken:undefined,ipPrefix:input.ip,installationHash:input.installationHash,participantsLocked:true});
         issuedCookie=created.issuedToken!;issuingHash=hashSessionToken(issuedCookie);
+        clearPwaCookie=created.clearPwaCookie===true;
       }
       const locked=await this.lockSessions(db,[issuingHash]);
       if(locked.length!==1 || locked[0]!.account_id!==accountId)throw new EmailError(401,'authentication_required');
+      clearPwaCookie=await retireForeignPwaProof(db,input.installationHash,locked[0]!.id)||clearPwaCookie;
       await db.query(`UPDATE email_verification_token SET used_at=clock_timestamp()
         WHERE ((account_id=$1 AND $1 IS NOT NULL) OR (pending_registration_id=$2 AND $2 IS NOT NULL)) AND used_at IS NULL`,[accountId,pendingId]);
       const token=randomBytes(32).toString('base64url');
       const row=(await db.query<{id:string}>(`INSERT INTO email_verification_token(account_id,pending_registration_id,email_snapshot,digest,issuing_session_hash,expires_at)
         VALUES($1,$2,$3,$4,$5,clock_timestamp()+interval '24 hours') RETURNING id`,[accountId,pendingId,email,tokenDigest(token),issuingHash])).rows[0]!;
-      return {id:row.id,token,email,registration:!!input.registration,...(issuedCookie ? {issuedCookie}: {})};
+      return {id:row.id,token,email,registration:!!input.registration,clearPwaCookie,...(issuedCookie ? {issuedCookie}: {})};
     });
   }
   async delivery(id: string, state: DeliveryState): Promise<void> {
@@ -111,15 +112,15 @@ export class EmailVerificationStore {
     return (await this.pool.query<Token>(`SELECT id,account_id,pending_registration_id,issuing_session_hash,email_snapshot
       FROM email_verification_token WHERE digest=$1 AND used_at IS NULL AND expires_at>clock_timestamp()`,[tokenDigest(token)])).rows[0];
   }
-  async confirmExisting(token: string, cookie: string | undefined): Promise<void> {
+  async confirmExisting(token: string, cookie: string | undefined, installationHash?: string): Promise<boolean> {
     if(!cookie)throw new EmailError(401,'authentication_required');
     const hash=hashSessionToken(cookie);
     const current=(await this.pool.query<Session>('SELECT id,cookie_token_hash,account_id FROM device_session WHERE cookie_token_hash=$1',[hash])).rows[0];
     if(!current?.account_id)throw new EmailError(401,'authentication_required');
     const hint=await this.peek(token);if(!hint?.account_id || hint.account_id!==current.account_id)invalid();
-    await withTransaction(this.pool,async db=>{
+    return withTransaction(this.pool,async db=>{
       await lockScanBudget(db);
-      await lockIdentityParticipants(db,{accountIds:[hint!.account_id!],sessionHashes:[hash,hint!.issuing_session_hash]});
+      await lockIdentityParticipants(db,{accountIds:[hint!.account_id!],sessionHashes:[hash,hint!.issuing_session_hash],installationHashes:installationHash?[installationHash]:[]});
       const account=(await db.query<{email:string;status:string}>('SELECT email,status FROM account WHERE id=$1 FOR NO KEY UPDATE',[hint!.account_id])).rows[0];
       const hashes=[...new Set([hash,hint!.issuing_session_hash])];const sessions=await this.lockSessions(db,hashes);
       if(!account || account.status!=='active' || sessions.length!==hashes.length || sessions.some(s=>s.account_id!==hint!.account_id))invalid();
@@ -127,9 +128,10 @@ export class EmailVerificationStore {
         AND email_snapshot=$3 AND used_at IS NULL AND expires_at>clock_timestamp() RETURNING id`,[tokenDigest(token),hint!.account_id,account!.email]);
       if(used.rowCount!==1)invalid();
       await db.query('UPDATE account SET email_verified_at=clock_timestamp() WHERE id=$1',[hint!.account_id]);
+      return retireForeignPwaProof(db,installationHash,current.id);
     });
   }
-  async completeRegistration(token: string, cookie: string | undefined, password: string | undefined): Promise<void> {
+  async completeRegistration(token: string, cookie: string | undefined, password: string | undefined, installationHash?: string): Promise<boolean> {
     if(!cookie)throw new EmailError(401,'authentication_required');
     const hash=hashSessionToken(cookie);
     const current=(await this.pool.query<Session>('SELECT id,cookie_token_hash,account_id FROM device_session WHERE cookie_token_hash=$1',[hash])).rows[0];
@@ -142,12 +144,12 @@ export class EmailVerificationStore {
     if(other && password===undefined)throw new EmailError(428,'registration_password_required');
     if(other && !await verifyPassword(snapshot!.password_hash,password!))invalid(); // KDF outside transaction.
     try {
-      await withTransaction(this.pool,async db=>{
+      return await withTransaction(this.pool,async db=>{
         await lockScanBudget(db);
+        const hashes=[...new Set([hash,hint!.issuing_session_hash])];
+        await lockIdentityParticipants(db,{sessionHashes:hashes,installationHashes:installationHash?[installationHash]:[]});
         const pending=(await db.query<Pending>(`SELECT id,email,password_hash FROM pending_email_registration
           WHERE id=$1 AND expires_at>clock_timestamp() FOR UPDATE`,[snapshot!.id])).rows[0];
-        const hashes=[...new Set([hash,hint!.issuing_session_hash])];
-        await lockIdentityParticipants(db,{sessionHashes:hashes});
         const sessions=await this.lockSessions(db,hashes);
         if(!pending || pending.password_hash!==snapshot!.password_hash || pending.email!==snapshot!.email ||
           sessions.length!==hashes.length || sessions.some(s=>s.account_id!==null))invalid();
@@ -158,8 +160,9 @@ export class EmailVerificationStore {
           VALUES($1,$2,'free','active',clock_timestamp()) ON CONFLICT(lower(email)) WHERE status<>'erased' AND email IS NOT NULL
           DO NOTHING RETURNING id`,[pending!.email,pending!.password_hash])).rows[0];
         if(!account)invalid();
-        await linkSessionToAccount(db,{sessionId:current.id,accountId:account!.id,sessionWasUnlinked:true});
+        const linked=await linkSessionToAccount(db,{sessionId:current.id,accountId:account!.id,sessionWasUnlinked:true,installationHash});
         await db.query('DELETE FROM pending_email_registration WHERE id=$1',[pending!.id]);
+        return linked.clearPwaCookie===true;
       });
     } catch(error) { if((error as {code?:string}).code==='23505')invalid(); throw error; }
   }

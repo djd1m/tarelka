@@ -63,10 +63,14 @@ describe('PWA state repository on real PostgreSQL', () => {
     await expect(repository.bootstrap(p)).rejects.toMatchObject({ status: 429, code: 'pwa_bootstrap_limit' });
     expect((await pool.query('SELECT id FROM pwa_preference')).rowCount).toBe(0); expect((await pool.query('SELECT id FROM free_trial_budget')).rowCount).toBe(0);
   });
-  it('requires both cookie proofs, refuses foreign known installation without disclosing preferences and replays established bootstrap', async () => {
+  it('requires both cookie proofs for reads, retires foreign proof into a fresh unbound bootstrap and replays established bootstrap', async () => {
     const a = await owner(), b = await owner(), boundA = await bound(a);
     await expect(repository.current(mutation(b, boundA.install))).rejects.toMatchObject({ status: 404 });
-    await expect(repository.bootstrap(mutation(b, boundA.install))).rejects.toMatchObject({ status: 404 });
+    const recovered = await repository.bootstrap(mutation(b, boundA.install));
+    expect(recovered).toMatchObject({ status: 201, data: { state: 'unbound', preference_version: 0 } });
+    expect(recovered.issuedToken).not.toBe(boundA.install);
+    expect((await repository.current(mutation(b, recovered.issuedToken))).preferences).toBeNull();
+    expect((await repository.current(mutation(a, boundA.install))).subscription_active).toBe(false);
     const p = mutation(a, boundA.install), first = await repository.bootstrap(p), again = await repository.bootstrap(p);
     expect(first).toEqual(again); expect(first.issuedToken).toBeUndefined();
     await expect(repository.current(mutation(a))).rejects.toMatchObject({ status: 404 });

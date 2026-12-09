@@ -11,6 +11,7 @@ import type { DbPool } from '@n4/db';
 import { CANON, ok, type Logger } from '@n4/shared';
 import { createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
+import { clearObsoletePwaCookie, pwaInstallationHash } from '../session/pwa-proof.js';
 
 export function registerAuthDeviceRoute(app: FastifyInstance, pool: DbPool, logger: Logger): void {
   app.post('/api/v1/auth/device', async (request, reply) => {
@@ -18,7 +19,7 @@ export function registerAuthDeviceRoute(app: FastifyInstance, pool: DbPool, logg
     const ipPrefix = toIpPrefix(address);
     const presented = request.cookies[SESSION_COOKIE_NAME];
 
-    const outcome = await createOrReuseDeviceSession(pool, { presentedToken: presented, ipPrefix });
+    const outcome = await createOrReuseDeviceSession(pool, { presentedToken: presented, ipPrefix, installationHash: pwaInstallationHash(request) });
 
     if (outcome.created && outcome.issuedToken !== undefined) {
       reply.setCookie(SESSION_COOKIE_NAME, outcome.issuedToken, {
@@ -28,11 +29,13 @@ export function registerAuthDeviceRoute(app: FastifyInstance, pool: DbPool, logg
         path: '/',
         maxAge: CANON.anonymousDiaryDays * 24 * 60 * 60,
       });
+      clearObsoletePwaCookie(reply, outcome.clearPwaCookie);
       // В журнал уходит ТОЛЬКО усечённый префикс. Ни сырого токена, ни полного адреса.
       logger.info('device_session_created', { ip_prefix: ipPrefix });
       return reply.code(201).send(ok({ status: 'created' }));
     }
 
+    clearObsoletePwaCookie(reply, outcome.clearPwaCookie);
     return reply.code(200).send(ok({ status: 'existing' }));
   });
 }

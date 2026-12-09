@@ -7,7 +7,7 @@
 // прежняя не воскрешается и не изменяется.
 
 import { createHash, randomBytes } from 'node:crypto';
-import type { DbClient, DbPool } from '@n4/db';
+import { lockIdentityParticipants, lockScanBudget, retireForeignPwaProof, withTransaction, type DbClient, type DbPool } from '@n4/db';
 import { CANON } from '@n4/shared';
 
 /** Имя cookie сессии. Значение в JavaScript не читается — фронту оно не нужно. */
@@ -29,6 +29,7 @@ export interface SessionOutcome {
   /** Сырой токен возвращается ТОЛЬКО при создании — его надо положить в cookie. */
   readonly issuedToken?: string;
   readonly created: boolean;
+  readonly clearPwaCookie?: boolean;
 }
 
 export function hashSessionToken(token: string): string {
@@ -58,12 +59,18 @@ const INSERT_SESSION = `
  */
 export async function createOrReuseDeviceSession(
   executor: DbPool | DbClient,
-  input: { readonly presentedToken: string | undefined; readonly ipPrefix: string },
+  input: { readonly presentedToken: string | undefined; readonly ipPrefix: string; readonly installationHash?: string; readonly participantsLocked?: true },
 ): Promise<SessionOutcome> {
+  if (!('release' in executor)) return withTransaction(executor, async db => {
+    await lockScanBudget(db);
+    await lockIdentityParticipants(db, { sessionHashes: input.presentedToken ? [hashSessionToken(input.presentedToken)] : [], installationHashes: input.installationHash ? [input.installationHash] : [] });
+    return createOrReuseDeviceSession(db, { ...input, participantsLocked: true });
+  });
+  if (!input.participantsLocked) throw new Error('device_session_participants_required');
   if (input.presentedToken !== undefined && input.presentedToken.trim() !== '') {
     const existing = await executor.query<DeviceSessionRow>(SELECT_BY_HASH, [hashSessionToken(input.presentedToken)]);
     const row = existing.rows[0];
-    if (row !== undefined) return { session: row, created: false };
+    if (row !== undefined) return { session: row, created: false, clearPwaCookie: await retireForeignPwaProof(executor, input.installationHash, row.id) };
     // Неизвестный токен — это отсутствие сессии. Ни воскрешения, ни правки чужой строки.
   }
 
@@ -75,5 +82,5 @@ export async function createOrReuseDeviceSession(
   ]);
   const row = created.rows[0];
   if (row === undefined) throw new Error('сессия не создана: вставка не вернула строку');
-  return { session: row, issuedToken: token, created: true };
+  return { session: row, issuedToken: token, created: true, clearPwaCookie: await retireForeignPwaProof(executor, input.installationHash, row.id) };
 }

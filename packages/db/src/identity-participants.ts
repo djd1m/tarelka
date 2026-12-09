@@ -18,6 +18,8 @@ export async function lockIdentityParticipants(
     readonly accountIds?: readonly string[];
     readonly sessionIds?: readonly string[];
     readonly sessionHashes?: readonly string[];
+    /** Trusted server hash of the opaque HttpOnly installation cookie, revocation only. */
+    readonly installationHashes?: readonly string[];
     readonly includeAccountSessions?: boolean;
   },
 ): Promise<{
@@ -27,11 +29,13 @@ export async function lockIdentityParticipants(
   const accountIds = [...new Set(input.accountIds ?? [])].sort();
   const hints = (await db.query<IdentitySession>(`SELECT id,cookie_token_hash,account_id
     FROM device_session WHERE id=ANY($1::uuid[]) OR cookie_token_hash=ANY($2::text[])
+      OR EXISTS (SELECT 1 FROM pwa_installation proof WHERE proof.device_session_id=device_session.id
+        AND proof.install_token_hash=ANY($5::text[]))
       OR ($4::boolean AND (account_id=ANY($3::uuid[]) OR EXISTS (
         SELECT 1 FROM pwa_installation pi WHERE pi.device_session_id=device_session.id
           AND pi.account_id=ANY($3::uuid[])))) ORDER BY id`,
   [[...new Set(input.sessionIds ?? [])], [...new Set(input.sessionHashes ?? [])], accountIds,
-    input.includeAccountSessions === true])).rows;
+    input.includeAccountSessions === true, [...new Set(input.installationHashes ?? [])]])).rows;
   // Revoked bindings retain an account snapshot until rebind/erasure. Resolve it
   // before row locks too; the current session may already belong to another actor.
   const snapshots = (await db.query<{ account_id: string }>(`SELECT DISTINCT account_id

@@ -6,6 +6,7 @@ import { SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
 import { EmailError, EmailVerificationStore, type Issuance } from './store.js';
 import { syntheticRecipient, VerificationMailer } from './mailer.js';
+import { clearObsoletePwaCookie, pwaInstallationHash } from '../session/pwa-proof.js';
 
 const PATHS = new Set(['/api/v1/auth/register','/api/v1/auth/register/confirm',
   '/api/v1/auth/email-verification/send','/api/v1/auth/email-verification/confirm']);
@@ -61,6 +62,7 @@ export function registerEmailVerificationRoutes(app: FastifyInstance, deps: {
   const cookie=(r: FastifyRequest)=>r.cookies[SESSION_COOKIE_NAME];
   async function deliver(issue: Issuance, reply: FastifyReply) {
     if(issue.issuedCookie)setCookie(reply,issue.issuedCookie);
+    clearObsoletePwaCookie(reply,issue.clearPwaCookie);
     const path=issue.registration?'/auth/confirm-registration':'/auth/verify-email';
     const url=new URL(path,config.appOrigin);url.hash='token='+issue.token;
     const outcome=await mailer.send({to:issue.email,url:url.href},issue.id);
@@ -78,12 +80,13 @@ export function registerEmailVerificationRoutes(app: FastifyInstance, deps: {
       if(!mailer.available || mailer.full)throw new EmailError(503,'email_unavailable');
       if(config.mail.mode==='test' && !syntheticRecipient(email))throw new EmailError(422,'invalid_email');
       const passwordHash=await hashPassword(body.password);
-      const issue=await store.issue({cookie:cookie(request),ip:toIpPrefix(clientAddressFrom(request.headers['x-forwarded-for'],request.ip)),registration:{email,passwordHash}});
+      const issue=await store.issue({cookie:cookie(request),installationHash:pwaInstallationHash(request),ip:toIpPrefix(clientAddressFrom(request.headers['x-forwarded-for'],request.ip)),registration:{email,passwordHash}});
       return await deliver(issue!,reply);
     } catch(error) { return refusal(reply,error); }
   });
   app.post('/api/v1/auth/register/confirm',{bodyLimit:4096},async (request,reply)=>{
-    try {const body=tokenBody(request.body,true);await store.completeRegistration(body.token,cookie(request),body.password);
+    try {const body=tokenBody(request.body,true);const clearPwa=await store.completeRegistration(body.token,cookie(request),body.password,pwaInstallationHash(request));
+      clearObsoletePwaCookie(reply,clearPwa);
       return reply.code(201).send(ok({registration_complete:true}));
     }catch(error){return refusal(reply,error);}
   });
@@ -91,13 +94,14 @@ export function registerEmailVerificationRoutes(app: FastifyInstance, deps: {
     try {
       objectBody(request.body,[],[]);
       if(!mailer.available || mailer.full)throw new EmailError(503,'email_unavailable');
-      const issue=await store.issue({cookie:cookie(request),ip:toIpPrefix(clientAddressFrom(request.headers['x-forwarded-for'],request.ip))});
+      const issue=await store.issue({cookie:cookie(request),installationHash:pwaInstallationHash(request),ip:toIpPrefix(clientAddressFrom(request.headers['x-forwarded-for'],request.ip))});
       if(!issue)return reply.code(200).send(ok({already_verified:true}));
       return await deliver(issue,reply);
     }catch(error){return refusal(reply,error);}
   });
   app.post('/api/v1/auth/email-verification/confirm',{bodyLimit:4096},async (request,reply)=>{
-    try {const body=tokenBody(request.body,false);await store.confirmExisting(body.token,cookie(request));
+    try {const body=tokenBody(request.body,false);const clearPwa=await store.confirmExisting(body.token,cookie(request),pwaInstallationHash(request));
+      clearObsoletePwaCookie(reply,clearPwa);
       return reply.code(200).send(ok({email_verified:true}));
     }catch(error){return refusal(reply,error);}
   });

@@ -15,7 +15,7 @@
 // хеша-заглушки: время ответа не должно отличать «нет такой почты» от «пароль не тот».
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { revokePwaForIdentity, lockIdentityParticipants, lockScanBudget, revokeSessionEmailTokens, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
+import { retireForeignPwaProof, revokePwaForIdentity, lockIdentityParticipants, lockScanBudget, revokeSessionEmailTokens, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type Logger } from '@n4/shared';
 import { hashSessionToken, createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
@@ -24,6 +24,7 @@ import { dummyHash, isValidPassword, normalizeEmail, verifyPassword } from '../a
 import { requireSession } from './scans.js';
 import { isOwnerAccount, type OwnerLists } from './admin.js';
 import { resolveTier } from '../subscription/is-pro.js';
+import { clearObsoletePwaCookie, pwaInstallationHash } from '../session/pwa-proof.js';
 
 interface CredentialsBody {
   readonly email?: unknown;
@@ -70,21 +71,23 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
     const address = clientAddressFrom(request.headers['x-forwarded-for'], request.ip);
     const ipPrefix = toIpPrefix(address);
     const presentedToken = request.cookies[SESSION_COOKIE_NAME];
+    const installationHash = pwaInstallationHash(request);
     try {
       const outcome = await withTransaction(deps.pool, async (client) => {
         await lockScanBudget(client);
-        await lockIdentityParticipants(client, { accountIds: [account.id], sessionHashes: presentedToken ? [hashSessionToken(presentedToken)] : [] });
+        await lockIdentityParticipants(client, { accountIds: [account.id], sessionHashes: presentedToken ? [hashSessionToken(presentedToken)] : [], installationHashes: installationHash ? [installationHash] : [] });
         const fresh = await client.query<{ status: string }>('SELECT status FROM account WHERE id=$1 FOR NO KEY UPDATE', [account.id]);
         if (fresh.rows[0]?.status !== 'active') throw new AccountErasingError();
-        const session = await createOrReuseDeviceSession(client, { presentedToken, ipPrefix });
+        const session = await createOrReuseDeviceSession(client, { presentedToken, ipPrefix, installationHash, participantsLocked: true });
         const link = await linkSessionToAccount(client, {
           sessionId: session.session.id,
           accountId: account.id,
           sessionWasUnlinked: session.session.account_id === null,
         });
-        return { issuedToken: session.issuedToken, diaryMigrated: link.diaryMigrated };
+        return { issuedToken: session.issuedToken, diaryMigrated: link.diaryMigrated, clearPwaCookie: session.clearPwaCookie };
       });
       if (outcome.issuedToken !== undefined) setSessionCookie(reply, outcome.issuedToken);
+      clearObsoletePwaCookie(reply, outcome.clearPwaCookie);
       return reply.code(200).send(ok({ email, diary_migrated: outcome.diaryMigrated }));
     } catch (error) {
       if (error instanceof AccountErasingError) return reply.code(409).send(fail('account_erasing', 'аккаунт удаляется, вход закрыт'));
@@ -98,14 +101,18 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
   app.post('/api/v1/auth/logout', async (request: FastifyRequest, reply: FastifyReply) => {
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
-    await withTransaction(deps.pool, async (db) => {
+    const installationHash = pwaInstallationHash(request);
+    const clearPwa = await withTransaction(deps.pool, async (db) => {
       await lockScanBudget(db);
-      await lockIdentityParticipants(db, { sessionIds: [session.deviceSessionId] });
+      await lockIdentityParticipants(db, { sessionIds: [session.deviceSessionId], installationHashes: installationHash ? [installationHash] : [] });
+      const clearCookie = await retireForeignPwaProof(db, installationHash, session.deviceSessionId);
       await revokePwaForIdentity(db, { sessionIds: [session.deviceSessionId] });
       await ensureTrialBudget(db, session.deviceSessionId);
       await revokeSessionEmailTokens(db, session.deviceSessionId);
       await db.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]);
+      return clearCookie;
     });
+    clearObsoletePwaCookie(reply, clearPwa);
     return reply.code(200).send(ok({ logged_out: true }));
   });
 

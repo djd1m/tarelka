@@ -14,7 +14,7 @@ interface Installation {
 }
 interface Preference { version: string; enabled: boolean; timezone: string; quiet_start: string; quiet_end: string; paused_until: Date | null; selected_at: Date | null; show_remaining: boolean }
 interface Schedule { id: string; category: Category; enabled: boolean; local_time: string; next_due_at: Date | null; last_admitted_at: Date | null }
-interface Job { id: string; installation_id: string; category: Category; binding_generation: string; preference_version: string; expires_at: Date; status: string; attempts: number; lease_owner: string | null; lease_fence: string; leased_until: Date | null; not_before: Date; admitted_at: Date | null }
+interface Job { id: string; installation_id: string; category: Category; local_date: string; binding_generation: string; preference_version: string; expires_at: Date; status: string; attempts: number; lease_owner: string | null; lease_fence: string; leased_until: Date | null; not_before: Date; admitted_at: Date | null }
 interface Context { installation: Installation; preference: Preference | undefined; schedules: Schedule[]; sessionAccount: string | null; actorActive: boolean }
 
 const batchSize = (value: number): number => { if (!Number.isInteger(value) || value < 1 || value > 50) throw new Error('pwa_invalid_batch'); return value; };
@@ -61,9 +61,19 @@ async function skip(db: DbClient, id: string, why: Reason, now: Date): Promise<v
 async function admissionCap(db: DbClient, c: Context, s: Schedule, job: Job, now: Date): Promise<Reason | null> {
   if (job.admitted_at) return null; // Retry retains its original admission/day/cooldown.
   if (s.last_admitted_at && now.getTime() - s.last_admitted_at.getTime() < 20 * 3600000) return 'cooldown';
-  const count = (await db.query<{ count: string }>(`SELECT count(*) FROM pwa_dispatch WHERE installation_id=$1 AND admitted_at IS NOT NULL
-    AND admitted_at>=date_trunc('day',$2::timestamptz AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
-    AND admitted_at<(date_trunc('day',$2::timestamptz AT TIME ZONE 'UTC')+interval '1 day') AT TIME ZONE 'UTC'`, [c.installation.id, now])).rows[0]!;
+  const duplicate = await db.query(`SELECT 1 FROM pwa_dispatch d JOIN pwa_installation i ON i.id=d.installation_id
+    WHERE i.device_session_id=$1 AND d.installation_id<>$2 AND d.category=$3 AND d.local_date=$4 LIMIT 1`,
+    [c.installation.device_session_id, job.installation_id, job.category, job.local_date]);
+  if (duplicate.rowCount) return 'cooldown';
+  // Replacement cookie rows share the browser/session admission history. An
+  // active-row index alone cannot prevent an already-admitted→replacement bypass.
+  const previous = (await db.query<{ at: Date | null }>(`SELECT max(d.admitted_at) AS at FROM pwa_dispatch d
+    JOIN pwa_installation i ON i.id=d.installation_id WHERE i.device_session_id=$1 AND i.id<>$2 AND d.category=$3`, [c.installation.device_session_id, c.installation.id, job.category])).rows[0]?.at;
+  if (previous && now.getTime() - previous.getTime() < 20 * 3600000) return 'cooldown';
+  const count = (await db.query<{ count: string }>(`SELECT count(*) FROM pwa_dispatch d JOIN pwa_installation i ON i.id=d.installation_id
+    WHERE i.device_session_id=$1 AND d.admitted_at IS NOT NULL
+    AND d.admitted_at>=date_trunc('day',$2::timestamptz AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+    AND d.admitted_at<(date_trunc('day',$2::timestamptz AT TIME ZONE 'UTC')+interval '1 day') AT TIME ZONE 'UTC'`, [c.installation.device_session_id, now])).rows[0]!;
   return Number(count.count) >= 2 ? 'daily_cap' : null;
 }
 /** One snapshot/client. Never allocates, merges, debits or repairs a canonical budget. */

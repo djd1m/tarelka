@@ -6,17 +6,19 @@
 // `device_session`.
 
 import type { FastifyInstance } from 'fastify';
-import type { DbPool } from '@n4/db';
+import { lockIdentityParticipants, lockScanBudget, withTransaction, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type Logger } from '@n4/shared';
 import { grantOrDeclineConsent } from '../consent/grant-or-decline.js';
-import { createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
+import { createOrReuseDeviceSession, hashSessionToken, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
+import { clearObsoletePwaCookie, pwaInstallationHash } from '../session/pwa-proof.js';
 
 interface ConsentBody {
   readonly decision?: 'grant' | 'decline';
   readonly consent_version?: string;
   readonly consent_text_hash?: string;
 }
+class ConsentRefused extends Error {}
 
 export function registerConsentRoute(app: FastifyInstance, pool: DbPool, logger: Logger): void {
   app.post<{ Body: ConsentBody }>('/api/v1/consent', async (request, reply) => {
@@ -29,19 +31,25 @@ export function registerConsentRoute(app: FastifyInstance, pool: DbPool, logger:
     }
 
     const presented = request.cookies[SESSION_COOKIE_NAME];
+    const installationHash = pwaInstallationHash(request);
     const address = clientAddressFrom(request.headers['x-forwarded-for'], request.ip);
-    const sessionOutcome = await createOrReuseDeviceSession(pool, { presentedToken: presented, ipPrefix: toIpPrefix(address) });
-    const session = sessionOutcome.session;
-    const ownerTable = session.account_id !== null ? ('account' as const) : ('device_session' as const);
-    const ownerId = session.account_id ?? session.id;
-
-    const result = await grantOrDeclineConsent(pool, {
-      ownerTable,
-      ownerId,
-      decision: body.decision,
-      consentVersion: body.consent_version,
-      consentTextHash: body.consent_text_hash ?? '',
-    });
+    const decision = body.decision, consentVersion = body.consent_version;
+    let completed;
+    try { completed = await withTransaction(pool, async db => {
+      await lockScanBudget(db);
+      await lockIdentityParticipants(db, { sessionHashes: presented ? [hashSessionToken(presented)] : [], installationHashes: installationHash ? [installationHash] : [] });
+      const sessionOutcome = await createOrReuseDeviceSession(db, { presentedToken: presented, ipPrefix: toIpPrefix(address), installationHash, participantsLocked: true });
+      const session = sessionOutcome.session;
+      const ownerTable = session.account_id !== null ? ('account' as const) : ('device_session' as const);
+      const result = await grantOrDeclineConsent(db, { ownerTable, ownerId: session.account_id ?? session.id,
+        decision, consentVersion, consentTextHash: body.consent_text_hash ?? '' });
+      if (result.outcome === 'refused') throw new ConsentRefused();
+      return { sessionOutcome, ownerTable, result };
+    }); } catch (error) {
+      if (error instanceof ConsentRefused) return reply.code(422).send(fail('unknown_consent_version', 'согласие на неизвестный текст не является согласием'));
+      throw error;
+    }
+    const { sessionOutcome, ownerTable, result } = completed;
 
     if (sessionOutcome.issuedToken !== undefined) {
       reply.setCookie(SESSION_COOKIE_NAME, sessionOutcome.issuedToken, {
@@ -52,10 +60,7 @@ export function registerConsentRoute(app: FastifyInstance, pool: DbPool, logger:
         maxAge: CANON.anonymousDiaryDays * 24 * 60 * 60,
       });
     }
-
-    if (result.outcome === 'refused') {
-      return reply.code(422).send(fail('unknown_consent_version', 'согласие на неизвестный текст не является согласием'));
-    }
+    clearObsoletePwaCookie(reply, sessionOutcome.clearPwaCookie);
 
     if (result.outcome === 'declined') {
       // Аудит отказа: владелец, версия текста, время — структурный журнал (`ConsentAndErasure`

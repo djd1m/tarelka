@@ -30,3 +30,4 @@ export { lockIdentityParticipants, type IdentitySession } from './identity-parti
 export * from './billing/payments-readiness/index.js';
 export * from './pwa/index.js';
 export { createPwaDispatchRepository } from './pwa/dispatch.js';
+export { retireForeignPwaProof } from './pwa/identity-proof.js';

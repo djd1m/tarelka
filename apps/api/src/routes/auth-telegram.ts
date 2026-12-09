@@ -27,6 +27,7 @@ import { verifyTelegramInitData } from '../auth/verify-init-data.js';
 import { linkSessionToAccount } from '../auth/link-session-to-account.js';
 import { hashSessionToken, createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
+import { clearObsoletePwaCookie, pwaInstallationHash } from '../session/pwa-proof.js';
 
 interface AuthTelegramBody {
   readonly init_data?: string;
@@ -65,7 +66,7 @@ export type LoginOutcome =
   // зафиксировала `erased` и вход находит `status != 'erased'` пустым — создаёт НОВЫЙ
   // аккаунт (AC-consent-and-telegram-auth-20), а не старый. Окна «второе присоединяется
   // между удалением строк и коммитом erased» больше нет: присоединяться было НЕЧЕМ.
-  { readonly kind: 'success'; readonly accountId: string; readonly migratedEntries: number; readonly cookieToken: string };
+  { readonly kind: 'success'; readonly accountId: string; readonly migratedEntries: number; readonly cookieToken: string; readonly clearPwaCookie?: boolean };
 
 /**
  * Находит АКТУАЛЬНЫЙ (не `erased`) аккаунт по `telegram_user_id` (RV-consent-and-telegram-auth-07):
@@ -111,10 +112,10 @@ async function claimReplay(client: DbClient, accountId: string, telegramUserId: 
 }
 
 /** Shared transaction body for verified Mini App and browser Telegram identities. */
-export async function finishTelegramLogin(client: DbClient, verified: { telegramUserId: string; hash: string }, presentedToken: string | undefined, ipPrefix: string): Promise<LoginOutcome> {
+export async function finishTelegramLogin(client: DbClient, verified: { telegramUserId: string; hash: string }, presentedToken: string | undefined, ipPrefix: string, installationHash?: string): Promise<LoginOutcome> {
   const canonicalHash = verified.hash;
   const targetHint = (await client.query<{ id: string }>("SELECT id FROM account WHERE telegram_user_id=$1 AND status!='erased'", [verified.telegramUserId])).rows[0];
-  await lockIdentityParticipants(client, { accountIds: targetHint ? [targetHint.id] : [], sessionHashes: presentedToken ? [hashSessionToken(presentedToken)] : [] });
+  await lockIdentityParticipants(client, { accountIds: targetHint ? [targetHint.id] : [], sessionHashes: presentedToken ? [hashSessionToken(presentedToken)] : [], installationHashes: installationHash ? [installationHash] : [] });
   // 1. Найти или создать аккаунт — ЕЩЁ НИ ОДНА сессия не тронута.
   const existingAccount = await findActiveAccountByTelegramId(client, verified.telegramUserId);
 
@@ -171,6 +172,8 @@ export async function finishTelegramLogin(client: DbClient, verified: { telegram
   const sessionOutcome = await createOrReuseDeviceSession(client, {
     presentedToken,
     ipPrefix,
+    installationHash,
+    participantsLocked: true,
   });
   const sessionId = sessionOutcome.session.id;
   const sessionWasUnlinked = sessionOutcome.session.account_id === null;
@@ -180,7 +183,7 @@ export async function finishTelegramLogin(client: DbClient, verified: { telegram
   // OWN-012); история причин (RV-01, RV-05, RV-06) — там же.
   const migrated = await linkSessionToAccount(client, { sessionId, accountId, sessionWasUnlinked });
 
-  return { kind: 'success', accountId, migratedEntries: migrated.diaryMigrated, cookieToken };
+  return { kind: 'success', accountId, migratedEntries: migrated.diaryMigrated, cookieToken, clearPwaCookie: sessionOutcome.clearPwaCookie };
 }
 
 export function registerAuthTelegramRoute(app: FastifyInstance, pool: DbPool, config: ApiConfig, logger: Logger): void {
@@ -210,7 +213,7 @@ export function registerAuthTelegramRoute(app: FastifyInstance, pool: DbPool, co
     try {
       outcome = await withTransaction<LoginOutcome>(pool, async (client) => {
         await lockScanBudget(client);
-      return finishTelegramLogin(client, verified, presentedToken, ipPrefix);
+      return finishTelegramLogin(client, verified, presentedToken, ipPrefix, pwaInstallationHash(request));
       });
     } catch (error) {
       if (error instanceof LoginReplayedError) {
@@ -240,6 +243,7 @@ export function registerAuthTelegramRoute(app: FastifyInstance, pool: DbPool, co
         maxAge: CANON.anonymousDiaryDays * 24 * 60 * 60,
       });
     }
+    clearObsoletePwaCookie(reply, outcome.clearPwaCookie);
 
     logger.info('telegram_login_succeeded', { migrated_entries: outcome.migratedEntries });
     return reply.code(200).send(ok({ account_id: outcome.accountId, migrated_entries: outcome.migratedEntries }));
