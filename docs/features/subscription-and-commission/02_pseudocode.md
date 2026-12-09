@@ -1,10 +1,23 @@
 # Фича `subscription-and-commission` — алгоритмы
 
+> Исторический план15–29.09.2026; машинная трассировка восстановлена09.12.2026.
+> Шаги ниже сохранены как требования/проектный алгоритм, а не отчёт о текущей готовности.
+> Реальные автосписания и фискальный receipt в текущем адаптере не реализованы; частичный refund
+> сейчас обрабатывается как полный. Перестановочность всех событий и бесконфликтная фиксация
+> партнёра после новой подписки требуют отдельной проверки. Код денег здесь НЕ меняется,
+> новый живой платёж/возврат/уведомление не запускался. Наличие REQUIREMENT не закрывает эти пробелы.
+> CloudPayments из исторической альтернативы не является подключённым адаптером этого проекта.
+
 Порядок шагов здесь — не стиль изложения, а сама защита
 (`.claude/rules/security-operation-order.md`). Перестановка любой пары, помеченной ⚠, превращает
 набор верных проверок в их отсутствие.
 
-## 1. CreateCheckout — `POST /api/v1/subscription/checkout`
+### Algorithm: CreateCheckout — `POST /api/v1/subscription/checkout`
+
+REQUIREMENT: `FR-subscription-and-commission-1`
+REQUIREMENT: `FR-subscription-and-commission-2`
+REQUIREMENT: `AC-subscription-and-commission-1`
+
 
 ```
 1. Ограничение частоты (общий хук onRequest, ДО разбора тела).
@@ -23,7 +36,19 @@
 Три состояния намерения, различимые на экране: `created` (ждём оплату), `succeeded`, `failed(причина)`.
 Молчание провайдера — `created`, никогда не «наверное, оплачено».
 
-## 2. HandlePaymentWebhook — `POST /api/v1/webhooks/payments/{provider}`
+### Algorithm: HandlePaymentWebhook — `POST /api/v1/webhooks/payments/{provider}`
+
+REQUIREMENT: `FR-subscription-and-commission-6`
+REQUIREMENT: `FR-subscription-and-commission-7`
+REQUIREMENT: `FR-subscription-and-commission-8`
+REQUIREMENT: `FR-subscription-and-commission-9`
+REQUIREMENT: `FR-subscription-and-commission-10`
+REQUIREMENT: `AC-subscription-and-commission-2`
+REQUIREMENT: `AC-subscription-and-commission-3`
+REQUIREMENT: `AC-subscription-and-commission-4`
+REQUIREMENT: `AC-subscription-and-commission-5`
+REQUIREMENT: `AC-subscription-and-commission-6`
+
 
 Самый опасный алгоритм фичи: здесь деньги превращаются в обязательства перед партнёром.
 
@@ -72,7 +97,15 @@
 12. 200.
 ```
 
-## 3. AccrueCommission — вызывается ВНУТРИ транзакции шага 2
+### Algorithm: AccrueCommission — вызывается ВНУТРИ транзакции шага 2
+
+REQUIREMENT: `FR-subscription-and-commission-11`
+REQUIREMENT: `FR-subscription-and-commission-12`
+REQUIREMENT: `FR-subscription-and-commission-14`
+REQUIREMENT: `AC-subscription-and-commission-8`
+REQUIREMENT: `AC-subscription-and-commission-10`
+REQUIREMENT: `AC-subscription-and-commission-11`
+
 
 ```
 1. Найти attribution аккаунта со статусом activated. Нет — выйти, комиссии не существует.
@@ -92,7 +125,11 @@
    available_at = paid_at + окно возврата).
 ```
 
-## 4. ApplyRefund
+### Algorithm: ApplyRefund
+
+REQUIREMENT: `FR-subscription-and-commission-13`
+REQUIREMENT: `AC-subscription-and-commission-7`
+
 
 ```
 1. Найти payment по provider_payment_id. Нет — в аудит, выйти (возврат по неизвестному платежу
@@ -107,7 +144,11 @@
 5. Прекратить подписку немедленно при chargeback; при обычном возврате — по правилу провайдера.
 ```
 
-## 5. RenewSubscriptions — воркер продлений
+### Algorithm: RenewSubscriptions — воркер продлений
+
+REQUIREMENT: `FR-subscription-and-commission-4`
+REQUIREMENT: `AC-subscription-and-commission-16`
+
 
 Продление — это долгая задача с внешним вызовом, значит применяется тот же каркас, что у
 распознавания: аренда строки, а не очередь в памяти.
@@ -126,7 +167,11 @@
   5. Запись результата проверяет lease_fence: устаревшая аренда обязана затронуть НОЛЬ строк.
 ```
 
-## 6. Выплата — `POST /api/v1/admin/payouts`
+### Algorithm: Выплата — `POST /api/v1/admin/payouts`
+
+REQUIREMENT: `FR-subscription-and-commission-16`
+REQUIREMENT: `AC-subscription-and-commission-9`
+
 
 ```
 1. Вызывающий обязан быть в закрытом списке владельцев В КОДЕ. Не в списке — 404 (не 403:
@@ -139,7 +184,12 @@
 5. Идемпотентность: (partner_id, payout_key) уникальны — двойной клик не выплачивает дважды.
 ```
 
-## 7. ResolveScanLimit — связь подписки с потолком
+### Algorithm: ResolveScanLimit — связь подписки с потолком
+
+REQUIREMENT: `FR-subscription-and-commission-3`
+REQUIREMENT: `FR-subscription-and-commission-20`
+REQUIREMENT: `AC-subscription-and-commission-12`
+
 
 ```
 limit := есть ли у account подписка со status='active' И current_period_end > now()
@@ -149,3 +199,79 @@ limit := есть ли у account подписка со status='active' И curre
 
 Подписка проверяется в ТОЙ ЖЕ транзакции, что и списание квоты (иначе между проверкой и
 списанием подписка успевает истечь). Отсутствие любой из переменных — отказ старта, не дефолт.
+
+### Algorithm: CancelAndPreservePaidPeriod
+
+REQUIREMENT: `FR-subscription-and-commission-5`
+REQUIREMENT: `AC-subscription-and-commission-17`
+
+Источник: `apps/api/src/routes/subscription.ts`, `packages/shared/src/domain/commission.ts`.
+
+1. Проверить account текущей сессии, иначе401/404.
+2. UPDATE своей active/past_due подписки: status=canceled, canceled_at=now; current_period_end не уменьшать.
+3. Фоновая выборка продлений исключает canceled; effectiveScanLimit учитывает оплаченный срок.
+4. По окончании срока вернуть Free-правило текущей реализации. Исторический дневной Free не является новым решением о тарифе.
+
+### Algorithm: ReadPartnerAndOwnerCabinets
+
+REQUIREMENT: `FR-subscription-and-commission-17`
+REQUIREMENT: `FR-subscription-and-commission-18`
+REQUIREMENT: `FR-subscription-and-commission-19`
+REQUIREMENT: `AC-subscription-and-commission-18`
+REQUIREMENT: `AC-subscription-and-commission-19`
+
+Источник: `apps/api/src/routes/earnings.ts`, `apps/api/src/routes/admin.ts`.
+
+1. По аккаунту найти своего partner; для владельца дополнительно requireOwner с закрытым списком кода,
+   отказать404. Список владельцев уже расширен входом по email после исторического telegram-only плана.
+2. Партнёру отдать движения без персональных данных плательщика и суммы вычисленные из ledger.
+3. Владельцу агрегировать выручку, подписки и партнёров за выбранное окно, предоставить ручную отметку выплаты.
+4. Историческое требование полного баланса не подтверждается этим документом: текущий earnings LIMIT200
+   может ограничить расчёт баланса, хотя owner SUM использует всю историю. Это известное расхождение, не новый PASS.
+
+### Algorithm: PreviewMonthlyPayout
+
+REQUIREMENT: `FR-subscription-and-commission-15`
+REQUIREMENT: `AC-subscription-and-commission-21`
+
+Источник: `packages/shared/src/domain/commission.ts` (previewNextPayout), `apps/api/src/routes/earnings.ts`.
+
+1. Вычислить ближайшее5-е число.
+2. Для начисления использовать available_at=paid_at+holdDays; зрелое к этой дате включить в выплату,
+   остальные начисления показать как переносимые.
+3. Проверка13/14дней в исторической постановке относится к точной границе available_at;
+   календарный прогноз не означает, что приложение отправило деньги.
+
+### Algorithm: ValidateMoneyConfiguration
+
+REQUIREMENT: `AC-subscription-and-commission-13`
+REQUIREMENT: `AC-subscription-and-commission-14`
+
+Источник: `packages/shared/src/config/env.ts`, `packages/shared/src/domain/commission.ts`, `tests/unit/config.test.ts`, `tests/unit/source/commission.test.ts`.
+
+1. При старте проверить обязательные цену, лимитPro и hold-период; отсутствующий/невалидный параметр отвергнуть с именем.
+2. В формулах gross/fee/net/ledger использовать целые копейки и floor при проценте, не десятичные рубли.
+3. Статический страж и unit-проверки отделены от подтверждения фактического удержания эквайером;
+   no provider income_amount приводит к needs_review, а не к выдуманной комиссии.
+
+### Algorithm: RestrictCheckoutSurface
+
+REQUIREMENT: `AC-subscription-and-commission-15`
+
+Источник: `apps/web/app/pro/screen.tsx`, `apps/web/app/pro/page.tsx`, `apps/web/app/pro/return/screen.tsx`.
+
+1. Определить Telegram-контекст существующим механизмом web-приложения.
+2. В Mini App не показывать форму оплаты картой; браузерный web-контекст может использовать checkout.
+3. Исторический критерий отсутствия ссылки у бота/MiniApp нуждается в проверке конкретных кнопок/страниц;
+   восстановленная связь не утверждает, что эта поверхность сегодня полностью проверена.
+
+### Algorithm: LabelPaymentEvidenceHonestly
+
+REQUIREMENT: `AC-subscription-and-commission-20`
+
+Источник: `docs/features/subscription-and-commission/05_completion.md`, `apps/api/src/payments/provider.ts`.
+
+1. Перед отчётом прочитать фактический payments mode/provider и наличие результата проверки внешнего сервиса.
+2. Fake/mock/test-store результаты именовать именно так; без ключа и живого подтверждения написать
+   «живой приём денег НЕ проверен».
+3. Не считать HTTP200 страницы/фальшивый webhook/документированную формулу подтверждением реальной оплаты.

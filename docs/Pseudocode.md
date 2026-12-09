@@ -111,7 +111,7 @@ COMPLEXITY: O(1) плюс одна загрузка объекта.
 REQUIREMENT: `FR-RECOGNIZE-001`
 REQUIREMENT: `FR-RECOGNIZE-002`
 REQUIREMENT: `FR-SOURCE-001`
-REQUIREMENT: `FR-SOURCE-002`
+Источник данных: `FR-SOURCE-002` (канонический алгоритм ImportFdcDump ниже).
 REQUIREMENT: `FR-SOURCE-003`
 REQUIREMENT: `NFR-SCALE-001`
 REALISES: SC-US-001-2, SC-US-002-1, SC-US-002-2
@@ -465,7 +465,8 @@ none
 реализации, см. `05_completion.md` фичи). Ниже — сжатая форма, сверенная с исходниками.
 
 ### Algorithm: Checkout
-REQUIREMENT: FR-SUB-001 · код: `apps/api/src/routes/subscription.ts`
+REQUIREMENT: `FR-SUB-001`
+Источник и контекст: FR-SUB-001 · код: `apps/api/src/routes/subscription.ts`
 1. Сессия без аккаунта → `401 account_required`. Активная подписка → `409 already_subscribed`.
 2. `payment_intent` вставляется с `UNIQUE (account_id, idempotency_key)` — повтор с тем же ключом
    возвращает ТО ЖЕ намерение; идентификатор существует ДО обращения к провайдеру.
@@ -473,7 +474,9 @@ REQUIREMENT: FR-SUB-001 · код: `apps/api/src/routes/subscription.ts`
    уходит по адресу формы. Результат оплаты приходит ТОЛЬКО вебхуком, не ответом на этот вызов.
 
 ### Algorithm: HandlePaymentWebhook
-REQUIREMENT: FR-PAY-001, FR-COM-001 · код: `apps/api/src/routes/payments-webhook.ts`
+REQUIREMENT: `FR-PAY-001`
+Связь с каноническим алгоритмом: `FR-COM-001`
+Источник и контекст: FR-PAY-001, FR-COM-001 · код: `apps/api/src/routes/payments-webhook.ts`
 1. `provider` из пути ≠ включённый → `404`. Тело пусто → `400`. Тело принимается СЫРЫМИ байтами.
 2. **Подлинность — ПЕРВОЙ и ВНЕ транзакции:** адрес источника (из `X-Forwarded-For`, заменённого
    дверью) ∈ сети ЮKassa в коде, иначе отказ; перезапрос объекта у провайдера по API; сверка
@@ -495,7 +498,8 @@ REQUIREMENT: FR-PAY-001, FR-COM-001 · код: `apps/api/src/routes/payments-web
 6. Коммит; затем, ВНЕ транзакции, `DeliverNotification` (отказ доставки не откатывает деньги).
 
 ### Algorithm: AccrueCommission / ClawbackCommission
-REQUIREMENT: FR-COM-001, ADR-011…014 · код: `apps/api/src/commission/accrue.ts`
+REQUIREMENT: `FR-COM-001`
+Источник и контекст: FR-COM-001, ADR-011…014 · код: `apps/api/src/commission/accrue.ts`
 1. Партнёр — `subscription.commission_partner_id` (зафиксирован первой оплатой), иначе — самая ранняя
    `attribution.status = activated` сессий аккаунта, и он тут же фиксируется. Нет партнёра,
    самореферал (проверяется повторно), `net ≤ 0` → начисления нет.
@@ -505,16 +509,18 @@ REQUIREMENT: FR-COM-001, ADR-011…014 · код: `apps/api/src/commission/accru
 3. Возврат: запись `kind='clawback'` со знаком минус от того же начисления; `UNIQUE … WHERE
    kind='clawback'`. Записи леджера не обновляются и не удаляются.
 
-### Algorithm: RenewDueSubscriptions
-REQUIREMENT: FR-SUB-001 · код: `apps/api/src/renewals/{loop,renew}.ts` (процесс `api`)
+#### Procedure: RenewDueSubscriptions
+Связь с каноническим алгоритмом: `FR-SUB-001`
+Источник и контекст: FR-SUB-001 · код: `apps/api/src/renewals/{loop,renew}.ts` (процесс `api`)
 1. Цикл в `api` (ключи провайдера только там). Выборка `status IN (active, past_due)`, срок истёк,
    `failed_renewals < 3`, аренда свободна; захват `leased_until`, `lease_owner`, `lease_fence + 1`.
 2. Инициировать автоплатёж с ключом идемпотентности периода (из `lease_fence`); результат — вебхуком.
 3. Отказ провайдера: `failed_renewals + 1`; `≥ 3` → `expired`, иначе `past_due`; запись условна на
    `lease_fence` (устаревший держатель не пишет).
 
-### Algorithm: PreviewNextPayout
-REQUIREMENT: FR-COM-001 (OWN-011) · код: `packages/shared` (`previewNextPayout`, `balanceMinor`),
+#### Procedure: PreviewNextPayout
+Связь с каноническим алгоритмом: `FR-COM-001`
+Источник и контекст: FR-COM-001 (OWN-011) · код: `packages/shared` (`previewNextPayout`, `balanceMinor`),
 маршруты `apps/api/src/routes/earnings.ts`, `payout-details.ts`
 1. Дата выплаты — ближайшее 5-е число. В неё входят начисления с `available_at ≤ дата`; остальные
    показываются суммой «перенесено на следующее 5-е».
@@ -522,7 +528,8 @@ REQUIREMENT: FR-COM-001 (OWN-011) · код: `packages/shared` (`previewNextPayo
 3. `POST /api/v1/admin/payouts` пишет `kind='payout'` с `UNIQUE (partner_id, payout_key)`.
 
 ### Algorithm: EmailRegisterAndLogin
-REQUIREMENT: FR-AUTH-004 · код: `apps/api/src/routes/auth-email.ts`, `auth/password.ts`
+REQUIREMENT: `FR-AUTH-004`
+Источник и контекст: FR-AUTH-004 · код: `apps/api/src/routes/auth-email.ts`, `auth/password.ts`
 1. Ограничитель частоты (до разбора тела) → валидация почты и пароля → scrypt.
 2. Регистрация: уникальная активная почта (`account_email_active_unique`), хеш
    `$scrypt$n=32768,r=8,p=1$<соль>$<хеш>`. Вход: несуществующая почта считает KDF против заглушки.
@@ -530,38 +537,44 @@ REQUIREMENT: FR-AUTH-004 · код: `apps/api/src/routes/auth-email.ts`, `auth/p
    анонимные данные переезжают. Роль владельца — почта ∈ `OWNER_EMAILS` (в коде).
 
 ### Algorithm: ApplyCodeFromLink
-REQUIREMENT: FR-PARTNER-004 · код: `apps/web/app/r/[code]/page.tsx`, `apps/api/src/routes/codes.ts`
+REQUIREMENT: `FR-PARTNER-004`
+Источник и контекст: FR-PARTNER-004 · код: `apps/web/app/r/[code]/page.tsx`, `apps/api/src/routes/codes.ts`
 1. Открытие `/r/{КОД}` → `POST /api/v1/codes/apply` с `source = deeplink`; поле на `/pro` — `explicit`.
 2. Сервер нормализует код к верхнему регистру и проверяет формат; дальше — `ApplyPartnerCode`
    (три исхода ADR-008). `409` несёт `same_code` = совпадает ли закреплённый код с присланным.
 3. Экран показывает один из четырёх текстов по исходу; пустого состояния нет.
 
 ### Algorithm: AdminCreatePartnerAndInvite
-REQUIREMENT: FR-PARTNER-005 · код: `apps/api/src/routes/admin-partners.ts`, `partner-invites.ts`
+REQUIREMENT: `FR-PARTNER-005`
+Источник и контекст: FR-PARTNER-005 · код: `apps/api/src/routes/admin-partners.ts`, `partner-invites.ts`
 1. Не владелец → `404`. Партнёр и `partner_code` — одной транзакцией.
 2. Приглашение: 32 случайных байта, в базе `sha256`, срок 7 суток. Принятие —
    `SELECT … FOR UPDATE` на приглашении; уже принято или истекло → `410`.
 
 ### Algorithm: NotifyPartner / DeliverNotification
-REQUIREMENT: FR-PARTNER-006 · код: `apps/api/src/notifications/notify.ts`
+REQUIREMENT: `FR-PARTNER-006`
+Источник и контекст: FR-PARTNER-006 · код: `apps/api/src/notifications/notify.ts`
 1. `notifyPartner` — `INSERT notification` в транзакции денег.
 2. После коммита `deliverNotification`: нет связанного Telegram → причина `telegram_not_linked`;
    отказ Bot API → `delivery_error`. Исключение наружу НЕ выходит.
 
 ### Algorithm: SavePayoutDetailsAndExport
-REQUIREMENT: FR-PARTNER-007 · код: `apps/api/src/payouts/payout-details.ts`, `export/csv.ts`
+REQUIREMENT: `FR-PARTNER-007`
+Источник и контекст: FR-PARTNER-007 · код: `apps/api/src/payouts/payout-details.ts`, `export/csv.ts`
 1. Реквизиты: каждое поле проверяется на похожесть на номер карты — отказ; телефон — маской.
 2. CSV: `;`, BOM, дробная часть через запятую, CRLF, кавычки по RFC 4180.
 
 ### Algorithm: SeedFoodSynonyms
-REQUIREMENT: FR-SOURCE-004 · код: `packages/db/src/seed/load-food-synonyms.ts`
+REQUIREMENT: `FR-SOURCE-004`
+Источник и контекст: FR-SOURCE-004 · код: `packages/db/src/seed/load-food-synonyms.ts`
 1. Прочитать JSON; дубль `name_ru_normalized` в файле → отказ целиком.
 2. Транзакция: `LOCK TABLE food_synonym IN SHARE ROW EXCLUSIVE MODE`; разрешить каждый `fdc_id` в
    `food_item.id` (нет → `unresolved_fdc_id`, откат); `DELETE … WHERE curated_by = ANY(кураторы файла)`;
    вставить строки. Повторный запуск даёт тот же результат.
 
 ### Algorithm: ImportFdcDump
-REQUIREMENT: FR-SOURCE-002, ADR-005 · код: `scripts/import-fdc.ts`
+REQUIREMENT: `FR-SOURCE-002`
+Источник и контекст: FR-SOURCE-002, ADR-005 · код: `scripts/import-fdc.ts`
 1. Вход — КАТАЛОГ с `food.csv`, `food_nutrient.csv`, `nutrient.csv`, `food_portion.csv` и обязательный
    `--snapshot-date YYYY-MM-DD` (нет или не дата → отказ без частичного импорта).
 2. Идентификаторы нутриентов по `nutrient.csv` (энергия, белок, жир, углеводы); запись без любого
@@ -571,6 +584,57 @@ REQUIREMENT: FR-SOURCE-002, ADR-005 · код: `scripts/import-fdc.ts`
    меняется. Итог: принято, отвергнуто, строк в таблице.
 
 ### Algorithm: PurgeOrphanObjects
-REQUIREMENT: NFR-OPS-002 · код: `apps/api/src/photo/purge-orphans.ts` (раз в час из `api`)
+REQUIREMENT: `NFR-OPS-002`
+Источник и контекст: NFR-OPS-002 · код: `apps/api/src/photo/purge-orphans.ts` (раз в час из `api`)
 1. Для каждого объекта бакета: форма ключа не фото → НЕ трогать; моложе порога → не трогать.
 2. Ключ найден в `photo` ИЛИ в `share_card` → не трогать; иначе удалить. Итог — `purge_orphans_done`.
+
+
+## Восстановление трассировки 09.12.2026
+
+Ниже записаны ранее не названные связи существующих требований §10 с исходниками.
+Это документирование текущих процедур, не новый запуск или подтверждение живого внешнего сервиса.
+Исторические значения моделей и адресов в спецификации остаются историческими; текущая конфигурация
+проверяется отдельно. Повторные вызовы подпрограмм выше используют прозаическую ссылку на один
+канонический машинный ключ, сохраняя исходные шаги.
+
+### Algorithm: CaptureOrPickAndReadOwnedPhoto
+REQUIREMENT: `FR-CAPTURE-003`
+Источник: `apps/web/app/page.tsx`, `apps/web/app/capture-upload.ts`,
+`apps/web/app/result/result-screen.tsx`, `apps/api/src/routes/scans.ts`.
+1. Нажатие круглой кнопки при готовом video снимает кадр; без готового потока открывает input выбора фото.
+2. Отдельный выбор из галереи передаёт выбранный файл в тот же upload; отказ/пустой выбор оставляет понятное состояние.
+3. Экран результата получает same-origin URL фото. API проверяет сессию, владение сканом и активность
+   сохранённого владельца ДО чтения объекта; недоступное фото не превращает весь результат в ошибку.
+4. Ссылка записи дневника открывает существующий результат скана.
+
+### Algorithm: SelectConfiguredModelProvider
+REQUIREMENT: `FR-RECOGNIZE-003`
+Источник: `packages/shared/src/config/env.ts`, `apps/recognizer/src/provider/select.ts`.
+1. Загрузить проверенную конфигурацию; неизвестный provider и отсутствующий обязательный ключ отвергнуть до работы.
+2. Выбрать fake, live, openrouter или requesty из закрытого набора кода. В source-specific адаптере
+   сопоставить основную и уточняющую роли с моделями кода; перед платным вызовом используется общий учёт квоты.
+3. fake использует детерминированные ответы. Сетевой адаптер требует ImageFetcher и свой ключ;
+   модель возвращает состав/порцию, нутриенты рассчитываются по существующим данным USDA.
+4. Набор requesty расширен после исторической редакции FR-RECOGNIZE-003; эта связь не подтверждает
+   доступность исторически перечисленных моделей у внешнего провайдера сегодня.
+
+### Algorithm: ComposeShareSnapshotAndImage
+REQUIREMENT: `FR-SHARE-002`
+Источник: `apps/api/src/share/build-card-payload.ts`, `apps/api/src/share/create-share-card.ts`,
+`apps/api/src/share/render-card-image.ts`.
+1. Получить существующий snapshot результата после проверок доступа/согласия create-share-card.
+2. Составить имя блюда из ингредиентов и общую строку источника; передать items и реальные totals
+   в buildCardPayload, ограничить число/длину строк и экранировать текст для рендера.
+3. Рендерить фото, текст состава, калории и макронутриенты в изображение; бейдж и текст размещать
+   в областях, заданных renderer. Сохранить результат через существующий share-card путь.
+4. Геометрия и контраст проверяются тестами рендера; упоминание требования не заменяет пиксельные проверки.
+
+### Algorithm: RefuseProductionDatabaseForTests
+REQUIREMENT: `NFR-OPS-003`
+Источник: `tests/helpers/db.ts`, `scripts/create-test-database.sh`.
+1. До createPool/migrations/TRUNCATE разобрать DATABASE_URL и проверить basename строго по
+   закрытому списку ALLOWED_TEST_DATABASES = ['n4_test']; неразбираемый/боевой адрес отвергнуть.
+2. Скрипт создания требует явно выбранный compose-проект, отличный от n4-tarelka;
+   отсутствие имени либо имя production приводит к exit2 ДО вызова docker.
+3. Только прошедшая проверки тестовая оснастка запускает миграции и очищает фикстуры в отдельной БД.
