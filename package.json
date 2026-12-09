@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace @n4/shared && npm run build --workspace @n4/db && npm run build --workspace @n4/api --workspace @n4/recognizer --workspace @n4/web",
+    "build": "npm run build --workspace @n4/shared && npm run build --workspace @n4/db && npm run build --workspace @n4/api && npm run build --workspace @n4/recognizer && npm run build --workspace @n4/web",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
@@ -32,6 +32,7 @@
     "@vitejs/plugin-react": "5.2.0",
     "csv-parse": "^7.0.2",
     "eslint": "9.39.5",
+    "fastify": "5.12.8",
     "minio": "8.0.6",
     "tsx": "4.23.13",
     "typescript": "5.9.3",
