@@ -7,7 +7,7 @@ import { createLogger } from '@n4/shared';
 import { buildServer } from '../../apps/api/src/server.js';
 import type { PhotoStorage } from '../../apps/api/src/photo/store-original.js';
 import { runErasureJob } from '../../apps/recognizer/src/consent/erasure-job.js';
-import { migratedPool, truncateAll } from '../helpers/db.js';
+import { migratedPool, seedPhoto, truncateAll } from '../helpers/db.js';
 import { testApiConfig } from '../helpers/config.js';
 import { buildInitData } from '../helpers/telegram.js';
 import { deviceSession, getDiary, grantConsent, patchDiary, riceItem, seedRecognition } from '../helpers/diary.js';
@@ -19,15 +19,17 @@ let app: FastifyInstance;
 let jpeg: Buffer;
 let objects: Map<string, Uint8Array>;
 let presigned: string[];
+let removed: string[];
+let beforePutReturns: (() => Promise<void>) | null;
 const logger = createLogger({ service: 'test', sink: () => undefined });
 beforeAll(async () => { pool = await migratedPool('n4-tests-authenticated-scan-owner'); jpeg = await makeJpegFixture(); });
 beforeEach(async () => {
   await truncateAll(pool);
-  objects = new Map(); presigned = [];
+  objects = new Map(); presigned = []; removed = []; beforePutReturns = null;
   const storage: PhotoStorage = {
     async ensureBucket() {},
-    async putOriginal(key, value) { objects.set(key, value); },
-    async removeObject(key) { objects.delete(key); },
+    async putOriginal(key, value) { objects.set(key, value); await beforePutReturns?.(); },
+    async removeObject(key) { removed.push(key); objects.delete(key); },
     async exists(key) { return objects.has(key); },
     async presignedGetUrl(key) { presigned.push(key); const value = objects.get(key); if (!value) throw new Error('test object missing'); return `data:image/jpeg;base64,${Buffer.from(value).toString('base64')}`; },
   };
@@ -43,9 +45,12 @@ async function login(telegramId = '910001') {
   expect(response.statusCode).toBe(200);
   return { ...device, accountId: response.json().data.account_id as string };
 }
-async function upload(token: string) {
+function sendUpload(token: string) {
   const multipart = buildMultipartBody([{ fieldName: 'photo', filename: 'meal.jpg', contentType: 'image/jpeg', data: jpeg }]);
-  const response = await app.inject({ method: 'POST', url: '/api/v1/scans', headers: { ...cookie(token), 'content-type': multipart.contentType, 'idempotency-key': randomUUID() }, payload: multipart.body });
+  return app.inject({ method: 'POST', url: '/api/v1/scans', headers: { ...cookie(token), 'content-type': multipart.contentType, 'idempotency-key': randomUUID() }, payload: multipart.body });
+}
+async function upload(token: string) {
+  const response = await sendUpload(token);
   expect(response.statusCode, response.body).toBe(202);
   return response.json().data.scan_id as string;
 }
@@ -55,6 +60,14 @@ async function finishRecognition(scanId: string) {
 }
 const result = (token: string, scanId: string) => app.inject({ url: `/api/v1/scans/${scanId}`, headers: cookie(token) });
 const photo = (token: string, scanId: string) => app.inject({ url: `/api/v1/scans/${scanId}/photo`, headers: cookie(token) });
+function pausePut() {
+  let release!: () => void;
+  let arrived!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const reached = new Promise<void>((resolve) => { arrived = resolve; });
+  beforePutReturns = async () => { arrived(); await gate; };
+  return { reached, release };
+}
 
 describe('authenticated upload ownership across devices', () => {
   it('persists account ownership, reopens result/photo on another device and saves one shared diary entry only after consent', async () => {
@@ -121,6 +134,60 @@ describe('authenticated upload ownership across devices', () => {
     expect(Number((await pool.query(`SELECT count(*) FROM diary_entry WHERE owner_key=$1`, [owner.accountId])).rows[0]!.count)).toBe(0);
     expect(purged.length).toBeGreaterThan(0);
     expect((await result(owner.token, scanId)).statusCode).toBe(404);
+  });
+  it('rejects and cleans an upload whose account was erased while its PUT was in flight', async () => {
+    const owner = await login(); const barrier = pausePut();
+    const pending = sendUpload(owner.token).then((response) => response);
+    try {
+      await barrier.reached;
+      const request = await app.inject({ method: 'DELETE', url: '/api/v1/account', headers: cookie(owner.token), payload: { confirm: true, scope: 'erase_all' } });
+      expect(request.statusCode).toBe(200);
+      expect((await runErasureJob({ pool, photoStore: { async purgeObject(key) { objects.delete(key); } }, logger })).erased).toBe(1);
+    } finally { barrier.release(); await pending; }
+    const response = await pending;
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('account_erasing');
+    expect(removed).toHaveLength(1);
+    expect(objects.size).toBe(0);
+    for (const table of ['recognition', 'photo', 'scan_quota_counter']) expect(Number((await pool.query(`SELECT count(*) FROM ${table}`)).rows[0]!.count)).toBe(0);
+    expect((await pool.query(`SELECT account_id FROM device_session WHERE id=$1`, [owner.sessionId])).rows[0]!.account_id).toBeNull();
+  });
+  it('rejects a stale anonymous upload after login changes its binding during PUT', async () => {
+    const device = await deviceSession(app, pool, '203.0.113.56'); const barrier = pausePut();
+    const pending = sendUpload(device.token).then((response) => response);
+    try {
+      await barrier.reached;
+      const response = await app.inject({ method: 'POST', url: '/api/v1/auth/telegram', headers: cookie(device.token), payload: { init_data: buildInitData('910001', { queryId: randomUUID() }) } });
+      expect(response.statusCode).toBe(200);
+    } finally { barrier.release(); await pending; }
+    const response = await pending;
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('session_changed');
+    expect(removed).toHaveLength(1); expect(objects.size).toBe(0);
+    expect(Number((await pool.query(`SELECT count(*) FROM recognition`)).rows[0]!.count)).toBe(0);
+  });
+  it('erases legacy null-account scans through their session binding, waits for queued work and preserves another explicit owner', async () => {
+    const owner = await login(); const foreign = await login('910002');
+    const legacy = await upload(owner.token);
+    await pool.query(`UPDATE recognition SET account_id=NULL WHERE id=$1`, [legacy]);
+    const foreignPhoto = await seedPhoto(pool, owner.sessionId, 'foreign-preserved');
+    objects.set('photos/foreign-preserved.jpg', jpeg);
+    const foreignScan = await seedRecognition(pool, { deviceSessionId: owner.sessionId, accountId: foreign.accountId });
+    await pool.query(`UPDATE recognition SET photo_id=$2 WHERE id=$1`, [foreignScan, foreignPhoto]);
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/account', headers: cookie(owner.token), payload: { confirm: true, scope: 'erase_all' } })).statusCode).toBe(200);
+    const purged: string[] = [];
+    const photoStore = { async purgeObject(key: string) { purged.push(key); objects.delete(key); } };
+    expect((await runErasureJob({ pool, photoStore, logger })).skippedActiveScan).toBe(1);
+    expect(Number((await pool.query(`SELECT count(*) FROM recognition WHERE id=$1`, [legacy])).rows[0]!.count)).toBe(1);
+    await finishRecognition(legacy);
+    expect((await runErasureJob({ pool, photoStore, logger })).erased).toBe(1);
+    expect(Number((await pool.query(`SELECT count(*) FROM recognition WHERE id=$1`, [legacy])).rows[0]!.count)).toBe(0);
+    expect((await result(owner.token, legacy)).statusCode).toBe(404);
+    expect((await photo(owner.token, legacy)).statusCode).toBe(404);
+    expect((await pool.query(`SELECT account_id FROM recognition WHERE id=$1`, [foreignScan])).rows[0]!.account_id).toBe(foreign.accountId);
+    expect((await pool.query(`SELECT file_state FROM photo WHERE id=$1`, [foreignPhoto])).rows[0]!.file_state).toBe('present');
+    expect(objects.has('photos/foreign-preserved.jpg')).toBe(true);
+    expect(purged).not.toContain('photos/foreign-preserved.jpg');
   });
   it('backfills only null scan ownership from linked active accounts, leaving diary and consent untouched', async () => {
     const active = await login(); const erasing = await login('910002'); const explicit = await login('910003');

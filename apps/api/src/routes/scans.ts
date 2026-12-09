@@ -179,6 +179,19 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
 
     try {
       outcome = await withTransaction(deps.pool, async (client: DbClient) => {
+        // Multipart decoding and PUT may outlive login or account erasure. Lock
+        // account before session, matching login's order, and reject a changed
+        // binding before creating either row or consuming quota. An initially
+        // anonymous request takes only the session lock, never an account lock
+        // afterward; concurrent login will either migrate our committed row or
+        // finish first and make this request retry with its new identity.
+        if (session.accountId !== null) {
+          const account = await client.query<{ status: string }>(`SELECT status FROM account WHERE id=$1 FOR SHARE`, [session.accountId]);
+          if (account.rows[0]?.status !== 'active') throw new EnqueueAccountInactive();
+        }
+        const current = await client.query<{ account_id: string | null }>(`SELECT account_id FROM device_session WHERE id=$1 FOR SHARE`, [session.deviceSessionId]);
+        if (current.rows[0] === undefined || current.rows[0].account_id !== session.accountId) throw new EnqueueSessionChanged();
+
         const photoRow = await client.query<{ id: string }>(INSERT_PHOTO, [
           session.deviceSessionId,
           objectKey,
@@ -244,6 +257,8 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
           .code(429)
           .send(fail('quota_exhausted', 'потолок исчерпан', { limit: limitForScope(error.limits, error.scope), reset_at: resetAt, scope: error.scope }));
       }
+      if (error instanceof EnqueueAccountInactive) return reply.code(409).send(fail('account_erasing', 'аккаунт удаляется, создание новых сканов недоступно'));
+      if (error instanceof EnqueueSessionChanged) return reply.code(409).send(fail('session_changed', 'сессия изменилась во время загрузки, отправьте фото ещё раз'));
       deps.logger.error('enqueue_scan_failed', { message: (error as Error).message });
       return reply.code(503).send(fail('dependency_unavailable', 'база данных недоступна'));
     }
@@ -275,6 +290,9 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
     return reply.code(200).send(ok(buildScanResponse(row, { photo }), { updated_at: (row.finished_at ?? row.created_at).toISOString() }));
   });
 }
+
+class EnqueueAccountInactive extends Error {}
+class EnqueueSessionChanged extends Error {}
 
 class IdempotentReplay extends Error {
   constructor(readonly scanId: string, readonly status: string) {

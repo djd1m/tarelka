@@ -119,8 +119,11 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // Попытка уже оплачена (счёт по попыткам, FR-consent-and-telegram-auth-11): аккаунт с
         // активным сканом ПРОПУСКАЕТСЯ в этом прогоне, не является ошибкой, не блокирует батч.
         // RV-06: после входа через Telegram анонимные `recognition` переносятся на аккаунт
-        // (`account_id` заполняется в `TelegramLogin`), поэтому этот предикат теперь видит и их.
-        const active = await pool.query<{ id: string }>(`SELECT id FROM recognition WHERE account_id = $1 AND status = 'queued'`, [
+        // (`account_id` заполняется в `TelegramLogin`). Старые загрузки после входа
+        // могли остаться с NULL: их защищает та же подтверждённая привязка сессии.
+        const active = await pool.query<{ id: string }>(`SELECT r.id FROM recognition r
+          WHERE (r.account_id = $1 OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)))
+            AND r.status = 'queued'`, [
           accountId,
         ]);
         if ((active.rowCount ?? 0) > 0) {
@@ -134,7 +137,11 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
           await client.query(`DELETE FROM telegram_browser_challenge WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)`, [accountId]);
           await client.query(`DELETE FROM diary_entry WHERE owner_key = $1`, [accountId]);
           await client.query(`DELETE FROM share_card WHERE owner_key = $1`, [accountId]);
-          await client.query(`DELETE FROM recognition WHERE account_id = $1`, [accountId]);
+          // Legacy after-login uploads omitted account_id. Keep their established
+          // session binding visible until recognition deletion is complete;
+          // explicit ownership by a different account must never be reassigned.
+          await client.query(`DELETE FROM recognition r WHERE r.account_id = $1
+            OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1))`, [accountId]);
         });
   
         // Шаг 2 — фотографии, ПО ОДНОЙ, вне транзакции (сетевой вызов не держит соединение пула).
@@ -143,7 +150,8 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         const pending = await pool.query<PhotoRow>(
           `SELECT p.id, p.object_key, p.normalized_object_key FROM photo p
            JOIN device_session ds ON ds.id = p.device_session_id
-           WHERE ds.account_id = $1 AND p.file_state = 'present'`,
+           WHERE ds.account_id = $1 AND p.file_state = 'present'
+             AND NOT EXISTS (SELECT 1 FROM recognition r WHERE r.photo_id=p.id AND r.account_id IS NOT NULL AND r.account_id<>$1)`,
           [accountId],
         );
   
