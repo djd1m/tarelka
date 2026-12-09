@@ -137,6 +137,10 @@ API/photos/auth/diary/settings/result/RSC/navigation/nonGET/cross-origin/query; 
 
 ### Requirement: Scope provider authentication failures to the affected installation
 
+The sender SHALL terminate a401/403 event and revoke only its matching installation
+generation. It SHALL NOT disable other installations based on one endpoint response.
+Independently invalid local configuration SHALL still refuse all send admissions.
+
 #### Scenario: A foreign-key subscription cannot disable other installations
 - **GIVEN** two consenting installations and a controlled response403 for one endpoint
 - **WHEN** the sender processes that response
