@@ -15,8 +15,12 @@
     "@fastify/multipart": "9.2.1",
     "@n4/db": "0.1.0",
     "@n4/shared": "0.1.0",
-    "fastify": "5.12.4",
+    "fastify": "5.12.8",
     "pg": "8.23.0",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "web-push": "3.6.7"
+  },
+  "devDependencies": {
+    "@types/web-push": "3.6.4"
   }
 }
