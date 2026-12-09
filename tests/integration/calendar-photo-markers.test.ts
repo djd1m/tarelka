@@ -11,11 +11,14 @@ import { hashSessionToken, SESSION_COOKIE_NAME } from '../../apps/api/src/sessio
 import { migratedPool, seedPhoto, truncateAll } from '../helpers/db.js';
 import { deviceSession, seedRecognition, type DeviceFixture } from '../helpers/diary.js';
 import { testScanApiConfig } from '../helpers/scan-config.js';
+import type { VerificationMessage } from '../../apps/api/src/email/mailer.js';
+import { confirmedRegistration, EMAIL_TEST_ORIGIN, TEST_MAIL_CONFIG } from '../helpers/email-registration.js';
 
 let pool: DbPool, app: FastifyInstance;
-beforeAll(async () => { pool = await migratedPool('n4-calendar-photo-markers'); app = buildServer({ pool, config: testScanApiConfig(), logger: createLogger({ service: 'test', sink: () => {} }), payments: createFakePaymentProvider() }); await app.ready(); });
+const captures: VerificationMessage[] = [];
+beforeAll(async () => { pool = await migratedPool('n4-calendar-photo-markers'); app = buildServer({ pool, config: { ...testScanApiConfig(), appOrigin: EMAIL_TEST_ORIGIN, mail: TEST_MAIL_CONFIG }, mailCapture: async message => { captures.push(message); }, logger: createLogger({ service: 'test', sink: () => {} }), payments: createFakePaymentProvider() }); await app.ready(); });
 afterAll(async () => { await app?.close(); await pool?.end(); });
-beforeEach(async () => { await truncateAll(pool); });
+beforeEach(async () => { await truncateAll(pool); captures.length = 0; });
 const cookies = (owner: DeviceFixture) => ({ [SESSION_COOKIE_NAME]: owner.token });
 const read = (owner: DeviceFixture, month = '2024-02', extra = '') => app.inject({ url: `/api/v1/diary/photo-days?month=${encodeURIComponent(month)}${extra}`, cookies: cookies(owner) });
 async function scan(owner: DeviceFixture, date: string, status: 'done' | 'queued' | 'failed' | 'refused' = 'done', accountId: string | null = null, withPhoto = true) {
@@ -55,7 +58,7 @@ describe('owned calendar month API on PostgreSQL', () => {
   });
   it('moves anonymous marks on real login, hides them after logout/switch on the same cookie and rejects inactive accounts', async () => {
     const owner = await deviceSession(app, pool, '203.0.113.1'); await scan(owner, '2024-02-02T00:00Z');
-    const register = (email: string, useCookie = true) => app.inject({ method: 'POST', url: '/api/v1/auth/register', cookies: useCookie ? cookies(owner) : {}, payload: { email, password: 'fixture-password' } });
+    const register = (email: string) => confirmedRegistration(app, captures, email, 'fixture-password', owner.token);
     expect((await register('a@fixture.test')).statusCode).toBe(201);
     const a = (await pool.query<{ account_id: string }>('SELECT account_id FROM device_session WHERE id=$1', [owner.sessionId])).rows[0]!.account_id;
     expect((await read(owner)).json().data.days).toEqual(['2024-02-02']);
