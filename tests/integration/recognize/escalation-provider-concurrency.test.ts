@@ -58,6 +58,9 @@ describe('RV-scan-pipeline-13: конкурентная эскалация РЕ�
     const jobs: RecognizeJob[] = [];
     for (let i = 0; i < 20; i += 1) {
       const session = await seedSession(pool, `escalation-provider-${i}`);
+      // Isolate the shared escalation counter from the independent Free IP cap:
+      // each synthetic benchmark /24 pays for only its primary + escalation attempt.
+      await pool.query('UPDATE device_session SET ip_prefix=$2 WHERE id=$1', [session.id, `198.18.${i}.0/24`]);
       const recognitionId = randomUUID();
       await pool.query(
         `INSERT INTO recognition (id, device_session_id, status, idempotency_key, lease_fence) VALUES ($1, $2, 'queued', $3, 1)`,
