@@ -155,3 +155,15 @@ describe('неожиданный статус', () => {
     expect(outcome.kind).toBe('error');
   });
 });
+
+
+describe('явный вид квоты и временные 429', () => {
+  it('разовый Free передаёт тип, отбрасывая дату сброса', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: { code: 'quota_exhausted', details: { scope: 'user', quota_kind: 'free_trial', reset_at: '2026-09-14T00:00:00.000Z' } } }, 429)));
+    expect(await uploadCapture(new Blob(['test']))).toEqual({ kind: 'limit', scope: 'user', quotaKind: 'free_trial', resetAt: undefined });
+  });
+  it.each(['rate_limited', 'unknown'])('%s не превращается в исчерпанный бесплатный пакет', async (code) => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: { code } }, 429)));
+    expect(await uploadCapture(new Blob(['test']))).toMatchObject({ kind: 'error', message: expect.stringContaining('Слишком частые запросы') });
+  });
+});

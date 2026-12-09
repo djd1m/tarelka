@@ -12,7 +12,8 @@
 // НЕ форма оплаты: оплата начинается на отдельной странице, где названы цена и условия.
 //
 // Что сохранено из прежнего запрета и почему: бесплатный путь называется ПЕРВЫМ, до любого
-// упоминания платного. Исходная причина запрета — продукт-источник был наказан магазином
+// упоминания платного. Для разового пакета остаются дневник и сохранённые результаты,
+// для дневных лимитов — ожидание обновления. Исходная причина запрета — продукт-источник был наказан магазином
 // приложений за практики платной страницы — никуда не делась; изменилось лишь то, что
 // продавать теперь можно. Проверяет `tests/integration/limit-screen-free-path-first.test.tsx`.
 //
@@ -21,6 +22,7 @@
 // это решение владельца (OWN-001), а не моё.
 
 import { useState, type FormEvent } from 'react';
+import type { QuotaKind } from './quota-kind';
 
 export type RawScope = string | undefined;
 
@@ -35,11 +37,11 @@ export function sourceScreenFor(scope: RawScope): 'user_limit' | 'global_limit' 
   return scope === 'user' ? 'user_limit' : 'global_limit';
 }
 
-export function reasonText(scope: RawScope): string {
-  if (scope === 'user') return 'У вас на сегодня закончились сканы.';
-  // Неопознанное трактуется как ОБЩИЙ случай — без утверждения о персональной причине,
-  // которое могло бы оказаться неверным (`fail-closed-defaults`).
-  return 'На сегодня лимит платформы исчерпан, это не про вас лично.';
+export function reasonText(scope: RawScope, quotaKind?: QuotaKind): string {
+  if (quotaKind === 'free_trial') return 'Бесплатные попытки закончились.';
+  if (quotaKind === 'pro_daily') return 'На сегодня закончились попытки распознавания Pro.';
+  if (quotaKind === 'global_daily') return 'Сервис временно достиг общего дневного лимита распознавания.';
+  return scope === 'user' ? 'Лимит распознавания исчерпан.' : 'Сервис временно ограничил распознавание.';
 }
 
 /** Аномалия — сам показ экрана этим НЕ блокируется (FR-2, шаг 1 `RenderLimitScreen`). */
@@ -105,9 +107,10 @@ async function submitInterest(contact: string, source: 'user_limit' | 'global_li
 export interface LimitScreenProps {
   readonly scope: RawScope;
   readonly resetAt: string | undefined;
+  readonly quotaKind?: QuotaKind;
 }
 
-export function LimitScreen({ scope, resetAt }: LimitScreenProps) {
+export function LimitScreen({ scope, resetAt, quotaKind }: LimitScreenProps) {
   const [contact, setContact] = useState('');
   const [pending, setPending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -136,20 +139,24 @@ export function LimitScreen({ scope, resetAt }: LimitScreenProps) {
   return (
     <main className="page" aria-label="экран лимита">
       <div className="card">
-        <p className="limit__reason">{reasonText(scope)}</p>
-        <p className="limit__reset">{formatResetAt(resetAt)}</p>
-        {/* ИСПРАВЛЕНО (OWN-001): строка «оплаты сейчас нет» стала неверной — подписка
-            появилась. Порядок здесь обдуман: СНАЧАЛА называется бесплатный путь (счётчик
-            обновится), и только ПОТОМ платный. Экран лимита — самая уязвимая точка
-            продукта, и начинать её с продажи значит делать ровно то, за что продукт-источник
-            был наказан магазином приложений. */}
-        <p className="limit__note">
-          Подождать до обновления счётчика — бесплатно и ничего не требует.
-        </p>
-        <p className="limit__pro">
-          Нужно больше прямо сейчас — <a href="/pro">посмотрите Pro</a>: цена и условия на той странице,
-          оплата не начинается по этой ссылке.
-        </p>
+        <p className="limit__reason">{reasonText(scope, quotaKind)}</p>
+        {quotaKind === 'free_trial' ? <>
+          <p className="limit__note">Бесплатный пакет выдаётся один раз и не обновляется. Дневник и сохранённые результаты остаются доступны.</p>
+          <a className="btn btn--ghost btn--wide" href="/diary">Открыть дневник</a>
+          <p className="limit__note">Принятое в обработку фото учитывается и при ошибке или отказе распознавания. Повторная обработка и автоматическое уточнение могут расходовать дополнительные попытки.</p>
+          <p className="limit__pro">
+            <a className="btn btn--primary btn--wide" href="/pro">Подписка Pro</a>
+            Цена и условия — на следующей странице. Переход не начинает оплату.
+          </p>
+        </> : quotaKind === 'pro_daily' || quotaKind === 'global_daily' ? <>
+          <p className="limit__reset">{formatResetAt(resetAt)}</p>
+          <p className="limit__note">Подождать до обновления счётчика — бесплатно и ничего не требует. Дневник и сохранённые результаты остаются доступны.</p>
+          {quotaKind === 'global_daily' ? <p className="limit__note">Подписка не снимает общий лимит платформы. Попробуйте после его обновления.</p> : null}
+          <a className="btn btn--ghost btn--wide" href="/diary">Открыть дневник</a>
+        </> : <>
+          <p className="limit__note">Попробуйте позже. Дневник и сохранённые результаты остаются доступны.</p>
+          <a className="btn btn--ghost btn--wide" href="/diary">Открыть дневник</a>
+        </>}
       </div>
       {submitted ? (
         <p className="limit__submitted">Уже записали, спасибо.</p>

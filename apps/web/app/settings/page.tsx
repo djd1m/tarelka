@@ -25,6 +25,10 @@ export default async function SettingsPage() {
         <a href="/diary">Дневник</a>
       </nav>
       <h1>Настройки</h1>
+      <div className="settings__section">
+        <a className="btn btn--primary btn--wide" href="/pro">Подписка</a>
+        <p className="muted">Бесплатный лимит и условия Pro.</p>
+      </div>
       {/* OWN-012: PWA — первый приоритет: вход по почте — основной, Telegram — вторая очередь. */}
       <SettingsAuth botDeepLink={`https://t.me/${config.telegramBotUsername}`} nonce={nonce} />
       <div className="settings__section">

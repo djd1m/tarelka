@@ -31,7 +31,18 @@ describe('экран Pro честен до нажатия, а не после', 
   it('бесплатный путь назван ТУТ ЖЕ: продукт работает и без подписки', () => {
     const html = markup();
     expect(html).toContain('продукт продолжает работать');
-    expect(html).toContain('10 распознаваний в сутки');
+    expect(html).toContain('10 попыток распознавания за всё время');
+    expect(html).toContain('Этот пакет не обновляется');
+  });
+
+  it('показывает переданные лимиты и объясняет единицу квоты без обещания успешных фото', () => {
+    const html = renderToStaticMarkup(<ProScreen priceMinor={PRICE_MINOR} scanLimitFree={17} scanLimitPro={62} />);
+    expect(html).toContain('17 попыток распознавания за всё время');
+    expect(html).not.toContain('17 попыток распознавания в сутки');
+    expect(html).toContain('62 попытки распознавания в сутки');
+    expect(html).toContain('Принятое в обработку фото учитывается и при ошибке или отказе');
+    expect(html).toContain('автоматическое уточнение могут расходовать дополнительные попытки');
+    expect(html).toContain('00:00 по Москве');
   });
 
   it('отмена описана ДО оплаты, а не спрятана в настройках', () => {

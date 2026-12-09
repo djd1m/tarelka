@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { uploadCapture, type UploadOutcome } from './capture-upload';
-import { LimitScreen } from './limit/screen';
+import { LimitScreen, type LimitScreenProps } from './limit/screen';
 import { GalleryPicker } from './gallery-picker';
 
 type CameraState = 'idle' | 'live' | 'denied' | 'unsupported';
@@ -24,7 +24,7 @@ type SendState =
   | { readonly kind: 'sending' }
   | { readonly kind: 'notice'; readonly message: string };
 
-type LimitState = { readonly scope: string | undefined; readonly resetAt: string | undefined };
+type LimitState = LimitScreenProps;
 
 export default function CameraFirstScreen() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -83,7 +83,7 @@ export default function CameraFirstScreen() {
       return;
     }
     if (outcome.kind === 'limit') {
-      setLimit({ scope: outcome.scope, resetAt: outcome.resetAt });
+      setLimit({ scope: outcome.scope, resetAt: outcome.resetAt, quotaKind: outcome.quotaKind });
       setSend({ kind: 'idle' });
       return;
     }
@@ -138,7 +138,7 @@ export default function CameraFirstScreen() {
 
   // Экран лимита ЗАНИМАЕТ место результата (задача N4, п.5): сырые scope/reset_at идут в
   // готовый компонент без форматирования здесь — он форматирует их сам.
-  if (limit !== null) return <LimitScreen scope={limit.scope} resetAt={limit.resetAt} />;
+  if (limit !== null) return <LimitScreen {...limit} />;
 
   return (
     <main className="screen">

@@ -6,16 +6,20 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { LimitScreen, formatResetAt, reasonText } from '../../apps/web/app/limit/screen.js';
 
-describe('AC-1: экран различает личный и общий потолок', () => {
-  it('scope=user и scope=global дают РАЗНЫЕ тексты, каждый называет свою причину', () => {
-    const userHtml = renderToStaticMarkup(<LimitScreen scope="user" resetAt={undefined} />);
-    const globalHtml = renderToStaticMarkup(<LimitScreen scope="global" resetAt={undefined} />);
-
-    expect(userHtml).toContain('У вас на сегодня закончились сканы.');
-    expect(userHtml).not.toContain('лимит платформы исчерпан');
-
-    expect(globalHtml).toContain('На сегодня лимит платформы исчерпан, это не про вас лично.');
-    expect(globalHtml).not.toContain('у вас на сегодня закончились сканы');
+describe('явная классификация лимита', () => {
+  it('показывает исчерпанный разовый пакет без обещания обновления, даже если пришла дата', () => {
+    const html = renderToStaticMarkup(<LimitScreen scope="user" quotaKind="free_trial" resetAt="2026-09-17T00:00:00+03:00" />);
+    expect(html).toContain('Бесплатные попытки закончились.');
+    expect(html).toContain('выдаётся один раз и не обновляется');
+    expect(html).toContain('href="/pro"');
+    expect(html).not.toContain('Обновится');
+    expect(html).not.toContain('Подождать до обновления');
+  });
+  it('общий дневной лимит предлагает подождать, не подписку как обход', () => {
+    const html = renderToStaticMarkup(<LimitScreen scope="global" quotaKind="global_daily" resetAt={undefined} />);
+    expect(html).toContain('общего дневного лимита');
+    expect(html).toContain('Подписка не снимает общий лимит платформы');
+    expect(html).not.toContain('href="/pro"');
   });
 });
 
@@ -25,8 +29,9 @@ describe('AC-2: неопознанный scope не выдумывает при�
 
     const html = renderToStaticMarkup(<LimitScreen scope={scope} resetAt={undefined} />);
 
-    expect(html).toContain('На сегодня лимит платформы исчерпан, это не про вас лично.');
-    expect(html).not.toContain('У вас на сегодня закончились сканы.');
+    expect(html).toContain('Сервис временно ограничил распознавание.');
+    expect(html).not.toContain('Бесплатные попытки закончились.');
+    expect(html).not.toContain('href="/pro"');
     expect(warn).toHaveBeenCalledWith('limit_screen_unknown_scope', { scope: scope ?? null });
 
     warn.mockRestore();
@@ -64,10 +69,10 @@ describe('AC-3: reset_at форматируется по Москве, отсу�
   });
 
   it('рендер экрана отражает оба случая', () => {
-    const withReset = renderToStaticMarkup(<LimitScreen scope="user" resetAt="2026-09-13T21:00:00+03:00" />);
+    const withReset = renderToStaticMarkup(<LimitScreen scope="user" quotaKind="pro_daily" resetAt="2026-09-13T21:00:00+03:00" />);
     expect(withReset).toContain('21:00');
 
-    const withoutReset = renderToStaticMarkup(<LimitScreen scope="user" resetAt={undefined} />);
+    const withoutReset = renderToStaticMarkup(<LimitScreen scope="user" quotaKind="pro_daily" resetAt={undefined} />);
     expect(withoutReset).toContain('Лимит обновится ночью по московскому времени.');
   });
 });

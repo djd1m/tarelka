@@ -64,6 +64,8 @@ export interface ResultItem {
 }
 
 export interface ScanResultResponse {
+  readonly quota_kind?: string | null;
+  readonly quota_details?: Readonly<Record<string, unknown>> | null;
   readonly scan_id: string;
   readonly status?: string;
   readonly items: readonly ResultItem[];

@@ -8,12 +8,14 @@
 // origin, и у второго адреса здесь просто нет причины быть — страж по исходнику
 // (`tests/unit/capture-upload-guard.test.ts`) проверяет это чтением файла, испытан мутацией.
 
+import { parseQuotaKind, type QuotaKind } from './limit/quota-kind';
+
 const SCANS_URL = '/api/v1/scans';
 const AUTH_DEVICE_URL = '/api/v1/auth/device';
 
 export type UploadOutcome =
   | { readonly kind: 'queued'; readonly scanId: string }
-  | { readonly kind: 'limit'; readonly scope: string | undefined; readonly resetAt: string | undefined }
+  | { readonly kind: 'limit'; readonly scope: string | undefined; readonly resetAt: string | undefined; readonly quotaKind?: QuotaKind }
   | { readonly kind: 'rejected'; readonly message: string }
   | { readonly kind: 'error'; readonly message: string };
 
@@ -98,12 +100,14 @@ export async function uploadCapture(blob: Blob): Promise<UploadOutcome> {
 
   if (response.status === 429) {
     const body = await parseErrorBody(response);
-    const details = body.error?.details;
+    if (body.error?.code !== 'quota_exhausted') return { kind: 'error', message: 'Слишком частые запросы. Подождите немного и попробуйте ещё раз.' };
+    const details = body.error.details;
     // Сырые `scope`/`reset_at` из тела — эта функция их не форматирует (`limit/screen.tsx`
     // уже форматирует, и делает это единственный раз, задача N4 пункт 5).
     const scope = typeof details?.scope === 'string' ? details.scope : undefined;
-    const resetAt = typeof details?.reset_at === 'string' ? details.reset_at : undefined;
-    return { kind: 'limit', scope, resetAt };
+    const quotaKind = parseQuotaKind(details?.quota_kind);
+    const resetAt = quotaKind !== 'free_trial' && typeof details?.reset_at === 'string' ? details.reset_at : undefined;
+    return { kind: 'limit', scope, resetAt, ...(quotaKind ? { quotaKind } : {}) };
   }
 
   if (response.status === 413 || response.status === 422 || response.status === 400) {

@@ -45,8 +45,8 @@ export default function PartnerLinkPage(): React.JSX.Element {
             <p>{messageFor(state.outcome, code)}</p>
             <p className="muted">
               Сфотографируйте тарелку — получите состав, калории и БЖУ из открытой базы USDA с
-              указанием источника каждого числа. Первые 20 снимков в день бесплатны, регистрация
-              не нужна.
+              указанием источника каждого числа. Для знакомства есть бесплатный пакет попыток распознавания, который выдаётся один раз;
+              регистрация для съёмки не нужна. Текущий лимит и условия доступны на странице подписки.
             </p>
           </>
         )}
@@ -54,11 +54,9 @@ export default function PartnerLinkPage(): React.JSX.Element {
       <a className="btn btn--primary btn--wide" href="/">
         {applied ? 'Начать — сфотографировать еду' : 'Всё равно попробовать'}
       </a>
-      {applied ? (
-        <a className="btn btn--ghost btn--wide" href="/pro">
-          Что даёт подписка
-        </a>
-      ) : null}
+      <a className="btn btn--ghost btn--wide" href="/pro">
+        Подписка и бесплатный лимит
+      </a>
     </main>
   );
 }

@@ -6,7 +6,7 @@
 // за которые магазин приложений наказал Cal AI, здесь не воспроизводятся. Отсюда четыре
 // свойства, каждое проверяется снимком разметки:
 //   1. цена названа ЧИСЛОМ и периодом до нажатия, а не после;
-//   2. бесплатный путь назван ТУТ ЖЕ: сканы вернутся завтра, и продукт продолжит работать;
+//   2. бесплатный разовый пакет назван ТУТ ЖЕ, без обещания его обновления;
 //   3. отмена описана ДО оплаты, а не спрятана в настройках;
 //   4. ничего не обещается сверх того, что есть: никакого «пробного периода», которого нет.
 
@@ -19,8 +19,6 @@ export interface ProScreenProps {
   readonly priceMinor: number;
   readonly scanLimitFree: number;
   readonly scanLimitPro: number;
-  /** Когда обновятся бесплатные сканы — бесплатный путь обязан быть назван конкретно. */
-  readonly resetHint?: string;
   readonly status?: 'none' | 'active' | 'past_due' | 'canceled' | 'expired';
   /** Режим платежей. `fake` — стенд: кнопка выдаёт подписку, НЕ списывая денег, и это
    * обязано быть написано на экране. Кнопка «оформить за 1000 ₽», которая ничего не
@@ -35,6 +33,20 @@ export function formatPrice(priceMinor: number): string {
   const minor = priceMinor % 100;
   const number = minor === 0 ? String(major) : `${major},${String(minor).padStart(2, '0')}`;
   return `${number} ₽`;
+}
+
+function attemptCount(limit: number): string {
+  const form = new Intl.PluralRules('ru-RU').select(limit);
+  const noun = form === 'one' ? 'попытка' : form === 'few' ? 'попытки' : 'попыток';
+  return `${limit} ${noun} распознавания`;
+}
+
+function QuotaExplanation() {
+  return <p className="pro__free">Принятое в обработку фото учитывается и при ошибке или отказе распознавания. Повторная обработка и автоматическое уточнение могут расходовать дополнительные попытки.</p>;
+}
+
+function ProNavigation() {
+  return <nav className="legal-page__navigation" aria-label="разделы"><a href="/">Распознать еду</a><a href="/settings">Настройки</a></nav>;
 }
 
 async function startCheckout(): Promise<{ url: string } | { error: string; needsLogin?: boolean }> {
@@ -59,7 +71,7 @@ async function startCheckout(): Promise<{ url: string } | { error: string; needs
   return { error: 'Не удалось начать оплату. Деньги не списаны.' };
 }
 
-export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, status = 'none', paymentsMode = 'live' }: ProScreenProps) {
+export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, status = 'none', paymentsMode = 'live' }: ProScreenProps) {
   useEffect(() => { recordClientEvent('pro_view'); }, []);
   const [access, setAccess] = useState<{ status: ProScreenProps['status']; ends: string | null }>({ status, ends: null });
   useEffect(() => {
@@ -98,9 +110,12 @@ export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, 
   if ((access.status === 'active' || access.status === 'canceled') && (access.ends === null ? status === 'active' : Date.parse(access.ends) > Date.now())) {
     return (
       <main className="page" aria-label="подписка Pro">
+        <ProNavigation />
         <div className="card">
           <h1 className="pro__title">Подписка действует</h1>
-          <p className="pro__line">{scanLimitPro} распознаваний в сутки вместо {scanLimitFree}.</p>
+          <p className="pro__line">Ваш лимит Pro: {attemptCount(scanLimitPro)} в сутки.</p>
+          <p className="pro__line">Дневной лимит Pro обновляется в 00:00 по Москве.</p>
+          <QuotaExplanation />
           <p className="pro__cancel">{access.status === 'canceled' && access.ends ? `Продление отменено. Pro действует до ${new Date(access.ends).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })}.` : 'Для продления потребуется новая оплата. Автоматических списаний нет.'}</p>
         </div>
       </main>
@@ -109,6 +124,7 @@ export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, 
 
   return (
     <main className="page" aria-label="подписка Pro">
+      <ProNavigation />
       <div className="card">
         <h1 className="pro__title">Pro</h1>
         {paymentsMode === 'fake' ? (
@@ -119,19 +135,21 @@ export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, 
         ) : null}
         {/* Цена — ЧИСЛОМ и до нажатия. */}
         <p className="pro__price">{formatPrice(priceMinor)} в месяц</p>
-        <p className="pro__line">{scanLimitPro} распознаваний в сутки вместо {scanLimitFree}.</p>
-        {/* Бесплатный путь назван ЗДЕСЬ ЖЕ, а не спрятан. */}
+        <p className="pro__line">Pro: {attemptCount(scanLimitPro)} в сутки.</p>
+        <p className="pro__line">Дневной лимит Pro обновляется в 00:00 по Москве.</p>
+        {/* Бесплатный пакет назван ЗДЕСЬ ЖЕ, а не спрятан. */}
         <p className="pro__free">
-          Без подписки продукт продолжает работать: {scanLimitFree} распознаваний в сутки.{' '}
-          {resetHint ?? 'Счётчик обновляется ночью по московскому времени.'}
+          Без подписки продукт продолжает работать: бесплатный пакет — {attemptCount(scanLimitFree)} за всё время. Этот пакет не обновляется.
+
         </p>
+        <QuotaExplanation />
         {/* Отмена описана ДО оплаты. */}
         <p className="pro__cancel">Отменить можно в любой момент — порядок отказа и возврата средств описан в публичной оферте.</p>
         <div className="legal-notice">
           <p>Перед оформлением подписки ознакомьтесь с публичной офертой и политикой конфиденциальности.</p>
           <LegalLinks newTab />
         </div>
-        <button type="button" className="btn btn--primary btn--wide" onClick={onSubscribe} disabled={pending}>
+        <button type="button" className="btn btn--primary btn--wide" style={{ whiteSpace: 'normal', textAlign: 'center' }} onClick={onSubscribe} disabled={pending}>
           {pending
             ? 'Открываем оплату…'
             : paymentsMode === 'fake'
@@ -144,7 +162,7 @@ export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, resetHint, 
           </p>
         ) : null}
         {needsLogin ? (
-          <a className="btn btn--accent btn--wide" href="/settings">
+          <a className="btn btn--accent btn--wide" style={{ whiteSpace: 'normal', textAlign: 'center' }} href="/settings">
             Войти или зарегистрироваться
           </a>
         ) : null}
