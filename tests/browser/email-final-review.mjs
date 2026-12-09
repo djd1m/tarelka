@@ -108,6 +108,24 @@ for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){
    results.push({engine:name,title:'failed me and offline proof keep honest retry without fabricated verification',status:'passed'});
   }finally{await context.close();}
  }
+
+ for(const destination of ['/settings','/invite/recovery-fixture','/auth/confirm-registration#token='+'T'.repeat(43)]){
+  const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:375,height:900}});let needsReset=true,logouts=0;console.log('recovery',name,destination.split('#')[0]);
+  await context.route('**/*',route=>{
+   const url=new URL(route.request().url());if(url.origin!==base)return route.abort();
+   if(url.pathname==='/api/v1/auth/me')return route.fulfill({contentType:'application/json',body:JSON.stringify({data:{authenticated:false,email_verification_available:true,...(needsReset?{session_reset_required:true}:{})}})});
+   if(url.pathname==='/api/v1/auth/logout'){logouts++;return route.fulfill({contentType:'application/json',body:JSON.stringify({data:{logged_out:true}})});}
+   if(url.pathname.startsWith('/api/v1/partner/invites/'))return route.fulfill({contentType:'application/json',body:JSON.stringify({data:{partner_display_name:'Independent recovery fixture'}})});
+   if(url.pathname.startsWith('/api/'))return route.fulfill({status:401,contentType:'application/json',body:'{}'});return route.continue();
+  });
+  const page=await context.newPage();
+  try{
+   await page.goto(base+destination);const recovery=page.getByRole('button',{name:'Продолжить без аккаунта',exact:true});await recovery.waitFor();await recovery.click();
+   await page.getByRole('alert').filter({hasText:/Не удалось/}).waitFor();assert.equal(logouts,1);assert(await recovery.isVisible());assert.equal(await page.getByRole('status').filter({hasText:/Вы вышли|Вы продолжаете/}).count(),0);
+   needsReset=false;await recovery.click();await page.getByRole('button',{name:destination.startsWith('/auth/')?'Подтвердить регистрацию':'Войти',exact:true}).waitFor();if(!destination.startsWith('/auth/'))await page.getByText(/Вы вышли|Вы продолжаете/).first().waitFor();assert.equal(await page.getByRole('button',{name:'Продолжить без аккаунта',exact:true}).count(),0);assert.equal(logouts,2);
+   results.push({engine:name,destination:destination.split('#')[0],title:'logout200 cannot claim anonymous recovery while fresh me still requires session reset',status:'passed'});
+  }finally{await context.close();}
+ }
  }finally{await browser.close();}
 }
 writeFileSync(out+'/results.json',JSON.stringify(results,null,2));console.log(JSON.stringify({passed:results.length,results}));
