@@ -33,9 +33,9 @@ describe('PWA state pure trust boundary', () => {
     expect(() => buildPushConfig({ N4_PUSH_MODE: 'live' })).toThrow();
   });
   it('rejects syntactically valid but mismatched VAPID pair, missing data key and arbitrary modes', () => {
-    const c = syntheticPushConfig(), other = createECDH('prime256v1'); other.generateKeys();
+    const c = syntheticPushConfig(), other = syntheticPushConfig();
     const env = { N4_PUSH_MODE: 'live', N4_PUSH_VAPID_PUBLIC_KEY: c.publicKey, N4_PUSH_VAPID_PRIVATE_KEY: c.privateKey, N4_PUSH_VAPID_KEY_ID: c.vapidKeyId, N4_PUSH_SUBJECT: c.subject, N4_PUSH_ALLOWED_HOSTS: c.allowedHosts.join(','), N4_PUSH_DATA_KEYRING: JSON.stringify({ 'data-v1': randomBytes(32).toString('base64url') }), N4_PUSH_DATA_ACTIVE_KEY_ID: 'data-v1' };
-    expect(() => buildPushConfig({ ...env, N4_PUSH_VAPID_PRIVATE_KEY: other.getPrivateKey().toString('base64url') })).toThrow('push_invalid_keypair');
+    expect(() => buildPushConfig({ ...env, N4_PUSH_VAPID_PRIVATE_KEY: other.privateKey })).toThrow('push_invalid_keypair');
     expect(() => buildPushConfig({ ...env, N4_PUSH_DATA_ACTIVE_KEY_ID: 'missing' })).toThrow('push_invalid_keyring');
     expect(() => buildPushConfig({ ...env, N4_PUSH_DATA_KEYRING: '{}' })).toThrow();
     for (const subject of ['https://[', 'https://user:password@example.test', 'mailto:missing', 'https://example.test/?secret=yes']) expect(() => buildPushConfig({ ...env, N4_PUSH_SUBJECT: subject })).toThrow('push_invalid_subject');
