@@ -38,3 +38,9 @@
 напоминаний; размещение отправителя и схемы данных требуют отдельного решения до IMPLEMENT.
 Имеющиеся manifest/PNG-иконки не выдаются за готовую push-интеграцию.
 Источник требований: `docs/features/pwa-install-and-reminders/01_specification.md`.
+
+## Runtime handoff, 2026-12-09
+
+Отдельно авторизован docs-only runtime PLAN в change `pwa-reminders-runtime` и
+`docs/features/pwa-reminders-runtime/`. Этот design change и прежний validation report
+сохранены с исходным scope. Новый план не наследует READY и не означает IMPLEMENT/отправки.

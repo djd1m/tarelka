@@ -21,3 +21,10 @@
 
 Подтверждение email через Resend остаётся отдельной backlog-задачей. Никакая строка
 этого списка не означает, что пользователь уже выдал разрешение или приложение отправляет push.
+
+## Runtime plan handoff, 2026-12-09
+
+Авторизован отдельный runtime PLAN: `../pwa-reminders-runtime/tasks.md`. Подготовлены API/
+schema/identity/locks/sender/retention решения, но независимый runtime VALIDATE и реализация
+ещё pending. Поэтому пункты2 этого design ledger остаются unchecked; прежний design READY
+не закрывает runtime. Подробный исполняемый backlog теперь ведётся новым change.
