@@ -105,6 +105,24 @@ merchant credentials, real endpoint or live provider was used. Node22 was select
 | Exact-proof retirement mutation |Behavioral RED on the two new barriers, restored5probes GREEN and source SHA equal; retirement-mutation.json and red/restored logs. No mutated runtime source is committed. |
 | Current scoped pipeline/report contracts |Official immutable p-replicator1.13.2 four gates, current canonical review contract, OpenSpec strict noninteractive and DZ static checks recorded in checks.json with exact argv/exit/log/input hashes. These validate metadata/layout, not physical delivery. |
 
+## Final test-fixture correction
+
+After the preceding checks, the coordinator supplied test/doc-only63230fb. Its synthetic P-256
+helper now left-pads an OpenSSL private scalar to the canonical32bytes; production key validation
+is unchanged. This reviewer inspected/adopted that patch and reran the original3probes, new2actual
+admission barriers and2foreign-proof FK cases:7passed, exit0, canonical-fixture-final.log. The
+broader168PG/1026unit/build/type/lint/browser results above preceded this fixture-only adjustment
+and remain evidence for the same unchanged product runtime; they are not falsely described as a
+new full-suite execution. The partner test adjustment and rollout notes belong to the separate
+coordinator/financial scope.
+
+One preceding fixture replay was NOT executed correctly: a cherry-pick modify/delete conflict on
+the coordinator's newer operations note prevented the chained test environment load, and the next
+shell line ran with host Node18/no DATABASE_URL. It failed before meaningful tests, was retained as
+canonical-fixture-unconfigured-attempt.log and is excluded from all passing counts. The conflict was
+resolved by retaining the exact coordinator note, then the explicit protected test environment and
+Node22 were loaded for the successful7case run. No product behavior or strict key guard was relaxed.
+
 ## Reviewed boundaries and residual limits
 
 Read current specification, validation, SPARC algorithms/architecture/refinement/completion,
