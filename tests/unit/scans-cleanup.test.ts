@@ -21,6 +21,9 @@ it('preserves replay, quota and database responses when rollback cleanup fails',
     const client = {
       query: async (sql: string) => {
         events.push(sql.trim());
+        if (sql.includes('SELECT account_id FROM device_session')) {
+          return { rows: [{ account_id: null }], rowCount: 1 };
+        }
         if (sql.includes('INSERT INTO photo')) {
           if (mode === 'database') throw new Error('database fixture failure');
           return { rows: [{ id: randomUUID() }], rowCount: 1 };
