@@ -25,17 +25,17 @@ Author changes are awaiting independent acceptance; no item above clears the fro
 ## 3. IMPLEMENT — только после2
 
 - [x] 3.1 R1 public SW/install/icon и R2 state/API/schema в раздельных файлах/receipts.
-- [ ] 3.2 R3 actual caller refactor email/store, auth-email, auth-telegram, browser challenge/finish, account-delete/erasure BEFORE central hook; preserve proof/replay/budget/rollback and creation exception from03.
+- [x] 3.2 R3 actual caller refactor email/store, auth-email, auth-telegram, browser challenge/finish, account-delete/erasure BEFORE central hook; preserve proof/replay/budget/rollback and creation exception from03.
 - [x] 3.3 R4 local-time queue и настоящий encrypted WebPush sender CODE, disabled/live selector plus locally injected NODE_ENV=test fixture constructor.
 - [x] 3.4 R5 optional preferences/current budget/meal question и native API stubbed browser QA.
 - [x] 3.5 R6 single-writer wiring/CSP/config/compose/logs/package lock, mode disabled.
-- [ ] 3.6 Run isolated PostgreSQL concurrency, localTLS transport, cache/identity/browser/negative guards.
+- [x] 3.6 Run isolated PostgreSQL concurrency, localTLS transport, cache/identity/browser/negative guards.
 
 ## 4. REVIEW / code readiness
 
-- [ ] 4.1 R7 независимый review на финальном commit/hash,10AC evidence, blockers закрыты.
-- [ ] 4.2 Интегрированные tests/lint/typecheck/build и rollout/killSW/cleanup rollback rehearsal.
-- [ ] 4.3 Code-ready только по реальным результатам; live delivery отдельно unverified.
+- [x] 4.1 R7 независимый review на финальном commit/hash,10AC evidence, blockers закрыты.
+- [x] 4.2 Интегрированные tests/lint/typecheck/build и rollout/killSW/cleanup rollback rehearsal.
+- [x] 4.3 Code-ready только по реальным результатам; live delivery отдельно unverified.
 
 ## 5. Отдельная live activation — не в текущем PLAN
 
@@ -62,3 +62,5 @@ actual final main after fresh VALIDATE, preserving root-owned03a3794 dependency 
 ## Current implementation checkpoint —9Dec
 
 Fresh requirements validation is accepted for specification SHA256 `ebb2521d3b1ebb95b5f7207cdb6122dbbe8d843d30f35afb076c2996cfbf9579`. R1–R6 source and scoped evidence are integrated. The initial runtime REVIEW found three actual identity/replacement failures; its negative report is preserved. R3 additional proof/recovery fixes and023 single-active binding constraints are under fresh implementation and independent follow-up. REVIEW, final release and physical device/live activation remain unchecked. Previous dated PLAN-only statements above describe their historical phase, not current runtime absence.
+
+Final9Dec acceptance: runtime6ff6045, original negative report archived byte-identically, fresh canonical R7 accepts10/10AC within initial push-disabled code scope. Both missing-session admission orders and original3failures red→green, independently168PG/TLS and fresh builtNext/retirement verified. Root final234PG/TLS and all3images passed. Actual rollout/public smoke remains separately recorded; A1 live activation above is still unchecked.

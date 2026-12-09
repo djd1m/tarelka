@@ -1,15 +1,20 @@
 # PWA runtime — dispatch, gates and operational handoff
 
-**IMPLEMENT candidate R0–R6, independent code REVIEW pending.** Current specification
+**Code independently accepted for initial push-disabled release.** Current specification
 SHA256 `ebb2521d3b1ebb95b5f7207cdb6122dbbe8d843d30f35afb076c2996cfbf9579`
-has fresh requirements READYb9672aa (integratedbdc4e9a). Historical validation
-archives preserve their old scope. Accepted implementation receipts were consumed
-before each merge: R1aa2d871, R2source1a309e4/reportda19f64, R4ab5ac48,
-R5source5946aab. Root R3c499963 and R6 wiring integrate actual final identity,
-proof privacy and configuration seams. Unit implementation reports document exact
-commands and limits. Production remains009051d; no PWA subscription/live delivery
-or new migration has been published by this checkpoint. The original dispatch/
-release plan below is retained as operational context, not a fictional completion.
+has fresh requirements validation and a corrected-source R7 review with all10 local-code AC met.
+Reviewed immutable runtime is `6ff6045c056ee1c8a484d45171b612a44ea244f2`.
+The original negative review remains byte-identical in `review-initial-b1872dd.md`;
+`review-report.md` records the new judgment and actual red→green closure. All assigned
+terminal receipts were checked and consumed before integration. Migration023 enforces
+one active installation per device session, with exact foreign-proof retirement and
+retained replacement admission limits. Independent168PG/TLS,1026unit/two existing
+FDC skips, all5build/type/lint, fresh builtNext/CSP and same-URL worker retirement
+checks passed in their documented scopes. Root combined24-file234PG/TLS and final
+actual Next/API/PG four-profile purchase/refund checks also passed. Physical iPhone,
+native OS delivery and enabled push remain unverified. Production rollout is recorded
+separately in `docs/operations/pwa-payments-release-2026-12-09.md`; code acceptance
+alone does not assert deployment. The original plan below is retained as context.
 
 ## Pre-dispatch contract
 
@@ -95,13 +100,13 @@ counted as a pass. Full semantic review and final source revision are pending R7
 ### Pre-Deployment checklist — all pending implementation
 
 - [x] Fresh independent requirements validation on current ebb2521d spec; prior reports remain historical.
-- [ ] All tests appropriate to integrated diff pass; lint/typecheck/build pass Node22.
-- [ ] Real PostgreSQL concurrency and seeded negative guard trials pass and restore source.
-- [ ] Endpoint policy/keys scoped to api only; security review complete.
-- [ ] Built browser SW deny/cache/update behavior and user choice flows pass.
-- [ ] No production subscription or job created by test/seed/migration; initial mode disabled.
-- [ ] Docs actual test coverage, release runbook and rollback rehearsal updated on final commit.
-- [ ] Physical delivery remains separately labelled unverified until A1.
+- [x] All tests appropriate to integrated diff pass; lint/typecheck/build pass Node22.
+- [x] Real PostgreSQL concurrency and seeded negative guard trials pass and restore source.
+- [x] Endpoint policy/keys scoped to api only; security review complete.
+- [x] Built browser SW deny/cache/update behavior and user choice flows pass.
+- [x] No production subscription or job created by test/seed/migration; initial mode disabled.
+- [x] Docs actual test coverage, release runbook and rollback rehearsal updated on final commit.
+- [x] Physical delivery remains separately labelled unverified until A1.
 
 ### Deployment Sequence
 

@@ -11,6 +11,8 @@
 - [x] Implement P3 snapshot/recovery/application/refund-review/held-payout paths with real PG races.
 - [x] Implement P4 billing contact, exact return states, manual renewal and bounded owner review UI; review mobile/desktop preview.
 - [x] Integration owner removes background create, wires GET-only reconciliation, erasure and shared configuration; keeps fake externally disabled until activation evidence.
-- [ ] Run required targeted/full tests, mutation red/restored-green, lint/typecheck/build and deployment seams.
-- [ ] Complete independent code/security review and QE; root verifies every terminal file receipt.
+- [x] Run required targeted/full tests, mutation red/restored-green, lint/typecheck/build and deployment seams.
+- [x] Complete independent code/security review and QE; root verifies every terminal file receipt.
 - [ ] Separate root-owned release/activation unit verifies target merchant/fiscalization and actual receipt/callback evidence within owner authorization; no real-money action is performed by this plan.
+
+Reviewed immutable runtime6ff6045: independent75PG/nativeHTTP with all6AC met, root234combinedPG/TLS,1026unit/two existingFDCskips, type/lint and3images passed. Paymentmode staysfake. Separate merchant activation/fiscal/callback evidence is still unverified; owner is awaiting their own credentials.
