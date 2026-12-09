@@ -5,7 +5,7 @@ export function SiteFooter() {
     <footer className="site-footer">
       <span>Тарелка</span>
       <LegalLinks />
-      <a href="mailto:vs.solod@yandex.ru">Связаться с поддержкой</a>
+      <a href="/support" target="_blank" rel="noopener noreferrer">Связаться с поддержкой</a>
       <details className="site-footer__details">
         <summary>Реквизиты</summary>
         <div>

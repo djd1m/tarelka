@@ -17,6 +17,20 @@
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
 
+/** Public support entry point; no bot token or application/session data is sent. */
+export function loadSupportTelegramBotUrl(env: EnvSource = process.env): string | undefined {
+  const raw = env.SUPPORT_TELEGRAM_BOT_URL?.trim();
+  if (!raw) return undefined;
+  let url: URL;
+  try { url = new URL(raw); }
+  catch { throw new Error('SUPPORT_TELEGRAM_BOT_URL должен быть HTTPS-ссылкой на бота Telegram'); }
+  const username = /^\/([A-Za-z][A-Za-z0-9_]{4,31})\/?$/.exec(url.pathname)?.[1];
+  if (url.protocol !== 'https:' || url.hostname !== 't.me' || url.port !== '' || url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '' || !username || !/bot$/i.test(username)) {
+    throw new Error('SUPPORT_TELEGRAM_BOT_URL должен указывать на одного бота в https://t.me/ без параметров');
+  }
+  return `https://t.me/${username}`;
+}
+
 export interface WebConfig {
   readonly apiInternalUrl: string;
   /** Цена подписки в КОПЕЙКАХ и потолки — показываются на экране Pro. Секретом не являются,
