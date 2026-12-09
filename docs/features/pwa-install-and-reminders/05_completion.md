@@ -40,3 +40,18 @@ subscription confirmed/revoked, send attempt/provider result, expired/duplicate 
 from push. Provider acceptance is not proof of display/read. No new analytics exists yet.
 Keep endpoint/payload/user-food content out of ordinary logs. Dev/QA/operations receive the
 future contract, fake transport/device plan, rollout and disable procedure before release.
+
+
+## Design handoff — 2026-12-09
+
+CJM/research and fifteen interactive mockup states are ready in
+`docs/mockups/pwa-2026-12-09/`. Independent requirements validation is READY for design
+(base88.3/100, eight named criteria); this is not runtime implementation approval.
+The mockup author checked60 screen/viewport profiles and9 interaction flows.
+An independent reviewer additionally checked critical Chromium320/WebKit375 paths,
+neutral/unknown/zero/Pro notifications, refusal, timezone/quiet hours, optional email
+and zero real permission/API calls. Review: `docs/mockups/pwa-2026-12-09/independent-review.md`.
+
+Owner selection of icon/CJM/reminder policy remains pending. All production service-worker,
+push sender/subscription, device proof and email-verification work remains unimplemented.
+Related email task: `docs/backlog/pwa-email-verification-resend.md`.
