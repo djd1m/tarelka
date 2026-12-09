@@ -68,6 +68,8 @@ function dateLabel(iso: string): string {
 
 export default function CabinetPage(): React.JSX.Element {
   const generation = useRef(0);
+  const selectedWindow = useRef<DashboardWindow>('week');
+  const dashboardRequest = useRef(0);
   const actorKey = useRef<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -105,12 +107,15 @@ export default function CabinetPage(): React.JSX.Element {
 
   const loadDashboard = useCallback(async (w: DashboardWindow): Promise<void> => {
     const version = generation.current;
+    const request = ++dashboardRequest.current;
+    const isCurrent = (): boolean => version === generation.current
+      && request === dashboardRequest.current && w === selectedWindow.current;
     setDashboard({ kind: 'loading' });
     try {
       const result = await parseCabinetResponse<Dashboard>(await getWithSession(buildDashboardUrl(w)));
-      if (version === generation.current) setDashboard(result);
+      if (isCurrent()) setDashboard(result);
     } catch {
-      if (version === generation.current) setDashboard({ kind: 'error', message: 'Нет соединения.' });
+      if (isCurrent()) setDashboard({ kind: 'error', message: 'Нет соединения.' });
     }
   }, []);
 
@@ -127,6 +132,7 @@ export default function CabinetPage(): React.JSX.Element {
   useEffect(() => {
     const clear = (): void => {
       generation.current += 1;
+      dashboardRequest.current += 1;
       setPartner({ kind: 'loading' }); setDashboard({ kind: 'loading' }); setOwner({ kind: 'loading' });
       setNotifications([]); setHistoryError(''); setHistoryLoading(false);
     };
@@ -136,7 +142,7 @@ export default function CabinetPage(): React.JSX.Element {
       void (async () => {
         await loadPartner();
         if (version !== generation.current) return;
-        await Promise.all([loadDashboard('week'), loadOwner()]);
+        await Promise.all([loadDashboard(selectedWindow.current), loadOwner()]);
         const news = await fetchNotifications();
         if (version === generation.current) setNotifications(news);
       })();
@@ -155,6 +161,7 @@ export default function CabinetPage(): React.JSX.Element {
   }, [loadPartner, loadDashboard, loadOwner]);
 
   const onWindow = (w: DashboardWindow): void => {
+    selectedWindow.current = w;
     setWindow(w);
     void loadDashboard(w);
   };

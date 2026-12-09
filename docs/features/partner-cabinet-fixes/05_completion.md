@@ -48,7 +48,7 @@ owner policy404, partner401 и notifications GET200/empty остаются пр�
 | AC-partner-cabinet-fixes-2 | tests/integration/partner-cabinet-fixes.test.ts | AC1 AC2 own links active blocked empty and inactive actor remain private |
 | AC-partner-cabinet-fixes-3 | tests/integration/partner-cabinet-fixes.test.ts | AC3 accepted deeplink emits one prospective visit under competing retries |
 | AC-partner-cabinet-fixes-4 | tests/integration/partner-cabinet-fixes.test.ts | AC4 parallel actual enqueue emits one attributed install and retry does not duplicate |
-| AC-partner-cabinet-fixes-5 | tests/integration/partner-cabinet-fixes.test.ts | AC5 new visits preserve legacy counters rolling windows and denominator thresholds |
+| AC-partner-cabinet-fixes-5 | tests/browser/partner-cabinet-period.mjs | day20 survives blur/focus |
 | AC-partner-cabinet-fixes-6 | tests/integration/partner-cabinet-fixes.test.ts | AC6 full ledger oracle includes old debt and inclusive Moscow payout maturity |
 | AC-partner-cabinet-fixes-7 | tests/integration/partner-cabinet-fixes.test.ts | AC7 lossless keyset visits 205 equal-time ids once and hostile foreign cursors stay scoped |
 | AC-partner-cabinet-fixes-8 | tests/integration/partner-cabinet-fixes.test.ts | AC8 account partner survives late code new session and canceled expired refund return |
@@ -113,3 +113,19 @@ fail-closed503 ДО BEGIN/write (provider повторит доставку), п
 разрешённая проверка стенда и operational release. Без этого результат не объявляется production-ready.
 Историческая неизвестная атрибуция остаётся неизвестной, legacy_unresolved не разрешается автоматически;
 отдельный reconciliation процесс/owner operations этим изменением не создаются.
+
+## Исправление P2 независимого review — период при возвращении в кабинет
+
+На `29f7e63` независимый reviewer доказал: выбран day, действительное значение20; focus refresh
+запрашивал week и показывал30 под выделенным day. Исправлен только UI: выбранное окно хранится
+в синхронном ref, refresh после await использует его актуальное значение. Dashboard success/error
+принимаются только при совпадении actor generation, последнего request sequence и выбранного окна;
+это закрывает также day→all и all→day→all с поздними ответами. Backend/миграция/ledger не менялись.
+
+`tests/browser/partner-cabinet-period.mjs` на реальном source API/тестовой PG и production web artifact:
+до исправления actual window=week вместо day → exit1. После: desktop1280/mobile390 PASS для
+ day20/all40 через blur/focus, all40 через storage/visibility, задержанного day20 против all40,
+старого all40 против нового all45 после day/all переключения и старого A45 против B2.
+Typecheck/lint, пять affected cabinet-request unit cases и web build PASS. Accepted17 PG backend
+cases и весь прежний73-case regression для этого UI-only исправления не повторялись.
+Авторский targeted результат не заменяет свежий независимый повтор P2 и итоговую приёмку root.
