@@ -11,6 +11,8 @@ export function TelegramLoginButton({ botDeepLink, nonce }: { readonly botDeepLi
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
+  const completion = useRef<AbortController | null>(null);
+  useEffect(() => () => { generation.current++; completion.current?.abort(); }, []);
   useEffect(() => {
     setMiniApp(isTelegramMiniApp(window.Telegram?.WebApp));
     setLoaded(window.Telegram?.Login !== undefined);
@@ -39,9 +41,11 @@ export function TelegramLoginButton({ botDeepLink, nonce }: { readonly botDeepLi
       // Open the popup in the click itself: fetching the challenge here loses user activation.
       const call = window.Telegram.Login.auth({ bot_id: challenge.client_id, lang: 'ru' }, (result) => {
         if (attempt !== generation.current) return;
-        void completeTelegramBrowserLogin(result, challenge.nonce).then((success) => {
+        const controller = new AbortController();
+        completion.current = controller;
+        void completeTelegramBrowserLogin(result, challenge.nonce, controller.signal).then((success) => {
           if (attempt !== generation.current) return;
-          if (success) window.location.reload();
+          if (success) window.location.assign('/');
           else { setWaiting(false); setError('Вход не подтверждён. Разрешите вход в окне Telegram и попробуйте ещё раз.'); void prepare(); }
         }).catch(() => { if (attempt !== generation.current) return; setWaiting(false); setError('Не удалось завершить вход. Проверьте соединение и попробуйте ещё раз.'); void prepare(); });
       });

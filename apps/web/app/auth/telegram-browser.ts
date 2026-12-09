@@ -12,8 +12,8 @@ export async function prepareTelegramLogin(signal?: AbortSignal): Promise<Telegr
   if (!response.ok || !data || typeof data !== 'object' || !('nonce' in data) || typeof data.nonce !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.nonce) || !('client_id' in data) || typeof data.client_id !== 'number' || !Number.isSafeInteger(data.client_id) || data.client_id <= 0 || !('expires_at' in data) || typeof data.expires_at !== 'string' || !Number.isFinite(Date.parse(data.expires_at))) throw new Error('Вход через Telegram временно недоступен. Попробуйте позже.');
   return { nonce: data.nonce, client_id: data.client_id, expires_at: data.expires_at };
 }
-export async function completeTelegramBrowserLogin(result: unknown, nonce: string): Promise<boolean> {
+export async function completeTelegramBrowserLogin(result: unknown, nonce: string, signal?: AbortSignal): Promise<boolean> {
   if (!result || typeof result !== 'object' || !('hash' in result) || typeof result.hash !== 'string') return false;
-  const response = await fetch('/api/v1/auth/telegram/browser', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ widget_user: result, nonce }) });
+  const response = await fetch('/api/v1/auth/telegram/browser', { method: 'POST', credentials: 'same-origin', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ widget_user: result, nonce }) });
   return response.ok;
 }

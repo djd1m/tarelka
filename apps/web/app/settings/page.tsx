@@ -8,8 +8,7 @@
 // а не подставляется «наверное, тем самым» (`silent-fallbacks.md`).
 
 import { loadWebConfig } from '../../env';
-import { TelegramLoginButton } from './telegram-login-button';
-import { EmailAuth } from './email-auth';
+import { SettingsAuth } from './settings-auth';
 import { DeleteDataScreen } from './delete-data';
 import { headers } from 'next/headers';
 
@@ -21,14 +20,13 @@ export default async function SettingsPage() {
   // Mini App uses TelegramAutoLogin; ordinary browsers use the explicit Widget button.
   return (
     <main className="page">
+      <nav className="legal-page__navigation" aria-label="разделы">
+        <a href="/">Распознать еду</a>
+        <a href="/diary">Дневник</a>
+      </nav>
       <h1>Настройки</h1>
       {/* OWN-012: PWA — первый приоритет: вход по почте — основной, Telegram — вторая очередь. */}
-      <div className="settings__section">
-        <EmailAuth />
-      </div>
-      <div className="settings__section">
-        <TelegramLoginButton botDeepLink={`https://t.me/${config.telegramBotUsername}`} nonce={nonce} />
-      </div>
+      <SettingsAuth botDeepLink={`https://t.me/${config.telegramBotUsername}`} nonce={nonce} />
       <div className="settings__section">
         <a className="btn btn--ghost btn--wide" href="/cabinet">
           Кабинет партнёра и владельца

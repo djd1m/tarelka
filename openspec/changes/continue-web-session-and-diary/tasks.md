@@ -1,0 +1,7 @@
+- [x] Diagnose browser continuation, Telegram menu URL and diary data path.
+- [x] Implement and review settings state/navigation, same-tab continuation and stale callback cleanup.
+- [x] Verify browser continuation in Chromium/WebKit, email/logout interaction and mobile layout.
+- [x] Update and verify Telegram default menu URL.
+- [ ] Integrate and verify selected-day race/empty-state clarification.
+- [ ] Integrate and verify authenticated scan/result/photo ownership and scoped repair.
+- [ ] Publish, run public checks and record remaining limits.
