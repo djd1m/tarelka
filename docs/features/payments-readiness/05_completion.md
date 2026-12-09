@@ -1,6 +1,6 @@
 # Payments readiness — completion and release plan
 
-Status: revised PLAN only, addressing independent NEEDS WORK findings V-PAY-01/02/03. The original validator report remains unmodified and does not become READY; a fresh independent report must evaluate this new specification SHA. No product implementation, database migration execution, provider call, email, deployment or real-money action is claimed. Baseline ede56e05eddf29b82c282a421b91cd9b8caf6054. Author self-check evidence is private; independent VALIDATE/IMPLEMENT/REVIEW are still required.
+Status: integrated IMPLEMENT candidate; independent final REVIEW is in progress. Fresh requirements revalidation is READY for specification SHA256 `6987d7a5bd29af9259b463a28c2126b2024b3d5f2a9f6f381491d62fc2b0aa3d`; original negative reports remain historical. P1 schema/domain, P2 provider, P3 money writers and P4 purchase/review UI are integrated. Owner review is mounted only in the existing authorized owner pane. The obsolete background payment-creation loop is being replaced by bounded GET-only reconciliation before release. No real merchant request, charge, refund, payout, email or production migration is claimed by this candidate. Merchant credentials are still awaited from the owner.
 
 ## Delivery sequence and exit gates
 
@@ -38,13 +38,21 @@ PII-free counters: create_outcome unknown/rejected, identity_conflict, stale_unb
 
 ## Criterion coverage
 
-| Criterion | Test file | Test title / evidence required |
+| Criterion | Test file | Test title |
 |---|---|---|
-| AC-payments-readiness-1 | tests/unit/payments-readiness-config.test.ts | explicit fiscal profile controls provider request |
-| AC-payments-readiness-2 | tests/integration/payments-readiness-checkout.test.ts | TG billing contact and immutable retry race |
-| AC-payments-readiness-3 | tests/integration/payments-readiness-application.test.ts | verified identity grants once with exact owned state |
-| AC-payments-readiness-4 | tests/concurrency/payments-readiness-refunds.test.ts | partial and full refunds preserve unrelated rights |
-| AC-payments-readiness-5 | tests/browser/payments-readiness.test.ts | manual renewal and unknown outcome network flow |
-| AC-payments-readiness-6 | tests/concurrency/payments-readiness-review.test.ts | versioned review hold payout erase serialization |
+| AC-payments-readiness-1 | tests/unit/payments-readiness-provider.test.ts | freezes exact cents, own intent return and one full-payment service receipt without altering email identity |
+| AC-payments-readiness-2 | tests/integration/payments-readiness-writers.test.ts | TG billing contact creates one immutable purchase and completed fake checkout with no auth mutation |
+| AC-payments-readiness-3 | tests/integration/payments-readiness-writers.test.ts | amount mismatch blocks rights while unknown fee grants once with NULL facts and independent receipt state |
+| AC-payments-readiness-4 | tests/integration/payments-readiness-writers.test.ts | 100+200+700 exact refunds stay held without automatic revoke/clawback; owner decisions append bounded deltas |
+| AC-payments-readiness-5 | tests/unit/payments-readiness-ui.test.tsx | polls only the exact owned intent at most20 times and stops on a verified terminal state |
+| AC-payments-readiness-6 | tests/integration/payments-readiness-native-writers.test.ts | admission first permits its one original-budget POST but late success cannot restore contact, rights or redirect |
 
-These are planned titles; all runtime results remain NOT RUN. Author plan gates: packaged traceability on regular-copy scoped view, OpenSpec strict, dz skills static verification and challenge brief. See private terminal plan receipt for actual command results and exact revision/SHA. Do not create a forged independent validation-report or mark implementation/roadmap done from this plan.
+These are actual executable files and literal titles, with companion concurrency, native transport and browser evidence. They are a coverage map, not an independent all-criteria acceptance declaration. Unit/PG tests of the provider use synthetic credentials and local controlled transport only.
+
+## Integrated candidate evidence
+
+On integrated `4ebe633`, root ran the full default unit suite: 1024 passed and two existing FDC-dump skips; full typecheck, lint and all five ordered workspace builds passed. A private HTTPS browser run used the actual built Next frontend, native HTTP Fastify API and isolated real PostgreSQL, with the explicit fake payment provider. Four profiles (Chromium375/1280 and WebKit320/375) exercised explicit receipt contact, completed200 checkout, exact owned return, a partial refund, owner resolution and hidden owner panel for another account. No API responses were mocked in this run; there were zero page errors, unexpected external requests or horizontal overflow. The320px screenshot was visually inspected. This is not a physical iPhone or live-provider test.
+
+P3 author delivered162 distinct PG checks including actual lock-order/erase/admission/native-HTTP barriers and tested financial guard mutations. P4 author separately exercised eight HTTPS component profiles and20 boundary scenarios, including pending201, unknown same-key retry, strict redirects, polling caps and preserved microsecond evidence. These counts describe separate executions and are not summed as unique coverage. Fresh independent review, final maintenance integration, PWA identity-fix compatibility checks and deployment remain required.
+
+Private evidence directory: `payments-readiness/` under the session operations record, including `root-integrated-{unit,type,lint,build}.log`, `root-e2e.mts`, `root-e2e/results.json` and scoped author receipts. Logs and synthetic fixture identifiers are not product artifacts. Full object-store erasure suites were not passed here because the isolated S3 fixture is unavailable; injected DB erasure/financial proofs do not establish physical object deletion. The current production application is unchanged by these checks.
