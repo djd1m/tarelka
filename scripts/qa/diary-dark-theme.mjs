@@ -204,7 +204,7 @@ async function runProfile(engineName, width) {
     await page.getByRole('button', { name: 'Сегодня', exact: true }).click(); await waitDay();
     assert.equal(await page.locator('#diary-date').getAttribute('data-date'), today);
     assert(await page.getByRole('button', { name: 'Следующий день', exact: true }).isDisabled());
-    record('SC-DD-3 Latest selected Moscow date wins', { delayedOldResponse: true, futureAndMinGuard: true, todayButton: true });
+    record('SC-DD-3 Latest selected Moscow date wins', { delayedOldResponse: true, futureGuard: true, todayButton: true });
     mode = 'ok';
 
     variant = 'empty'; await reload();
