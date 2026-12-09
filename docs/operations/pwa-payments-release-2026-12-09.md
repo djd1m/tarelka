@@ -1,0 +1,28 @@
+# PWA and manual payment readiness —9Dec2026
+
+Release candidate runtime source: `6ff6045c056ee1c8a484d45171b612a44ea244f2`.
+Current production at this checkpoint remains `009051d` with schema20. This record is updated only after actual rollout and public checks. No live merchant, email or OS delivery is inferred from source tests.
+
+## Compatible rollout boundary
+
+New schema is021 PWA state,022 payment snapshots/dispatch/refunds/resolution,023 one-active-binding-per-device-session. The existing production migration journal is20. The rollout must back up the database/configuration, stop and drain the old API monetary writers and recognizer, apply21–23, compare historical payment/commission totals, then start source-labelled compatible images. The old17→20 release script has already run and must not be reused.
+
+An old automatic renewal/blanket-refund writer must never run against022. Recovery keeps compatible API/schema and financial facts; use a compatible forward correction or disable monetary routes. Do not drop refund/resolution history or silently infer merchant identity for legacy rows. PWA rollback additionally disables/drains the sender and, if retiring installed interception, serves the tested retirement worker at the same `/sw.js` URL. See [PWA runbook](pwa-reminders-runbook.md).
+
+Initial external modes remain payment `fake`, mail `disabled`, push `disabled`. `APP_ORIGIN` stays `https://xn--80aaoue2am.site`. The mounted Caddy policy must preserve upstream proof-route `no-referrer`. Runtime values belong in protected operator files; no secret values are included in source or images. The pending merchant profile is not loaded by the application.
+
+## Candidate implementation and evidence
+
+Manual checkout freezes receipt contact/request/price/period/return URL, checks actual merchant/environment provenance and requires fresh bounded dispatch authority. Billing email is separate from authentication. Partial/full refund facts remain exact; owner decisions apply bounded cumulative access/commission corrections with version and microsecond end checks. The new background loop performs only GETs of known payment IDs, every15minutes, at most20 per pass and4 concurrent, with non-overlap and awaited shutdown. Expired subscriptions alone create no payment.
+
+PWA offers public installation/icons/offline assets and explicit reminder preferences. Permission never starts on mount. A surviving installation cookie authorizes only retirement of its exact old binding when a session is replaced, with no identity/preferences/budget adoption. Same-session replacement preserves daily/category admission limits; independent browser sessions remain independent. Original R7 negative evidence is retained and a fresh independent review is required for acceptance.
+
+On the combined runtime source, full unit1026passed/two existing FDC skips, typecheck and lint passed. Earlier actual built Next/native API/real PostgreSQL HTTPS browser checks covered four Chromium/WebKit profiles, manual fake purchase, exact owned return, partial refund, owner resolution and hidden owner controls for another account, with zero page errors/external requests/overflow. The independent financial reviewer reproduced premature first-paid attribution on a blocked amount mismatch; the correction was tested red→green, including later partner activation and valid purchase, and does not rewrite historical decisions.
+
+Final combined PG/TLS tests, immutable image builds, both independent reviews and rollout/public smoke are pending at this checkpoint. Their actual outcomes will be recorded below. An unavailable isolated MinIO/S3 fixture means no new full physical-object-erasure pass is claimed; financial contact scrub and injected-store DB erasure tests cover different guarantees.
+
+## Activation limits
+
+The owner is awaiting their own YooKassa shop/key from the cashier owners. Real merchant fiscalization/callback/receipt acceptance is unverified. Fiscal code uses the owner-confirmed Clipmkr values: VAT1 (без НДС), service/full_payment, internet=true, with no donor merchant credentials. Real payments stay disabled until a separately recorded merchant readiness check.
+
+Resend sending domain/From/key/HMAC are unavailable. New email registration stays proof-first and unavailable while sending is disabled; existing email/Telegram login and anonymous use remain available. Physical iPhone/native OS permission, push provider delivery and controlled click/disable acceptance are unverified. Browser WebKit/iPhone-UA tests do not establish physical-device delivery. Self-generated WebPush keys are possible; they are not an external merchant-key dependency.

@@ -55,3 +55,11 @@ retirement after reload. An earlier check raced activation and was corrected to
 wait for the actual lifecycle; it is not counted as a pass. A separate local
 derived-image probe verifies the artifact path and node UID1000 without network
 or deployment. Private run evidence is under pwa-runtime/rollback and r6-shell.
+
+The combined release schema also includes023: one active installation per
+server-visible device_session. Keep retained same-session admission facts for
+replacement frequency limits. A foreign surviving installation cookie proves
+only the exact old binding's retirement; it cannot adopt identity, preferences,
+endpoint or budget. Keep this recovery and all caller-level rollback semantics
+when deploying or rolling forward. See [combined rollout record](pwa-payments-release-2026-12-09.md)
+for the20→23 compatibility boundary and the independent review outcome.
