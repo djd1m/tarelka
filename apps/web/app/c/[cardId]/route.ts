@@ -82,6 +82,8 @@ export async function GET(_request: Request, context: { params: Promise<{ cardId
   const sourceLabel = escapeHtml(payload.data.source_label);
   const imagePath = `/c/${encodeURIComponent(cardId)}/image`;
 
+  // The composed JPEG already contains the dish/source/brand footer; retain its
+  // description in alt rather than rendering the same caption again below it.
   const html = `<!doctype html>
 <html lang="ru">
 <head>
@@ -96,11 +98,8 @@ export async function GET(_request: Request, context: { params: Promise<{ cardId
 <body>
   <main class="card">
     <div class="card__photo">
-      <img src="${imagePath}" alt="${dishName}" width="1080" height="1920">
+      <img src="${imagePath}" alt="${dishName}. ${sourceLabel}. Тарелка." width="1080" height="1920">
     </div>
-    <p class="card__name">${dishName}</p>
-    <p class="card__source">${sourceLabel}</p>
-    <p class="card__brand">Тарелка</p>
   </main>
 </body>
 </html>`;
