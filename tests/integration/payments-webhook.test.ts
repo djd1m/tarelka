@@ -3,16 +3,16 @@
 // На НАСТОЯЩЕЙ базе (`n4_test`, DEC-A-056): проверяются уникальный индекс, транзакция и
 // поведение под повтором — ровно то, чего у мока нет.
 
-import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { createLogger } from '@n4/shared';
 import { buildServer } from '../../apps/api/src/server.js';
 import { createFakePaymentProvider, type FakePaymentProvider } from '../../apps/api/src/payments/fake.js';
-import { generateSessionToken, hashSessionToken, SESSION_COOKIE_NAME } from '../../apps/api/src/session/create-device-session.js';
+import { generateSessionToken, hashSessionToken } from '../../apps/api/src/session/create-device-session.js';
 import { migratedPool, truncateAll } from '../helpers/db.js';
 import { testScanApiConfig } from '../helpers/scan-config.js';
+import { seedKnownPaymentPurchase } from '../helpers/payment-purchase.js';
 
 let pool: DbPool;
 let app: FastifyInstance;
@@ -84,14 +84,8 @@ async function seedPayer(options: { readonly selfReferral?: boolean } = {}): Pro
 }
 
 async function checkout(token: string): Promise<string> {
-  const response = await app.inject({
-    method: 'POST',
-    url: '/api/v1/subscription/checkout',
-    cookies: { [SESSION_COOKIE_NAME]: token },
-    payload: { idempotency_key: randomUUID() },
-  });
-  expect(response.statusCode).toBe(201);
-  return JSON.parse(response.body).data.intent_id as string;
+  const account = (await pool.query<{ account_id: string }>('SELECT account_id FROM device_session WHERE cookie_token_hash=$1', [hashSessionToken(token)])).rows[0]!;
+  return (await seedKnownPaymentPurchase(pool, payments, account.account_id)).id;
 }
 
 async function deliver(body: Uint8Array): Promise<{ statusCode: number; body: string }> {
@@ -147,7 +141,7 @@ describe('вебхук оплаты', () => {
     expect(state.balance).toBe(48_500);
   });
 
-  it('возврат порождает компенсирующую запись, баланс обнуляется, история цела (AC-7)', async () => {
+  it('полный возврат сохраняет историю и доступ до отдельного решения владельца', async () => {
     const payer = await seedPayer();
     const intentId = await checkout(payer.token);
     const payment = await payments.getPaymentByOrder(intentId);
@@ -157,13 +151,14 @@ describe('вебхук оплаты', () => {
     expect((await deliver(payments.notificationFor(payment.id, 'refund_succeeded'))).statusCode).toBe(200);
 
     const state = await counts();
-    expect(state.balance).toBe(0);
+    expect(state.balance).toBe(48_500);
     const entries = await pool.query<{ kind: string }>(`SELECT kind::text AS kind FROM commission_entry ORDER BY created_at`);
-    // ДВЕ записи, а не изменённая одна: леджер только дополняется (ADR-013).
-    expect(entries.rows.map((r) => r.kind)).toEqual(['accrual', 'clawback']);
+    // Факт возврата удерживает комиссию; автоматическое решение за владельца запрещено.
+    expect(entries.rows.map((r) => r.kind)).toEqual(['accrual']);
 
     const subscription = await pool.query<{ status: string }>(`SELECT status::text AS status FROM subscription`);
-    expect(subscription.rows[0]!.status).toBe('expired');
+    expect(subscription.rows[0]!.status).toBe('active');
+    expect((await pool.query('SELECT refund_state,needs_review FROM payment')).rows[0]).toEqual({refund_state:'full',needs_review:true});
   });
 
   it('самореферал не получает комиссии, но платёж принимается (AC-10)', async () => {

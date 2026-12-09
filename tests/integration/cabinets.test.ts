@@ -124,7 +124,7 @@ describe('кабинет владельца', () => {
   it('обычный аккаунт получает 404, а не 403: существование кабинета не подтверждается (AC-18)', async () => {
     const { token } = await seedAccount(2001);
     for (const url of ['/api/v1/admin/overview', '/api/v1/admin/payouts']) {
-      const response = await app.inject({ method: url.endsWith('payouts') ? 'POST' : 'GET', url, cookies: { [SESSION_COOKIE_NAME]: token }, payload: {} });
+      const response = await app.inject({ method: url.endsWith('payouts') ? 'POST' : 'GET', url, headers: { origin: 'https://tarelka.test' }, cookies: { [SESSION_COOKIE_NAME]: token }, payload: {} });
       expect(response.statusCode, url).toBe(404);
     }
   });
@@ -144,7 +144,7 @@ describe('кабинет владельца', () => {
     const { token } = await seedAccount(OWNER_TELEGRAM_ID);
     const partnerId = await seedPartnerWithEntries(null);
     const response = await app.inject({
-      method: 'POST', url: '/api/v1/admin/payouts', cookies: { [SESSION_COOKIE_NAME]: token },
+      method: 'POST', url: '/api/v1/admin/payouts', headers: { origin: 'https://tarelka.test' }, cookies: { [SESSION_COOKIE_NAME]: token },
       payload: { partner_id: partnerId, amount_minor: 81_000, payout_key: '2026-10-05' },
     });
     expect(response.statusCode).toBe(422);
@@ -156,11 +156,11 @@ describe('кабинет владельца', () => {
     const partnerId = await seedPartnerWithEntries(null);
     const payload = { partner_id: partnerId, amount_minor: 48_500, payout_key: '2026-10-05' };
 
-    const first = await app.inject({ method: 'POST', url: '/api/v1/admin/payouts', cookies: { [SESSION_COOKIE_NAME]: token }, payload });
+    const first = await app.inject({ method: 'POST', url: '/api/v1/admin/payouts', headers: { origin: 'https://tarelka.test' }, cookies: { [SESSION_COOKIE_NAME]: token }, payload });
     expect(first.statusCode).toBe(201);
     expect(JSON.parse(first.body).data.available_after_minor).toBe(0);
 
-    const second = await app.inject({ method: 'POST', url: '/api/v1/admin/payouts', cookies: { [SESSION_COOKIE_NAME]: token }, payload });
+    const second = await app.inject({ method: 'POST', url: '/api/v1/admin/payouts', headers: { origin: 'https://tarelka.test' }, cookies: { [SESSION_COOKIE_NAME]: token }, payload });
     expect(second.statusCode).toBe(200);
     expect(JSON.parse(second.body).data.recorded).toBe(false);
 

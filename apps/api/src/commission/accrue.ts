@@ -65,29 +65,4 @@ export async function accrueCommission(client: DbClient, input: AccrueInput): Pr
   return { kind: 'accrued', partnerId: partner.partner_id, amountMinor };
 }
 
-export type ClawbackResult =
-  | { readonly kind: 'clawed_back'; readonly partnerId: string; readonly amountMinor: number }
-  | { readonly kind: 'skipped'; readonly reason: 'no_accrual' | 'already_clawed_back' };
-
-/**
- * Возврат и чарджбэк (ADR-013): КОМПЕНСИРУЮЩАЯ запись, а не правка начисления. Сумма берётся
- * из самого начисления, а не пересчитывается от возвращённого: частичный возврат при
- * пересчёте мог бы дать списание больше начисленного.
- */
-export async function clawbackCommission(client: DbClient, paymentId: string): Promise<ClawbackResult> {
-  const accrual = await client.query<{ partner_id: string; amount_minor: number }>(
-    `SELECT partner_id, amount_minor FROM commission_entry WHERE payment_id = $1 AND kind = 'accrual'`,
-    [paymentId],
-  );
-  const row = accrual.rows[0];
-  if (row === undefined) return { kind: 'skipped', reason: 'no_accrual' };
-
-  const inserted = await client.query<{ id: string }>(
-    `INSERT INTO commission_entry (partner_id, payment_id, kind, amount_minor, available_at)
-     VALUES ($1, $2, 'clawback', $3, now())
-     ON CONFLICT DO NOTHING RETURNING id`,
-    [row.partner_id, paymentId, -row.amount_minor],
-  );
-  if (inserted.rows[0] === undefined) return { kind: 'skipped', reason: 'already_clawed_back' };
-  return { kind: 'clawed_back', partnerId: row.partner_id, amountMinor: -row.amount_minor };
-}
+// Refund adjustments are owner-reviewed cumulative deltas in billing/review.ts.

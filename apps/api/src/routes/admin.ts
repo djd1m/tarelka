@@ -9,10 +9,12 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { DbPool } from '@n4/db';
-import { withTransaction } from '@n4/db';
+import { withTransaction, readPartnerReviewBalance } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
 import { requireSession } from './scans.js';
 import { deliverNotification, notifyPartner, type TelegramSender } from '../notifications/notify.js';
+import { registerRefundReviewRoutes, lockCurrentOwner } from '../billing/review.js';
+import { paymentHttpError, requirePaymentOrigin } from '../billing/http.js';
 
 /**
  * Владельцы продукта. Пусто ЗАКОННО и означает «кабинет закрыт всем» — это самое строгое
@@ -28,6 +30,8 @@ export interface OwnerLists {
 }
 
 export interface AdminDeps extends OwnerLists {
+  readonly appOrigin: string;
+  readonly holdDays: number;
   readonly pool: DbPool;
   readonly logger: Logger;
   /** Отправитель уведомлений наружу; `undefined` — только строка в базе. */
@@ -67,47 +71,60 @@ export async function requireOwner(request: FastifyRequest, deps: { readonly poo
 }
 
 export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void {
+  registerRefundReviewRoutes(app, deps);
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.method === 'POST' && request.routeOptions.url === '/api/v1/admin/payouts') requirePaymentOrigin(request, reply, deps.appOrigin);
+  });
   app.get('/api/v1/admin/overview', async (request: FastifyRequest, reply: FastifyReply) => {
     reply.header('Cache-Control', 'no-store');
     if ((await requireOwner(request, { pool: deps.pool, owners: deps })) === null) return reply.code(404).send(fail('not_found', 'маршрут не найден'));
 
-    const revenue = await deps.pool.query<{ gross: string | null; net: string | null; payments: string }>(
-      `SELECT sum(gross_minor) gross, sum(net_minor) net, count(*) payments FROM payment WHERE status = 'succeeded'`,
-    );
-    const subscriptions = await deps.pool.query<{ status: string; c: string }>(
-      `SELECT status::text AS status, count(*) c FROM subscription GROUP BY status`,
-    );
-    const partners = await deps.pool.query<{ partner_id: string; display_name: string; balance: string; available: string; has_account: boolean }>(
-      `SELECT p.id AS partner_id, p.display_name, (p.account_id IS NOT NULL) AS has_account,
-              coalesce(sum(ce.amount_minor), 0) AS balance,
-              coalesce(sum(ce.amount_minor) FILTER (WHERE ce.amount_minor < 0 OR ce.available_at <= now()), 0) AS available
-       FROM partner p LEFT JOIN commission_entry ce ON ce.partner_id = p.id
-       GROUP BY p.id, p.display_name, p.account_id ORDER BY balance DESC`,
-    );
-    const review = await deps.pool.query<{ c: string }>(`SELECT count(*) c FROM payment WHERE needs_review`);
+    const data = await withTransaction(deps.pool,async db => {
+      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const revenue = await db.query<{ gross: string | null; net: string | null; payments: string }>(
+        `SELECT sum(gross_minor) gross, sum(net_minor) net, count(*) payments FROM payment WHERE status = 'succeeded'`,
+      );
+      const subscriptions = await db.query<{ status: string; c: string }>(
+        `SELECT status::text AS status, count(*) c FROM subscription GROUP BY status`,
+      );
+      const partners = await db.query<{ partner_id: string; display_name: string; balance: string; available: string; has_account: boolean }>(
+        `SELECT p.id AS partner_id, p.display_name, (p.account_id IS NOT NULL) AS has_account,
+                coalesce(sum(ce.amount_minor), 0) AS balance,
+                coalesce(sum(ce.amount_minor) FILTER (WHERE ce.amount_minor < 0 OR ce.available_at <= now()), 0) AS available
+         FROM partner p LEFT JOIN commission_entry ce ON ce.partner_id = p.id
+         GROUP BY p.id, p.display_name, p.account_id ORDER BY balance DESC`,
+      );
+      const review = await db.query<{ c: string }>(`SELECT count(*) c FROM payment WHERE needs_review`);
 
-    return reply.code(200).send(ok({
-      revenue_gross_minor: Number(revenue.rows[0]?.gross ?? 0),
-      revenue_net_minor: Number(revenue.rows[0]?.net ?? 0),
-      payments_count: Number(revenue.rows[0]?.payments ?? 0),
-      subscriptions: Object.fromEntries(subscriptions.rows.map((r) => [r.status, Number(r.c)])),
-      // Платежи, ушедшие в ручной разбор: сумма не совпала с ценой или провайдер не назвал
-      // удержание. Их нельзя не показывать — иначе они тихо копятся.
-      needs_review_count: Number(review.rows[0]?.c ?? 0),
-      partners: partners.rows.map((r) => ({
-        partner_id: r.partner_id,
-        display_name: r.display_name,
-        balance_minor: Number(r.balance),
-        available_minor: Number(r.available),
-        // OWN-012: партнёру без аккаунта владелец выписывает приглашение из кабинета.
-        needs_invite: !r.has_account,
-      })),
-    }));
+      const cutoff = (await db.query<{at: Date}>('SELECT transaction_timestamp() AS at')).rows[0]!.at;
+      const balances = new Map(await Promise.all(partners.rows.map(async p => [p.partner_id, await readPartnerReviewBalance(db,p.partner_id,cutoff)] as const)));
+      return {
+        revenue_gross_minor: Number(revenue.rows[0]?.gross ?? 0),
+        revenue_net_minor: Number(revenue.rows[0]?.net ?? 0),
+        payments_count: Number(revenue.rows[0]?.payments ?? 0),
+        subscriptions: Object.fromEntries(subscriptions.rows.map((r) => [r.status, Number(r.c)])),
+        // Платежи, ушедшие в ручной разбор: сумма не совпала с ценой или провайдер не назвал
+        // удержание. Их нельзя не показывать — иначе они тихо копятся.
+        needs_review_count: Number(review.rows[0]?.c ?? 0),
+        partners: partners.rows.map((r) => ({
+          partner_id: r.partner_id,
+          display_name: r.display_name,
+          balance_minor: Number(r.balance),
+          available_minor: Number(r.available),
+          held_for_review_minor: balances.get(r.partner_id)!.heldForReviewMinor,
+          payable_minor: balances.get(r.partner_id)!.payableMinor,
+          // OWN-012: партнёру без аккаунта владелец выписывает приглашение из кабинета.
+          needs_invite: !r.has_account,
+        })),
+      };
+    });
+    return reply.code(200).send(ok(data));
   });
 
   app.post('/api/v1/admin/payouts', async (request: FastifyRequest<{ Body: PayoutBody }>, reply: FastifyReply) => {
     reply.header('Cache-Control', 'no-store');
-    if ((await requireOwner(request, { pool: deps.pool, owners: deps })) === null) return reply.code(404).send(fail('not_found', 'маршрут не найден'));
+    const owner = await requireOwner(request, { pool: deps.pool, owners: deps });
+    if (owner === null) return reply.code(404).send(fail('not_found', 'маршрут не найден'));
 
     const body = request.body ?? {};
     const partnerId = typeof body.partner_id === 'string' ? body.partner_id : '';
@@ -122,6 +139,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void
 
     try {
       const outcome = await withTransaction(deps.pool, async (client) => {
+        await lockCurrentOwner(client,deps,owner.accountId,owner.accountId,request.cookies.n4_session ?? '');
         // Блокируется СТРОКА ПАРТНЁРА, а не результат суммы: `FOR UPDATE` с агрегатом
         // Postgres не принимает, а блокировка строк леджера не помешала бы появиться НОВОЙ
         // записи между чтением и вставкой. Партнёр — та точка, за которую выплаты этому
@@ -142,12 +160,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void
 
         // Доступное считается ВНУТРИ транзакции: между чтением и записью баланс мог
         // измениться возвратом, и выплата ушла бы сверх доступного.
-        const available = await client.query<{ s: string | null }>(
-          `SELECT sum(amount_minor) s FROM commission_entry
-           WHERE partner_id = $1 AND (amount_minor < 0 OR available_at <= now())`,
-          [partnerId],
-        );
-        const availableMinor = Number(available.rows[0]?.s ?? 0);
+        const availableMinor = (await readPartnerReviewBalance(client,partnerId,new Date())).payableMinor;
         if (amountMinor > availableMinor) {
           return { kind: 'over' as const, availableMinor };
         }
@@ -184,8 +197,8 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void
       }
       return reply.code(201).send(ok({ recorded: true, entry_id: outcome.id, available_after_minor: outcome.availableMinor }));
     } catch (error) {
-      deps.logger.error('payout_failed', { message: (error as Error).message });
-      return reply.code(503).send(fail('dependency_unavailable', 'база данных недоступна'));
+      deps.logger.warn('payout_failed', { reason: 'transaction_refused' });
+      return paymentHttpError(error,reply);
     }
   });
 }

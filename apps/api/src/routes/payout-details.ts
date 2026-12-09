@@ -4,7 +4,7 @@
 // Сделано то, что от договора не зависит: адресат перевода и файл, по которому перевод делается.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { DbPool } from '@n4/db';
+import { withTransaction, readPartnerReviewBalance, type DbPool } from '@n4/db';
 import { fail, ok, previewNextPayout, type Logger } from '@n4/shared';
 import { requireSession } from './scans.js';
 import { requireOwner, type OwnerLists } from './admin.js';
@@ -85,38 +85,36 @@ export function registerPayoutDetailsRoutes(app: FastifyInstance, deps: PayoutDe
     if ((await requireOwner(request, { pool: deps.pool, owners: deps.owners })) === null) {
       return reply.code(404).send(fail('not_found', 'маршрут не найден'));
     }
-    const partners = await deps.pool.query<{
-      id: string; display_name: string; contact: string;
-      payout_method: PayoutMethod | null; payout_phone: string | null; payout_bank: string | null; payout_note: string | null;
-    }>(`SELECT id, display_name, contact, payout_method, payout_phone, payout_bank, payout_note FROM partner ORDER BY display_name`);
+    const rows = await withTransaction(deps.pool,async db => {
+      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const partners = await db.query<{
+        id: string; display_name: string; contact: string;
+        payout_method: PayoutMethod | null; payout_phone: string | null; payout_bank: string | null; payout_note: string | null;
+      }>(`SELECT id, display_name, contact, payout_method, payout_phone, payout_bank, payout_note FROM partner ORDER BY display_name`);
 
-    const now = new Date();
-    const rows: (string | number | null)[][] = [];
-    for (const partner of partners.rows) {
-      const entries = await deps.pool.query<{ kind: string; amount_minor: number; available_at: Date }>(
-        `SELECT kind::text AS kind, amount_minor, available_at FROM commission_entry WHERE partner_id = $1`,
-        [partner.id],
-      );
-      const preview = previewNextPayout(
-        entries.rows.map((e) => ({ kind: e.kind as 'accrual' | 'clawback' | 'payout', amountMinor: e.amount_minor, availableAt: e.available_at })),
-        now,
-      );
-      // Партнёры без денег к выплате в реестр не попадают: строка «0,00 ₽» — работа для глаз.
-      if (preview.dueMinor <= 0) continue;
-      rows.push([
-        partner.display_name,
-        partner.contact,
-        partner.payout_method === 'sbp' ? 'СБП' : partner.payout_method === 'other' ? 'иное' : 'НЕ ЗАДАНЫ',
-        partner.payout_phone ?? '',
-        partner.payout_bank ?? '',
-        partner.payout_note ?? '',
-        rublesCell(preview.dueMinor),
-        moscowDateCell(preview.payoutDate),
-      ]);
-    }
+      const now = (await db.query<{at: Date}>('SELECT transaction_timestamp() AS at')).rows[0]!.at;
+      const rows: (string | number | null)[][] = [];
+      for (const partner of partners.rows) {
+        const payoutDate = previewNextPayout([],now).payoutDate;
+        const available = await readPartnerReviewBalance(db,partner.id,payoutDate);
+        if (available.payableMinor <= 0 && available.heldForReviewMinor <= 0) continue;
+        rows.push([
+          partner.display_name,
+          partner.contact,
+          partner.payout_method === 'sbp' ? 'СБП' : partner.payout_method === 'other' ? 'иное' : 'НЕ ЗАДАНЫ',
+          partner.payout_phone ?? '',
+          partner.payout_bank ?? '',
+          partner.payout_note ?? '',
+          rublesCell(Math.max(0,available.payableMinor)),
+          moscowDateCell(payoutDate),
+          rublesCell(available.heldForReviewMinor),
+        ]);
+      }
+      return rows;
+    });
 
     const csv = csvDocument(
-      ['Партнёр', 'Контакт', 'Способ', 'Телефон СБП', 'Банк', 'Примечание', 'К выплате, ₽', 'Дата выплаты'],
+      ['Партнёр', 'Контакт', 'Способ', 'Телефон СБП', 'Банк', 'Примечание', 'К выплате, ₽', 'Дата выплаты', 'Удержано на разбор, ₽'],
       rows,
     );
     return reply

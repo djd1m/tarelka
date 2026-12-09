@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { DbPool } from '@n4/db';
-import { withTransaction } from '@n4/db';
+import { withTransaction, readPartnerReviewBalance } from '@n4/db';
 import { fail, ok, nextPayoutDate } from '@n4/shared';
 import { activePartnerActor } from '../partner/actor.js';
 import { encodeHistoryCursor, parseHistoryQuery, safeMinor } from '../partner/earnings-cursor.js';
@@ -35,6 +35,7 @@ export function registerEarningsRoute(app: FastifyInstance, deps: EarningsDeps):
           COALESCE(sum(CASE WHEN amount_minor<0 OR available_at<=$2 THEN amount_minor ELSE 0 END),0) AS due_next_payout_minor
           FROM commission_entry WHERE partner_id=$1`, [partner.id, payoutDate])).rows[0]!;
         const totals = Object.fromEntries(Object.entries(sums).map(([k, v]) => [k, safeMinor(v)]));
+        const reviewBalance = await readPartnerReviewBalance(db,partner.id,payoutDate);
         const rows = (await db.query<EntryRow>(`SELECT id,kind::text,amount_minor,available_at,created_at,
           to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
           FROM commission_entry WHERE partner_id=$1
@@ -49,6 +50,8 @@ export function registerEarningsRoute(app: FastifyInstance, deps: EarningsDeps):
         return {
           actor_key: createHash('sha256').update(`cabinet:${accountId}:${partner.id}`).digest('hex'),
           commission_rate_bp: partner.commission_rate_bp, ...totals,
+          held_for_review_minor: reviewBalance.heldForReviewMinor,
+          payable_minor: reviewBalance.payableMinor,
           deferred_to_following_minor: safeMinor(totals.balance_minor! - totals.due_next_payout_minor!),
           next_payout_date: payoutDate.toISOString(),
           referral_links: links.map((l) => ({ ...l, referral_url: `${origin}/r/${encodeURIComponent(l.code)}` })),

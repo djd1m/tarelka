@@ -15,6 +15,7 @@ import { seedAccount, seedPartner, seedPartnerCode } from '../helpers/partner.js
 import { testApiConfig } from '../helpers/config.js';
 import { makeJpegFixture } from '../helpers/image-fixtures.js';
 import { buildMultipartBody } from '../helpers/multipart.js';
+import { seedKnownPaymentPurchase } from '../helpers/payment-purchase.js';
 
 let pool: DbPool, app: FastifyInstance, payments: FakePaymentProvider, jpeg: Buffer;
 const logger = createLogger({ service: 'partner-test', sink: () => {} });
@@ -37,10 +38,11 @@ async function attribute(sessionId: string, codeId: string, status = 'activated'
     VALUES($1,$2,$3,'deeplink') ON CONFLICT(device_session_id) DO UPDATE SET partner_code_id=$2,status=$3`, [sessionId, codeId, status]);
 }
 async function pay(accountId: string, amountMinor = 100000) {
-  const intentId = (await pool.query<{ id: string }>(`INSERT INTO payment_intent(account_id,idempotency_key,price_minor)
-    VALUES($1,$2,100000) RETURNING id`, [accountId, randomUUID()])).rows[0]!.id;
-  const remote = await payments.createPayment({ orderId: intentId, amountMinor, returnUrl: 'https://tarelka.test/pro', description: 'Synthetic test' });
-  return payments.getPaymentByOrder(intentId).then((p) => ({ p, remote }));
+  const { remote } = await seedKnownPaymentPurchase(pool, payments, accountId, 100000, amountMinor);
+  return { p: remote, remote };
+}
+async function endPaidPeriod(accountId: string) {
+  await pool.query("UPDATE subscription SET status='expired',current_period_start=clock_timestamp()-interval '31 days',current_period_end=clock_timestamp()-interval '1 second' WHERE account_id=$1", [accountId]);
 }
 function deliver(id: string) {
   return app.inject({ method: 'POST', url: '/api/v1/webhooks/payments/fake', remoteAddress: '185.71.76.1',
@@ -100,7 +102,7 @@ describe('partner cabinet fixes acceptance', () => {
     const p = await blogger(a.accountId);
     await pool.query(`INSERT INTO commission_entry(partner_id,kind,amount_minor,available_at) VALUES($1,'accrual',10000,now()-interval '30 days')`, [p.partnerId]);
     await pool.query(`INSERT INTO notification(account_id,kind,amount_minor) VALUES($1,'commission_accrued',10000)`, [a.accountId]);
-    const inject = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => app.inject({ method, url, cookies: { n4_session: a.token }, payload });
+    const inject = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => app.inject({ method, url, cookies: { n4_session: a.token }, headers: { origin: 'https://tarelka.test' }, payload });
     const reads = ['/api/v1/admin/overview', '/api/v1/partner/payout-details', '/api/v1/partner/earnings/export',
       '/api/v1/admin/export/commissions', '/api/v1/admin/export/payout-register', '/api/v1/notifications'];
     for (const url of reads) expect((await inject('GET', url)).statusCode, url).toBe(200);
@@ -216,11 +218,13 @@ describe('partner cabinet fixes acceptance', () => {
     await attribute(anotherSession, other.id);
     await pool.query('UPDATE device_session SET account_id=NULL WHERE id=$1', [a.sessionId]);
     for (const status of ['canceled', 'expired']) {
+      await endPaidPeriod(a.accountId);
       await pool.query('UPDATE subscription SET status=$2 WHERE account_id=$1', [a.accountId, status]);
       const next = await pay(a.accountId); expect((await deliver(next.p.id)).statusCode).toBe(200);
     }
     payments.refund(first.p.id);
     await app.inject({ method: 'POST', url: '/api/v1/webhooks/payments/fake', remoteAddress: '185.71.76.1', headers: { 'content-type': 'application/json' }, payload: Buffer.from(payments.notificationFor(first.p.id, 'refund_succeeded')) });
+    await endPaidPeriod(a.accountId);
     const fourth = await pay(a.accountId); await deliver(fourth.p.id);
     expect((await pool.query(`SELECT DISTINCT partner_id FROM commission_entry WHERE kind='accrual'`)).rows).toEqual([{ partner_id: p.partnerId }]);
     expect((await pool.query('SELECT partner_id,decision FROM partner_first_paid_attribution')).rows).toEqual([{ partner_id: p.partnerId, decision: 'fixed' }]);
@@ -228,7 +232,7 @@ describe('partner cabinet fixes acceptance', () => {
 
   it('AC9 first none and reviewed payment freeze decision without inventing accrual', async () => {
     const a = await actor(), p = await blogger(); const first = await pay(a.accountId); await deliver(first.p.id);
-    await attribute(a.sessionId, p.id); const second = await pay(a.accountId); await deliver(second.p.id);
+    await attribute(a.sessionId, p.id); await endPaidPeriod(a.accountId); const second = await pay(a.accountId); await deliver(second.p.id);
     expect((await pool.query('SELECT decision FROM partner_first_paid_attribution WHERE account_id=$1', [a.accountId])).rows[0]!.decision).toBe('none');
     expect((await pool.query('SELECT * FROM commission_entry')).rowCount).toBe(0);
     const b = await actor(); await attribute(b.sessionId, p.id);
@@ -274,13 +278,14 @@ describe('partner cabinet fixes acceptance', () => {
     } finally { await pool.query('DROP TRIGGER qa_cross_notification ON notification; DROP FUNCTION qa_cross_notification()'); }
   });
 
-  it('AC10 inactive paid account fails retryably without reserving event or payment', async () => {
+  it('AC10 verified late payment retains a financial tombstone without access for inactive account', async () => {
     const a = await actor(); const payment = await pay(a.accountId);
     await pool.query(`UPDATE account SET status='erasing' WHERE id=$1`, [a.accountId]);
-    expect((await deliver(payment.p.id)).statusCode).toBe(503);
-    expect((await pool.query('SELECT * FROM payment_event')).rowCount).toBe(0);
-    expect((await pool.query('SELECT * FROM payment')).rowCount).toBe(0);
-    expect((await pool.query('SELECT * FROM partner_first_paid_attribution')).rowCount).toBe(0);
+    expect((await deliver(payment.p.id)).statusCode).toBe(200);
+    expect((await pool.query('SELECT * FROM payment_event')).rowCount).toBe(1);
+    expect((await pool.query('SELECT fulfillment_state,review_reason FROM payment')).rows).toEqual([{fulfillment_state:'blocked',review_reason:'account_inactive'}]);
+    expect((await pool.query('SELECT * FROM subscription')).rowCount).toBe(0);
+    expect((await pool.query('SELECT * FROM commission_entry')).rowCount).toBe(0);
   });
 
   it('AC10 payment progresses while auth erasure holds global scan budget lock', async () => {
@@ -307,8 +312,10 @@ describe('partner cabinet fixes acceptance', () => {
     // Different event ledger identity: an already stored provider payment must still not extend.
     await pool.query('DELETE FROM payment_event'); await deliver(first.p.id);
     expect((await pool.query('SELECT current_period_end FROM subscription')).rows[0]!.current_period_end).toEqual(before);
-    const two = await pay(a.accountId), three = await pay(a.accountId);
-    await Promise.all([deliver(two.p.id), deliver(three.p.id)]);
+    // Manual renewals begin only after the funded period ends; different open
+    // keys are intentionally not allowed to purchase concurrent extra periods.
+    await endPaidPeriod(a.accountId);const two = await pay(a.accountId);await deliver(two.p.id);
+    await endPaidPeriod(a.accountId);const three = await pay(a.accountId);await deliver(three.p.id);
     expect((await pool.query('SELECT * FROM partner_first_paid_attribution')).rowCount).toBe(1);
     expect((await pool.query('SELECT * FROM commission_entry')).rowCount).toBe(3);
     const b = await actor();

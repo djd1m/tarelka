@@ -167,12 +167,16 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     pool: deps.pool,
     payments,
     priceMinor: deps.config.subscription.priceMinor,
+    periodDays: deps.config.subscription.periodDays,
+    holdDays: deps.config.subscription.holdDays,
     appOrigin: deps.config.appOrigin,
     logger: deps.logger,
   });
   registerEarningsRoute(app, { pool: deps.pool, appOrigin: deps.config.appOrigin });
   registerAdminRoutes(app, {
     pool: deps.pool,
+    appOrigin: deps.config.appOrigin,
+    holdDays: deps.config.subscription.holdDays,
     logger: deps.logger,
     ownerTelegramUserIds: deps.ownerTelegramUserIds,
     ownerEmails: deps.ownerEmails,

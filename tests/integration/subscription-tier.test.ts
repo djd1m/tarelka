@@ -97,12 +97,12 @@ describe('resolveTier / hasActiveSubscription', () => {
     const token = generateSessionToken();
     await pool.query(`INSERT INTO device_session (cookie_token_hash, ip_prefix, account_id, anonymous_diary_expires_at) VALUES ($1, '192.0.2.0/24', $2, now() + interval '7 days')`, [hashSessionToken(token), id]);
     const app = buildServer({ pool, config: testScanApiConfig(), logger: createLogger({ service: 'test', sink: () => undefined }), payments: createFakePaymentProvider() });
-    const headers = { cookie: `n4_session=${token}` };
+    const headers = { origin: 'https://tarelka.test',  cookie: `n4_session=${token}` };
     try {
       expect((await app.inject({ method: 'POST', url: '/api/v1/subscription/cancel', headers })).statusCode).toBe(200);
       const me = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers });
       expect(me.json().data.tier).toBe('paid');
-      expect((await app.inject({ method: 'POST', url: '/api/v1/subscription/checkout', headers, payload: { idempotency_key: 'no-double-charge' } })).statusCode).toBe(409);
+      expect((await app.inject({ method: 'POST', url: '/api/v1/subscription/checkout', headers, payload: { idempotency_key: 'no-double-charge', receipt_email: 'fixture@example.test' } })).statusCode).toBe(409);
       expect(Number((await pool.query(`SELECT count(*) FROM payment_intent`)).rows[0]!.count)).toBe(0);
       await pool.query(`UPDATE subscription SET current_period_start = now() - interval '31 days', current_period_end = now() - interval '1 second'`);
       expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers })).json().data.tier).toBe('free');

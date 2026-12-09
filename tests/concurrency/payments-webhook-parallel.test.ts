@@ -6,16 +6,16 @@
 // ключа и обе пишут (`shared-resource-verification.md`). Платёжные системы доставляют
 // событие несколько раз ПО ПОСТРОЕНИЮ, и две попытки приезжают одновременно штатно.
 
-import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { createLogger } from '@n4/shared';
 import { buildServer } from '../../apps/api/src/server.js';
 import { createFakePaymentProvider, type FakePaymentProvider } from '../../apps/api/src/payments/fake.js';
-import { generateSessionToken, hashSessionToken, SESSION_COOKIE_NAME } from '../../apps/api/src/session/create-device-session.js';
+import { generateSessionToken, hashSessionToken } from '../../apps/api/src/session/create-device-session.js';
 import { migratedPool, truncateAll } from '../helpers/db.js';
 import { testScanApiConfig } from '../helpers/scan-config.js';
+import { seedKnownPaymentPurchase } from '../helpers/payment-purchase.js';
 
 const PARALLEL_DELIVERIES = 20;
 const YOOKASSA_IP = '185.71.76.5';
@@ -70,14 +70,7 @@ async function seedPayerAndPay(): Promise<Uint8Array> {
     [session.rows[0]!.id, code.rows[0]!.id],
   );
 
-  const checkout = await app.inject({
-    method: 'POST',
-    url: '/api/v1/subscription/checkout',
-    cookies: { [SESSION_COOKIE_NAME]: token },
-    payload: { idempotency_key: randomUUID() },
-  });
-  const intentId = JSON.parse(checkout.body).data.intent_id as string;
-  const payment = await payments.getPaymentByOrder(intentId);
+  const { remote: payment } = await seedKnownPaymentPurchase(pool, payments, account.rows[0]!.id);
   return payments.notificationFor(payment.id, 'payment_succeeded');
 }
 
