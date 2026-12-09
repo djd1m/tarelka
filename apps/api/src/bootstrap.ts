@@ -10,7 +10,7 @@
 import { ConfigValidationError, createLogger, SERVICE_LOG_FIELDS } from '@n4/shared';
 import { createPool, createPwaDispatchRepository } from '@n4/db';
 import { API_REQUIRED_VARIABLES, loadApiConfig } from './env.js';
-import { startRenewalLoop } from './renewals/loop.js';
+import { startKnownPaymentMaintenance } from './billing/maintenance.js';
 import { selectPaymentProvider } from './payments/select-provider.js';
 import { buildServer } from './server.js';
 import { createPhotoObjectLister } from './photo/storage-object-lister.js';
@@ -72,26 +72,17 @@ async function main(): Promise<void> {
   pool.on('error', (error: Error) => {
     logger.error('pool_client_error', { message: error.message });
   });
-  const app = buildServer({ config, pushConfig, pool, logger });
+  const payments = selectPaymentProvider(config.payments);
+  const app = buildServer({ config, pushConfig, pool, logger, payments });
   const pushLoop = startPwaPushLoop(createPwaPushRuntime({ config: pushConfig, repository: createPwaDispatchRepository(pool) }), {
     onError: () => logger.warn('pwa_push_pass_failed', { route: 'pwa_push' }),
   });
 
-  // Цикл продлений живёт ЗДЕСЬ, а не в recognizer: ключи платёжного провайдера принадлежат
-  // только `api` (`secrets-management.md`). Раз в 15 минут — продление не срочно с точностью
-  // до минуты, а частый проход означал бы постоянные запросы к базе ради пустого результата.
-  const renewalPayments = selectPaymentProvider(config.payments);
-  const renewals = startRenewalLoop(
-    {
-      pool,
-      payments: renewalPayments,
-      priceMinor: config.subscription.priceMinor,
-      appOrigin: config.appOrigin,
-      leaseSeconds: 120,
-      logger,
-    },
-    { intervalMs: 15 * 60 * 1000, batchSize: 50 },
-  );
+  // Только GET уже известных платежей; истёкший период оплачивается вручную.
+  // Один экземпляр адаптера разделяет реальные/fake состояния HTTP и maintenance.
+  const paymentMaintenance = startKnownPaymentMaintenance({
+    pool, payments, holdDays: config.subscription.holdDays, logger,
+  });
 
   // Уборка орфанов бакета (FR-scan-pipeline-14 шаг 12, RV-scan-pipeline-03). Раз в час —
   // порог самих орфанов уже час (`CANON.orphanObjectMaxAgeMs`); реже сироты копились бы
@@ -111,8 +102,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string): void => {
     logger.info('shutdown_started', { signal });
     clearInterval(orphanTimer);
-    renewals.stop();
-    void pushLoop.stop()
+    void Promise.all([paymentMaintenance.stop(),pushLoop.stop()])
       .then(() => app.close())
       .then(() => pool.end())
       .then(() => {
