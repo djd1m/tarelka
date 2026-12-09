@@ -1,0 +1,143 @@
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { DbPool } from '@n4/db';
+import { createLogger } from '@n4/shared';
+import { buildServer } from '../../apps/api/src/server.js';
+import type { PhotoStorage } from '../../apps/api/src/photo/store-original.js';
+import { runErasureJob } from '../../apps/recognizer/src/consent/erasure-job.js';
+import { migratedPool, truncateAll } from '../helpers/db.js';
+import { testApiConfig } from '../helpers/config.js';
+import { buildInitData } from '../helpers/telegram.js';
+import { deviceSession, getDiary, grantConsent, patchDiary, riceItem, seedRecognition } from '../helpers/diary.js';
+import { makeJpegFixture } from '../helpers/image-fixtures.js';
+import { buildMultipartBody } from '../helpers/multipart.js';
+
+let pool: DbPool;
+let app: FastifyInstance;
+let jpeg: Buffer;
+let objects: Map<string, Uint8Array>;
+let presigned: string[];
+const logger = createLogger({ service: 'test', sink: () => undefined });
+beforeAll(async () => { pool = await migratedPool('n4-tests-authenticated-scan-owner'); jpeg = await makeJpegFixture(); });
+beforeEach(async () => {
+  await truncateAll(pool);
+  objects = new Map(); presigned = [];
+  const storage: PhotoStorage = {
+    async ensureBucket() {},
+    async putOriginal(key, value) { objects.set(key, value); },
+    async removeObject(key) { objects.delete(key); },
+    async exists(key) { return objects.has(key); },
+    async presignedGetUrl(key) { presigned.push(key); const value = objects.get(key); if (!value) throw new Error('test object missing'); return `data:image/jpeg;base64,${Buffer.from(value).toString('base64')}`; },
+  };
+  app = buildServer({ pool, storage, config: testApiConfig({ rateLimits: { mutatePerMinute: 1000, readPerMinute: 1000 } }), logger });
+  await app.ready();
+});
+afterEach(async () => { await app.close(); });
+afterAll(async () => { await pool.end(); });
+const cookie = (token: string) => ({ cookie: `n4_session=${token}` });
+async function login(telegramId = '910001') {
+  const device = await deviceSession(app, pool, '203.0.113.50');
+  const response = await app.inject({ method: 'POST', url: '/api/v1/auth/telegram', headers: cookie(device.token), payload: { init_data: buildInitData(telegramId, { queryId: randomUUID() }) } });
+  expect(response.statusCode).toBe(200);
+  return { ...device, accountId: response.json().data.account_id as string };
+}
+async function upload(token: string) {
+  const multipart = buildMultipartBody([{ fieldName: 'photo', filename: 'meal.jpg', contentType: 'image/jpeg', data: jpeg }]);
+  const response = await app.inject({ method: 'POST', url: '/api/v1/scans', headers: { ...cookie(token), 'content-type': multipart.contentType, 'idempotency-key': randomUUID() }, payload: multipart.body });
+  expect(response.statusCode, response.body).toBe(202);
+  return response.json().data.scan_id as string;
+}
+async function finishRecognition(scanId: string) {
+  await pool.query(`UPDATE recognition SET status='done', items=$2::jsonb, db_kcal_total=325, finished_at=now() WHERE id=$1`, [scanId, JSON.stringify([riceItem(250)])]);
+  await pool.query(`UPDATE photo SET normalized_object_key=object_key WHERE id=(SELECT photo_id FROM recognition WHERE id=$1)`, [scanId]);
+}
+const result = (token: string, scanId: string) => app.inject({ url: `/api/v1/scans/${scanId}`, headers: cookie(token) });
+const photo = (token: string, scanId: string) => app.inject({ url: `/api/v1/scans/${scanId}/photo`, headers: cookie(token) });
+
+describe('authenticated upload ownership across devices', () => {
+  it('persists account ownership, reopens result/photo on another device and saves one shared diary entry only after consent', async () => {
+    const first = await login(); const second = await login();
+    expect(first.accountId).toBe(second.accountId);
+    const scanId = await upload(first.token);
+    expect((await pool.query(`SELECT account_id FROM recognition WHERE id=$1`, [scanId])).rows[0]!.account_id).toBe(first.accountId);
+    expect(Number((await pool.query(`SELECT count(*) FROM diary_entry`)).rows[0]!.count)).toBe(0);
+    await finishRecognition(scanId);
+    expect((await result(second.token, scanId)).statusCode).toBe(200);
+    expect((await photo(second.token, scanId)).rawPayload).toEqual(jpeg);
+    expect((await patchDiary(app, second.token, scanId, { op: 'confirm' })).statusCode).toBe(403);
+    await grantConsent(app, first.token);
+    const confirmed = await patchDiary(app, second.token, scanId, { op: 'confirm' });
+    expect(confirmed.statusCode).toBe(200);
+    const day = confirmed.json().data.entry.eaten_on as string;
+    for (const token of [first.token, second.token]) expect((await getDiary(app, token, day)).json().data.entries).toHaveLength(1);
+    expect((await patchDiary(app, first.token, scanId, { op: 'confirm' })).statusCode).toBe(200);
+    expect(Number((await pool.query(`SELECT count(*) FROM diary_entry`)).rows[0]!.count)).toBe(1);
+    const foreign = await login('910002'); const anonymous = await deviceSession(app, pool, '203.0.113.51');
+    const calls = presigned.length;
+    for (const token of [foreign.token, anonymous.token]) {
+      expect((await result(token, scanId)).statusCode).toBe(404);
+      expect((await photo(token, scanId)).statusCode).toBe(404);
+    }
+    expect(presigned).toHaveLength(calls);
+  });
+  it('keeps anonymous uploads owned by the original device and rejects inactive account reads', async () => {
+    const anonymous = await deviceSession(app, pool, '203.0.113.52');
+    const other = await deviceSession(app, pool, '203.0.113.53');
+    const scanId = await upload(anonymous.token);
+    expect((await pool.query(`SELECT account_id FROM recognition WHERE id=$1`, [scanId])).rows[0]!.account_id).toBeNull();
+    await finishRecognition(scanId);
+    expect((await result(anonymous.token, scanId)).statusCode).toBe(200);
+    expect((await photo(anonymous.token, scanId)).statusCode).toBe(200);
+    expect((await result(other.token, scanId)).statusCode).toBe(404);
+    const owner = await login(); const second = await login(); const owned = await upload(owner.token);
+    await finishRecognition(owned);
+    await pool.query(`UPDATE account SET status='erasing',deletion_requested_at=now() WHERE id=$1`, [owner.accountId]);
+    const calls = presigned.length;
+    for (const token of [owner.token, second.token]) {
+      expect((await result(token, owned)).statusCode).toBe(404);
+      expect((await photo(token, owned)).statusCode).toBe(404);
+    }
+    expect(presigned).toHaveLength(calls);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/scans', headers: cookie(owner.token) })).statusCode).toBe(409);
+  });
+  it('erasure waits for an after-login queued upload then removes its recognition, diary and photo', async () => {
+    const owner = await login();
+    const savedScan = await upload(owner.token);
+    await finishRecognition(savedScan);
+    await grantConsent(app, owner.token);
+    expect((await patchDiary(app, owner.token, savedScan, { op: 'confirm' })).statusCode).toBe(200);
+    const scanId = await upload(owner.token);
+    await pool.query(`UPDATE account SET status='erasing',deletion_requested_at=now() WHERE id=$1`, [owner.accountId]);
+    const purged: string[] = [];
+    const photoStore = { async purgeObject(key: string) { purged.push(key); objects.delete(key); } };
+    const waiting = await runErasureJob({ pool, photoStore, logger });
+    expect(waiting.skippedActiveScan).toBe(1);
+    expect(waiting.erased).toBe(0);
+    await finishRecognition(scanId);
+    expect((await runErasureJob({ pool, photoStore, logger })).erased).toBe(1);
+    expect(Number((await pool.query(`SELECT count(*) FROM recognition WHERE id=ANY($1::uuid[])`, [[scanId, savedScan]])).rows[0]!.count)).toBe(0);
+    expect(Number((await pool.query(`SELECT count(*) FROM diary_entry WHERE owner_key=$1`, [owner.accountId])).rows[0]!.count)).toBe(0);
+    expect(purged.length).toBeGreaterThan(0);
+    expect((await result(owner.token, scanId)).statusCode).toBe(404);
+  });
+  it('backfills only null scan ownership from linked active accounts, leaving diary and consent untouched', async () => {
+    const active = await login(); const erasing = await login('910002'); const explicit = await login('910003');
+    await pool.query(`UPDATE account SET status='erasing',deletion_requested_at=now() WHERE id=$1`, [erasing.accountId]);
+    const missing = await seedRecognition(pool, { deviceSessionId: active.sessionId });
+    const inactive = await seedRecognition(pool, { deviceSessionId: erasing.sessionId });
+    const alreadyOwned = await seedRecognition(pool, { deviceSessionId: active.sessionId, accountId: explicit.accountId });
+    const anon = await deviceSession(app, pool, '203.0.113.54');
+    const anonymous = await seedRecognition(pool, { deviceSessionId: anon.sessionId });
+    const sql = await readFile(new URL('../../packages/db/migrations/016_recognition_account_ownership.sql', import.meta.url), 'utf8');
+    await pool.query(sql); await pool.query(sql);
+    const rows = await pool.query<{ id: string; account_id: string | null }>(`SELECT id,account_id FROM recognition`);
+    const owners = new Map(rows.rows.map((row) => [row.id, row.account_id]));
+    expect(owners.get(missing)).toBe(active.accountId);
+    expect(owners.get(inactive)).toBeNull(); expect(owners.get(anonymous)).toBeNull();
+    expect(owners.get(alreadyOwned)).toBe(explicit.accountId);
+    expect(Number((await pool.query(`SELECT count(*) FROM diary_entry`)).rows[0]!.count)).toBe(0);
+    expect(Number((await pool.query(`SELECT count(*) FROM account WHERE consent_at IS NOT NULL`)).rows[0]!.count)).toBe(0);
+  });
+});

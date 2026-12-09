@@ -22,7 +22,8 @@ export interface ScansPhotoRouteDeps {
   readonly logger: Logger;
 }
 
-const SELECT_PHOTO_ID = `SELECT photo_id FROM recognition WHERE id = $1 AND device_session_id = $2`;
+const SELECT_PHOTO_ID = `SELECT photo_id FROM recognition WHERE id = $1
+  AND (device_session_id = $2 OR ($3::uuid IS NOT NULL AND account_id = $3))`;
 
 export function registerScansPhotoRoute(app: FastifyInstance, deps: ScansPhotoRouteDeps): void {
   app.get('/api/v1/scans/:id/photo', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
@@ -30,8 +31,9 @@ export function registerScansPhotoRoute(app: FastifyInstance, deps: ScansPhotoRo
 
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
+    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(404).send(fail('not_found', 'кадр не найден'));
 
-    const result = await deps.pool.query<{ photo_id: string | null }>(SELECT_PHOTO_ID, [request.params.id, session.deviceSessionId]);
+    const result = await deps.pool.query<{ photo_id: string | null }>(SELECT_PHOTO_ID, [request.params.id, session.deviceSessionId, session.accountId]);
     const row = result.rows[0];
     // Чужой скан, несуществующий скан И скан без доступного кадра — ОДИН и тот же `404`
     // (`security.md`, «404, а не 403»): отдельный код для «кадра нет» подтвердил бы

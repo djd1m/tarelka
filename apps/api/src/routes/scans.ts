@@ -22,7 +22,8 @@ export const SELECT_SCAN_ROW = `
   SELECT id, status::text AS status, items, confidence, escalated, model_estimate_kcal, failure_reason::text AS failure_reason,
          db_kcal_total, discrepancy_ratio, conflict_flag, conflict_choice, conflict_choice_at, user_corrected, finished_at, created_at,
          photo_id
-  FROM recognition WHERE id = $1 AND device_session_id = $2
+  FROM recognition WHERE id = $1
+    AND (device_session_id = $2 OR ($3::uuid IS NOT NULL AND account_id = $3))
 `;
 
 export interface ScansRouteDeps {
@@ -36,8 +37,8 @@ export interface OwnedSession {
   readonly deviceSessionId: string;
   readonly ipPrefix: string;
   // Находка слияния consent-and-telegram-auth (merge-consent.md, DEC-A-036 №2): `account_id`
-  // связанного аккаунта и его СВЕЖИЙ статус — нужны только для отказа в создании нового скана,
-  // когда аккаунт в процессе удаления (см. проверку после `requireSession` в POST-обработчике).
+  // связанного аккаунта и его СВЕЖИЙ статус определяют владение сканом и запрещают
+  // чтение/создание сканов, когда аккаунт в процессе удаления.
   // `null`/`null` означает «сессия не связана ни с каким аккаунтом» — анонимный владелец
   // `erasing` не бывает по построению (маршрут удаления требует связанной сессии).
   readonly accountId: string | null;
@@ -86,8 +87,8 @@ const INSERT_PHOTO = `
 `;
 
 const INSERT_RECOGNITION = `
-  INSERT INTO recognition (id, device_session_id, idempotency_key, status, photo_id, attempt_no, escalated, lease_fence)
-  VALUES ($1, $2, $3, 'queued', $4, 1, false, 0)
+  INSERT INTO recognition (id, device_session_id, idempotency_key, status, photo_id, attempt_no, escalated, lease_fence, account_id)
+  VALUES ($1, $2, $3, 'queued', $4, 1, false, 0, $5)
   ON CONFLICT (device_session_id, idempotency_key) DO NOTHING
   RETURNING id, status
 `;
@@ -194,6 +195,7 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
           session.deviceSessionId,
           idempotencyKey,
           photoId,
+          session.accountId,
         ]);
         const insertedRow = inserted.rows[0];
         if (insertedRow === undefined) {
@@ -260,8 +262,9 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
   app.get('/api/v1/scans/:id', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
+    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(404).send(fail('not_found', 'скан не найден'));
 
-    const result = await deps.pool.query<ScanRow>(SELECT_SCAN_ROW, [request.params.id, session.deviceSessionId]);
+    const result = await deps.pool.query<ScanRow>(SELECT_SCAN_ROW, [request.params.id, session.deviceSessionId, session.accountId]);
     const row = result.rows[0];
     // Чужой И несуществующий id — ОДИН и тот же 404 (AC-scan-pipeline-18, AC-source-and-correct-23).
     if (row === undefined) return reply.code(404).send(fail('not_found', 'скан не найден'));
