@@ -88,6 +88,26 @@ for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){
    results.push({engine:name,title:'held privacy responses never attribute actor A success or erasure to actor B',status:'passed'});
   }finally{await context.close();}
  }
+
+ {
+  const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:375,height:900}});let healthy=false,offline=true,confirms=0;
+  await context.route('**/*',async route=>{
+   const url=new URL(route.request().url());if(url.origin!==base)return route.abort();
+   if(url.pathname==='/api/v1/auth/me')return route.fulfill({status:healthy?200:503,contentType:'application/json',body:JSON.stringify(healthy?{data:{authenticated:false,email_verification_available:true}}:{error:{code:'dependency_unavailable'}})});
+   if(url.pathname==='/api/v1/auth/device')return route.fulfill({contentType:'application/json',body:'{}'});
+   if(url.pathname==='/api/v1/auth/register/confirm'){confirms++;return offline?route.abort('internetdisconnected'):route.fulfill({status:410,contentType:'application/json',body:JSON.stringify({error:{code:'verification_invalid'}})});}
+   return route.continue();
+  });
+  const page=await context.newPage();
+  try{
+   await page.goto(base+'/auth/confirm-registration#token='+'R'.repeat(43));await page.getByText('Не удалось проверить вход. Проверьте соединение и повторите.',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Подтвердить регистрацию',exact:true}).count(),0);healthy=true;await page.getByRole('button',{name:'Повторить проверку',exact:true}).click();
+   await page.getByRole('button',{name:'Подтвердить регистрацию',exact:true}).click();await page.getByRole('alert').filter({hasText:'Нет соединения'}).waitFor();assert.equal(confirms,1);
+   offline=false;await page.getByRole('button',{name:'Подтвердить регистрацию',exact:true}).click();await page.getByRole('alert').filter({hasText:'Ссылка отсутствует'}).waitFor();assert.equal(confirms,2);
+   assert.equal(await page.getByRole('heading',{name:'Почта подтверждена',exact:true}).count(),0);
+   results.push({engine:name,title:'failed me and offline proof keep honest retry without fabricated verification',status:'passed'});
+  }finally{await context.close();}
+ }
  }finally{await browser.close();}
 }
 writeFileSync(out+'/results.json',JSON.stringify(results,null,2));console.log(JSON.stringify({passed:results.length,results}));
