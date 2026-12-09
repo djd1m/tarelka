@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { canGoForward, moscowDateString, shiftCalendarDate } from './diary-request';
 import { readLocalConsentStatus, type LocalConsentStatus } from '../consent/local-status';
 import { createDiaryDayLoader, type DiaryDayState } from './load-day';
+import { PhotoCalendar } from './photo-calendar';
 import { DiaryCaptureLink, DiaryIcon, DiaryMeals, DiarySummary } from './day-view';
 
 const FIRST_DATE = '2020-01-01';
@@ -19,6 +20,7 @@ function dateCaption(date: string): { title: string; weekday: string } {
 
 export default function DiaryPage(): React.JSX.Element {
   const [date, setDate] = useState<string | null>(null);
+  const [today, setToday] = useState('');
   const [state, setState] = useState<DiaryDayState>({ kind: 'loading' });
   const [consentHint, setConsentHint] = useState<LocalConsentStatus>('unknown');
   const [loader] = useState(() => createDiaryDayLoader());
@@ -27,14 +29,25 @@ export default function DiaryPage(): React.JSX.Element {
   useEffect(() => {
     const today = moscowDateString(new Date());
     setDate(today);
+    setToday(today);
     setConsentHint(readLocalConsentStatus());
     void load(today);
     return () => loader.cancel();
   }, [load, loader]);
 
-  const today = moscowDateString(new Date());
+  useEffect(() => {
+    if (today === '') return;
+    const refresh = (): void => setToday(moscowDateString(new Date()));
+    const nextMidnight = new Date(`${today}T00:00:00+03:00`).getTime() + 86_400_000;
+    const timer = window.setTimeout(refresh, Math.max(1, nextMidnight - Date.now() + 1));
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { window.clearTimeout(timer); window.removeEventListener('focus', refresh); window.removeEventListener('pageshow', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, [today]);
+
   const goToDate = (nextDate: string): void => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate) || nextDate < FIRST_DATE || nextDate > today) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate) || nextDate < FIRST_DATE || nextDate > moscowDateString(new Date())) return;
     const parsed = new Date(`${nextDate}T12:00:00Z`);
     if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== nextDate) return;
     setDate(nextDate);
@@ -58,9 +71,7 @@ export default function DiaryPage(): React.JSX.Element {
             <button type="button" className="diary-secondary diary-icon-button" aria-label="Следующий день" disabled={date === null || !canGoForward(date, today)} onClick={() => date !== null && goToDate(shiftCalendarDate(date, 1))}><DiaryIcon name="right" /></button>
           </nav>
           <div className="diary-calendar-bar">
-            <label className="diary-calendar-field"><DiaryIcon name="calendar" />Выбрать дату<input id="diary-date" type="date" aria-label="Выбрать дату" value={date ?? ''} disabled={date === null} min={FIRST_DATE} max={date === null ? undefined : today} onClick={(event) => {
-              try { event.currentTarget.showPicker?.(); } catch { /* Native input interaction remains the fallback. */ }
-            }} onChange={(event) => goToDate(event.currentTarget.value)} /></label>
+            {date === null ? <button type="button" className="diary-calendar-field" disabled>Выбрать дату</button> : <PhotoCalendar selected={date} onSelect={goToDate} />}
             <button type="button" className="diary-secondary diary-today" disabled={date === null || date === today} onClick={() => goToDate(today)}>Сегодня</button>
           </div>
           {state.kind === 'ok' ? <DiarySummary day={state.day} /> : null}

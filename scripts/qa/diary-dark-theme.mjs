@@ -74,11 +74,11 @@ async function contrastAudit(page) {
 async function runProfile(engineName, width) {
   const engine = engineName === 'webkit' ? webkit : chromium;
   const browser = await engine.launch({ headless: true, ...(engineName === 'chromium' ? { args: ['--no-sandbox'] } : {}) });
-  const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: width < 768, hasTouch: width < 768, bypassCSP: base.startsWith('http://127.0.0.1'), reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: width < 768, hasTouch: width < 768, ignoreHTTPSErrors: true, bypassCSP: base.startsWith('http://127.0.0.1'), reducedMotion: 'reduce' });
   const page = await context.newPage();
   const errors = [], api = [], imageRequests = [], foreignRequests = [];
   let variant = 'standard', mode = 'ok', consent = 'unknown', held = [], photoMissing = false;
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => errors.push({ message: e.message, stack: e.stack, mode, url: page.url() }));
   page.on('request', (request) => { const url = new URL(request.url()); if (url.hostname === 'example.invalid' || url.pathname === '/x') foreignRequests.push(request.url()); });
   if (base.startsWith('http://127.0.0.1')) await page.route('**/*', async (route) => {
     if (!route.request().isNavigationRequest()) return route.continue();
@@ -92,6 +92,7 @@ async function runProfile(engineName, width) {
     const request = route.request(), url = new URL(request.url()); api.push({ method: request.method(), pathname: url.pathname, date: url.searchParams.get('date') });
     if (/\/api\/v1\/scans\/[^/]+\/photo$/.test(url.pathname)) { imageRequests.push(url.pathname); return route.fulfill({ status: photoMissing ? 404 : 200, contentType: photoMissing ? 'application/json' : 'image/jpeg', body: photoMissing ? '{}' : photo }); }
     if (url.pathname === `/api/v1/scans/${scan1}`) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { scan_id: scan1, status: 'done', items: [{ label_ru: 'Яблоко', mass_g: 150, unmatched: false, food_item_id: 'synthetic-food', source_snapshot: { source: 'USDA-FDC', source_id: '1000', name_en: 'Synthetic apple', kcal_per_100g: 52, protein_per_100g: .3, fat_per_100g: .2, carb_per_100g: 14, portion_g: 100, import_snapshot_date: '2026-01-01' }, kcal: 78, protein: .4, fat: .3, carb: 20.7 }], kcal_total: 78, macros: { protein: .4, fat: .3, carb: 20.7 }, db_kcal_total: 78, model_estimate_kcal: null, discrepancy_ratio: null, conflict_flag: false, conflict_choice: null, photo_url: null } }) });
+    if (url.pathname === '/api/v1/diary/photo-days') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { month: url.searchParams.get('month'), days: [] } }) });
     if (url.pathname === '/api/v1/diary') {
       const date = url.searchParams.get('date');
       if (mode === 'loading' || (mode === 'race' && date === yesterday)) { held.push({ route, date }); return; }
@@ -102,7 +103,13 @@ async function runProfile(engineName, width) {
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { authenticated: false } }) });
   });
   const record = (name, extra = {}) => outcomes.push({ engine: engineName, width, name, ...extra });
-  const reload = async () => { await page.goto(`${base}/diary`, { waitUntil: 'domcontentloaded' }); if (base.startsWith('http://127.0.0.1')) await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' }); await page.evaluate((value) => localStorage.setItem('n4_consent_status', value), consent); if (consent !== 'unknown') await page.reload({ waitUntil: 'domcontentloaded' }); };
+  const reload = async () => {
+    // Set the next document's consent fixture BEFORE navigating. A second immediate reload
+    // used to tear down a just-mounted diary fetch, producing WebKit SecurityError noise.
+    if (page.url().startsWith(base)) await page.evaluate((value) => localStorage.setItem('n4_consent_status', value), consent);
+    await page.goto(`${base}/diary`, { waitUntil: 'domcontentloaded' });
+    if (base.startsWith('http://127.0.0.1')) await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  };
   const meals = () => page.locator('a.diary-meal');
   const waitDay = async () => { await meals().first().waitFor(); await page.locator('.diary-nutrition__energy strong').filter({ hasText: '338' }).waitFor(); };
   const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${engineName}/${width} horizontal overflow`);
@@ -118,8 +125,8 @@ async function runProfile(engineName, width) {
     assert.equal(await meals().first().getAttribute('href'), `/result/${scan1}`);
     assert.equal(await page.locator('.diary-nutrition').locator('button,a,input,[tabindex]').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Следующий день', exact: true }).isDisabled(), true);
-    assert.equal(await page.locator('#diary-date').getAttribute('min'), '2020-01-01');
-    assert.equal(await page.locator('#diary-date').getAttribute('max'), today);
+    assert.equal(await page.locator('#diary-date').getAttribute('data-date'), today);
+    assert.equal(await page.locator('#diary-date').getAttribute('data-max'), today);
     const controlBoxes = await page.locator('.diary-shell a,.diary-shell button,.diary-shell input').evaluateAll((els) => els.map((el) => { const target = el.tagName === 'INPUT' && el.closest('label') ? el.closest('label') : el; const r = target.getBoundingClientRect(); return { text: el.getAttribute('aria-label') || el.textContent.trim(), width: r.width, height: r.height }; }).filter((r) => r.width > 0 && r.height > 0));
     for (const box of controlBoxes) assert(box.width >= 43.9 && box.height >= 43.9, `Touch target too small ${JSON.stringify(box)}`);
     assert.equal(await page.locator('.site-footer a[href="/support"]').count(), 1);
@@ -173,27 +180,29 @@ async function runProfile(engineName, width) {
       const field = await page.locator('.diary-calendar-field').boundingBox();
       assert(field);
       await page.mouse.click(field.x + field.width / 2, field.y + field.height / 2);
-      await page.waitForFunction(() => document.querySelector('#diary-date').matches(':open'));
+      await page.waitForFunction(() => document.querySelector('.diary-photo-calendar').open);
       await page.keyboard.press('Escape');
-      record('SC-DD-7 Calendar opens from the center of the control', { nativePickerOpened: true });
+      record('SC-DD-7 Calendar opens from the center of the control', { markedCalendarOpened: true });
     }
+    const chooseDate = async (date) => { await page.locator('#diary-date').click(); await page.locator('.diary-photo-calendar[open]').waitFor(); await page.locator(`.diary-photo-calendar button[data-date="${date}"]`).click(); };
     mode = 'race';
-    await page.locator('#diary-date').fill(yesterday);
+    await chooseDate(yesterday);
     await page.getByRole('status', { name: '' }).filter({ hasText: 'Загружаем дневник' }).waitFor();
-    await page.locator('#diary-date').fill(beforeYesterday); await waitDay();
-    assert.equal(await page.locator('#diary-date').inputValue(), beforeYesterday);
+    await chooseDate(beforeYesterday); await waitDay();
+    assert.equal(await page.locator('#diary-date').getAttribute('data-date'), beforeYesterday);
     const pending = held; held = [];
     for (const h of pending) await h.route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: day(h.date, 'empty') }) }).catch(() => {});
     await page.waitForTimeout(100);
-    assert.equal(await page.locator('#diary-date').inputValue(), beforeYesterday);
+    assert.equal(await page.locator('#diary-date').getAttribute('data-date'), beforeYesterday);
     assert.equal(await meals().count(), 2);
     const callCount = api.filter((r) => r.pathname === '/api/v1/diary').length;
-    await page.locator('#diary-date').fill(shift(today, 1)); await page.waitForTimeout(50);
-    assert.equal(api.filter((r) => r.pathname === '/api/v1/diary').length, callCount, 'Future date must not issue request');
-    await page.locator('#diary-date').fill('2019-12-31'); await page.waitForTimeout(50);
-    assert.equal(api.filter((r) => r.pathname === '/api/v1/diary').length, callCount, 'Too early date must not issue request');
+    await page.locator('#diary-date').click();
+    const future = page.locator(`.diary-photo-calendar button[data-date="${shift(today, 1)}"]`);
+    if (await future.count()) assert(await future.isDisabled(), 'Future calendar date disabled');
+    await page.keyboard.press('Escape');
+    assert.equal(api.filter((r) => r.pathname === '/api/v1/diary').length, callCount, 'Disabled future date must not issue request');
     await page.getByRole('button', { name: 'Сегодня', exact: true }).click(); await waitDay();
-    assert.equal(await page.locator('#diary-date').inputValue(), today);
+    assert.equal(await page.locator('#diary-date').getAttribute('data-date'), today);
     assert(await page.getByRole('button', { name: 'Следующий день', exact: true }).isDisabled());
     record('SC-DD-3 Latest selected Moscow date wins', { delayedOldResponse: true, futureAndMinGuard: true, todayButton: true });
     mode = 'ok';

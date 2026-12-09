@@ -1499,3 +1499,25 @@ body:has(.diary-shell) {
 .result--meal-card .item__label,
 .result--meal-card .source-chip summary { overflow-wrap: anywhere; }
 .result--meal-card .stepper__input { min-width: 0; max-width: 64px; }
+
+/* Seven usable 44px columns + 4px border/padding fit a 320px viewport. */
+.diary-photo-calendar { width: min(352px, calc(100vw - 8px)); max-width: none; box-sizing: border-box; padding: 1px; border: 1px solid #8a7892; border-radius: 20px; margin: auto; color: #f6eef8; background: #261f2e; box-shadow: 0 20px 70px #08050bbf; max-height: calc(100dvh - 16px); overflow-y: auto; color-scheme: dark; }
+.diary-photo-calendar::backdrop { background: #0e0914bf; }
+.diary-photo-calendar__header { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 10px 4px; }
+.diary-photo-calendar__header h2 { font-size: 15px; text-transform: capitalize; text-align: center; }
+.diary-photo-calendar__grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.diary-photo-calendar__grid th { height: 28px; color: #c8bfce; font-size: 12px; font-weight: 500; }
+.diary-photo-calendar__grid td { padding: 0; height: 44px; text-align: center; }
+.diary-photo-calendar__day { display: flex; position: relative; align-items: center; justify-content: center; width: 100%; min-width: 44px; height: 44px; padding: 0 0 4px; border: 2px solid transparent; border-radius: 11px; background: transparent; color: #f6eef8; font: inherit; font-size: 14px; }
+.diary-photo-calendar__day[aria-current="date"] { border-color: #e3c47b; }
+.diary-photo-calendar__grid td[aria-selected="true"] .diary-photo-calendar__day { background: #f2c866; color: #251c2b; font-weight: 700; }
+.diary-photo-calendar__grid td[aria-selected="true"] .diary-photo-calendar__day[aria-current="date"] { border-color: #fff3bd; box-shadow: inset 0 0 0 2px #584125; }
+.diary-photo-calendar__day:disabled { color: #92869e; opacity: .65; }
+.diary-photo-calendar__day:focus-visible { outline: 2px solid #fff3bd; outline-offset: -4px; }
+.diary-photo-calendar__day:not(:disabled):hover { box-shadow: inset 0 0 0 1px #e3c47b; }
+.diary-photo-calendar__dot { position: absolute; width: 4px; height: 4px; border-radius: 50%; bottom: 4px; background: currentColor; }
+.diary-photo-calendar__status { min-height: 34px; padding: 8px 10px 0; font-size: 12px; color: #ded0e5; }
+.diary-photo-calendar__status button { margin-top: 6px; }
+.diary-photo-calendar__legend { padding: 8px 10px; font-size: 11px; color: #c8bfce; line-height: 1.5; }
+.diary-photo-calendar__legend span { color: #e3c47b; }
+.diary-photo-calendar__close { display: block; margin: 0 10px 10px auto; font-size: 13px; }

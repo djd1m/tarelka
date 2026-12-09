@@ -55,6 +55,6 @@ describe('маршрут /diary по HTTP', () => {
   it('несёт ссылку возврата к камере', async () => {
     const response = await fetch(`${BASE}/diary`);
     const html = await response.text();
-    expect(html).toContain('к камере');
+    expect(html).toMatch(/<a class="diary-primary" href="\/">.*?Распознать блюдо<\/a>/s);
   }, 30_000);
 });
