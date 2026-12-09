@@ -72,7 +72,11 @@ describe('миграции', () => {
       // DEC-A-057/059. Список здесь ЗАКРЫТЫЙ намеренно: молча появившаяся таблица должна
       // ронять этот тест, иначе схема расходится с каноном незаметно.
       // 014/015 operational metering/browser login and approved lifetime trial017.
-      const LATER_TABLES = ['partner_invite', 'notification', 'model_usage_attempt', 'service_event', 'telegram_browser_challenge', 'free_trial_budget', 'free_trial_charge', 'scan_quota_receipt', 'scan_quota_daily_charge'];
+      // Approved018 mandatory email proof and019 partner first-paid/install decisions.
+      // Keep this list closed: an unapproved relation must still fail the inventory check.
+      const LATER_TABLES = ['partner_invite', 'notification', 'model_usage_attempt', 'service_event', 'telegram_browser_challenge', 'free_trial_budget', 'free_trial_charge', 'scan_quota_receipt', 'scan_quota_daily_charge',
+        'pending_email_registration', 'email_verification_token', 'email_verification_admission',
+        'session_install_event', 'partner_first_paid_attribution'];
       expect(names.sort()).toEqual(
         [...CANON_TABLES, 'schema_migration', 'telegram_login_replay', ...SUBSCRIPTION_TABLES, ...LATER_TABLES].sort(),
       );
@@ -106,7 +110,7 @@ describe('миграции', () => {
       expect(byName.get('quota_scope')).toBe(3);
       expect(byName.get('attribution_status')).toBe(3);
       expect(byName.get('attribution_source')).toBe(3);
-      expect(byName.get('growth_event_type')).toBe(5);
+      expect(byName.get('growth_event_type')).toBe(6); //019 adds prospective referral_visit.
       expect(byName.get('photo_file_state')).toBe(2);
       expect(byName.get('account_status')).toBe(3);
     } finally {
