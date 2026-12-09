@@ -41,7 +41,7 @@ function grantingQuota(): QuotaConsumeFn {
 }
 
 function refusingQuota(scope: 'user' | 'global' | 'escalation' = 'escalation'): QuotaConsumeFn {
-  return async () => ({ outcome: 'refused', scope });
+  return async (input) => scope === 'escalation' && input.reason === 'primary' ? { outcome: 'granted' } : { outcome: 'refused', scope };
 }
 
 function baseDeps(overrides: Partial<RecognizeScanDeps> = {}): RecognizeScanDeps {
@@ -53,6 +53,7 @@ function baseDeps(overrides: Partial<RecognizeScanDeps> = {}): RecognizeScanDeps
     provider: stubProvider(() => fixedResponse()),
     matchPort: createNullMatchIngredientPort(),
     normalize: noopNormalize(),
+    consumeQuota: grantingQuota(),
     recordResult: async (target, record) => {
       recorded.push({ target, record });
       return 'written';
@@ -106,12 +107,13 @@ describe('шаг 2 — нормализация (AC-scan-pipeline-10)', () => {
   });
 });
 
-describe('шаг 3 — квота primary: fence=1 в тот же день уже оплачен POSTом (не списывается повторно)', () => {
-  it('fence=1, тот же день — CheckAndConsumeQuota НЕ вызывается', async () => {
+describe('шаг 3 — квитанция primary проверяется для каждого захвата без повторного lifetime-списания', () => {
+  it('fence=1 проверяет стабильную квитанцию первичной попытки', async () => {
     const consumeSpy = vi.fn(grantingQuota());
     const deps = baseDeps({ consumeQuota: consumeSpy });
     await recognizeScan(job({ fence: 1 }), deps);
-    expect(consumeSpy).not.toHaveBeenCalled();
+    expect(consumeSpy).toHaveBeenCalledTimes(1);
+    expect(consumeSpy.mock.calls[0]?.[0]).toMatchObject({reason:'primary',attemptId:'scan-1:1:1'});
   });
 
   it('fence=2 (повторный захват) — списывается ВСЕГДА (AC-scan-pipeline-21)', async () => {
@@ -216,7 +218,7 @@ describe('шаг 7 — AC-scan-pipeline-37: эскалация не предпр
     });
     const outcome = await recognizeScan(job({ createdAt }), deps);
 
-    expect(consumeSpy).not.toHaveBeenCalled();
+    expect(consumeSpy.mock.calls.filter(([input]) => input.reason === 'escalation')).toHaveLength(0);
     expect(recognizeSpy).toHaveBeenCalledTimes(1); // только первичный вызов
     // low_confidence=true напрямую: результат done (NullMatchIngredientPort всё равно даст
     // failed(no_food_matched) — но эскалация точно не произошла).
@@ -233,8 +235,8 @@ describe('шаг 7 — AC-scan-pipeline-37: эскалация не предпр
       now: () => new Date(createdAt.getTime() + 20_000), // remaining = 10000мс
     });
     await recognizeScan(job({ createdAt }), deps);
-    expect(consumeSpy).toHaveBeenCalledTimes(1);
-    expect(consumeSpy.mock.calls[0]?.[0]).toMatchObject({ reason: 'escalation' });
+    expect(consumeSpy.mock.calls.filter(([input]) => input.reason === 'escalation')).toHaveLength(1);
+    expect(consumeSpy.mock.calls[1]?.[0]).toMatchObject({ reason: 'escalation',attemptId:'scan-1:1:2' });
   });
 });
 

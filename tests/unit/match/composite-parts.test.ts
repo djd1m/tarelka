@@ -77,6 +77,7 @@ describe('RV-scan-pipeline-13: recognizeScan НЕ теряет parts/source_snap
     };
     const deps: RecognizeScanDeps = {
       pool: {} as never,
+      consumeQuota: async () => ({outcome:'granted'}),
       quotaLimits: { scanLimitUser: 1000, scanLimitDay: 1000, escalationLimitDay: 1000 },
       provider,
       matchPort: fixedCompositeMatchPort(),

@@ -22,3 +22,5 @@ export {
   type SearchFoodCandidatesInput,
 } from './queries/food-search.js';
 export { loadFoodSynonyms, findDuplicateNormalizedNames, type SeedLoadResult, type SeedRejection } from './seed/load-food-synonyms.js';
+export { FREE_TRIAL_LIMIT, lockScanBudget, ensureTrialBudget, mergeTrialBudgets, trialView, type TrialBudget } from './free-trial.js';
+export { consumeScanQuotaInTransaction, checkAndConsumeScanQuota, type ScanQuotaInput, type ScanQuotaDecision } from './scan-quota.js';

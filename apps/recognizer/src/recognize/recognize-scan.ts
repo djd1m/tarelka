@@ -10,8 +10,8 @@
 
 import { randomUUID } from 'node:crypto';
 import type { DbPool } from '@n4/db';
-import { checkAndConsumeQuota as realCheckAndConsumeQuota, moscowDay } from '@n4/db';
-import { CANON, type Logger, type QuotaLimits, type QuotaScope, type Snapshot } from '@n4/shared';
+import { checkAndConsumeScanQuota as realCheckAndConsumeQuota, moscowDay } from '@n4/db';
+import { CANON, type Logger, type QuotaLimits, type QuotaScope, type Snapshot, type ScanQuotaDetails } from '@n4/shared';
 import { MODEL_RESPONSE_SCHEMA, ModelSchemaViolationError, type ModelProvider, type ModelResponse } from '../provider/types.js';
 import type { MatchedItem, MatchIngredientPort } from '../match/port.js';
 import { validateModelResponseRanges } from './validate-ranges.js';
@@ -31,18 +31,24 @@ export interface RecognizeJob {
 
 export type NormalizeOutcome = { readonly ok: true; readonly normalizedKey: string } | { readonly ok: false; readonly reason: 'normalize' | 'schema_violation' };
 
-export type QuotaConsumeDecision = { readonly outcome: 'granted' } | { readonly outcome: 'refused'; readonly scope: QuotaScope };
+export type QuotaConsumeDecision = { readonly outcome: 'granted'; readonly details?: ScanQuotaDetails } | { readonly outcome: 'refused'; readonly scope: QuotaScope; readonly details?: ScanQuotaDetails };
 export type QuotaConsumeFn = (input: {
   readonly sessionId: string;
   readonly ipPrefix: string;
   readonly reason: 'primary' | 'escalation';
   readonly limits: QuotaLimits;
   readonly at: Date;
+  readonly attemptId: string;
+  readonly recognitionId: string;
+  readonly scanLimitPro?: number;
+  readonly freeIpLimit?: number;
 }) => Promise<QuotaConsumeDecision>;
 
 export interface RecognizeScanDeps {
   readonly pool: DbPool;
   readonly quotaLimits: QuotaLimits;
+  readonly scanLimitPro?: number;
+  readonly freeIpLimit?: number;
   readonly provider: ModelProvider;
   readonly matchPort: MatchIngredientPort;
   readonly normalize: (job: RecognizeJob, signal: AbortSignal) => Promise<NormalizeOutcome>;
@@ -230,15 +236,9 @@ export async function recognizeScan(job: RecognizeJob, deps: RecognizeScanDeps):
 
   // Шаг 3: списание квоты `primary` НЕПОСРЕДСТВЕННО ПЕРЕД вызовом модели, ПОСЛЕ нормализации.
   const consumeQuota = deps.consumeQuota ?? ((input) => realCheckAndConsumeQuota(deps.pool, input));
-  const day = moscowDay(now());
-  const createdDay = moscowDay(job.createdAt);
-  const mustChargeAgain = job.fence >= 2 || day !== createdDay;
-  const alreadyPaidByPost = job.fence === 1 && day === createdDay;
-  if (mustChargeAgain && !alreadyPaidByPost) {
-    const decision = await consumeQuota({ sessionId: job.deviceSessionId, ipPrefix, reason: 'primary', limits: deps.quotaLimits, at: now() });
-    if (decision.outcome === 'refused') {
-      return writeTerminal(deps, job, refusedRecord(`quota_exhausted_${decision.scope}`));
-    }
+  const decision = await consumeQuota({ sessionId: job.deviceSessionId, ipPrefix, reason: 'primary', limits: deps.quotaLimits, at: now(), attemptId: attemptId(job.id,job.fence,1), recognitionId: job.id, scanLimitPro: deps.scanLimitPro, freeIpLimit: deps.freeIpLimit });
+  if (decision.outcome === 'refused') {
+    return writeTerminal(deps, job, { ...refusedRecord(`quota_exhausted_${decision.scope}`), ...(decision.details ? {quotaDetails:decision.details}: {}) });
   }
 
   // Шаг 4: первичный вызов. RV-scan-pipeline-05: остаток ОБЯЗАН быть строго положительным
@@ -273,12 +273,13 @@ export async function recognizeScan(job: RecognizeJob, deps: RecognizeScanDeps):
   let finalResponse = primaryCall.response;
   let escalated = false;
   let escalationRefusedScope: 'escalation' | null = null;
+  let escalationDetails: ScanQuotaDetails | undefined;
 
   // Шаг 7: эскалация, если confidence < 0.6 — делит ОДИН бюджет 30 с с первичным (VS-05).
   if (primaryCall.response.confidence < CANON.escalationConfidenceThreshold) {
     const remainingForEscalation = CANON.scanTaskBudgetMs - elapsedMs(job.createdAt, now());
     if (remainingForEscalation >= CANON.escalationMinRemainingMs) {
-      const escalationDecision = await consumeQuota({ sessionId: job.deviceSessionId, ipPrefix, reason: 'escalation', limits: deps.quotaLimits, at: now() });
+      const escalationDecision = await consumeQuota({ sessionId: job.deviceSessionId, ipPrefix, reason: 'escalation', limits: deps.quotaLimits, at: now(), attemptId: attemptId(job.id,job.fence,2), recognitionId: job.id, scanLimitPro: deps.scanLimitPro, freeIpLimit: deps.freeIpLimit });
       if (escalationDecision.outcome === 'granted') {
         const escalationDeadline = Math.min(CANON.modelCallDeadlineMs, CANON.scanTaskBudgetMs - elapsedMs(job.createdAt, now()));
         if (escalationDeadline <= 0) {
@@ -299,6 +300,7 @@ export async function recognizeScan(job: RecognizeJob, deps: RecognizeScanDeps):
         }
       } else {
         escalationRefusedScope = 'escalation';
+        escalationDetails = escalationDecision.details;
       }
     }
     // `remaining < 8_000мс`: эскалация НЕ ПРЕДПРИНИМАЕТСЯ — `low_confidence` напрямую,
@@ -346,7 +348,7 @@ export async function recognizeScan(job: RecognizeJob, deps: RecognizeScanDeps):
       })()
     : { ...failedRecord(terminal.failureReason), escalated, attemptNo: escalated ? 2 : 1 }; // DEC-A-014/ADR-001 Confirmation (2): `done` при нуле ссылок НЕВОЗМОЖЕН.
 
-  return finishLate(deps, job, now, lastAttemptId, record);
+  return finishLate(deps, job, now, lastAttemptId, { ...record, ...(escalationDetails ? {quotaDetails:escalationDetails} : {}) });
 }
 
 /**

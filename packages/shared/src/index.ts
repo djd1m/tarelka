@@ -18,3 +18,4 @@ export * from './text/sanitize-for-card-text.js';
 export * from './domain/commission.js';
 
 export type { LentaHub, LentaProduct, LentaSourceItem, LentaStoresResponse, LentaQuoteResponse, LentaCartSelection, LentaCartResponse } from './shopping/lenta-types.js';
+export type { ScanQuotaKind, ScanQuotaDetails } from './scan-quota.js';

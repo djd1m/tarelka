@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { withTransaction, type DbPool } from '@n4/db';
+import { lockScanBudget, withTransaction, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type ApiConfig, type Logger } from '@n4/shared';
 import { verifyTelegramWidget } from '../auth/verify-telegram-widget.js';
 import { createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
@@ -27,6 +27,7 @@ export function registerTelegramBrowserRoutes(app: FastifyInstance, deps: { pool
     await pool.query(`DELETE FROM telegram_browser_challenge WHERE expires_at <= now()`);
     try {
       const expiry = await withTransaction(pool, async (db) => {
+        await lockScanBudget(db);
         await db.query(`SELECT pg_advisory_xact_lock(740015, hashtext($1))`, [session.session.id]);
         const found = await db.query(`SELECT ds.id FROM device_session ds LEFT JOIN account a ON a.id=ds.account_id WHERE ds.id=$1 AND (a.status IS NULL OR a.status='active') FOR UPDATE OF ds`, [session.session.id]);
         if (found.rowCount !== 1) throw new AccountErasingError();
@@ -52,6 +53,7 @@ export function registerTelegramBrowserRoutes(app: FastifyInstance, deps: { pool
     if (!verified || typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(nonce)) return reply.code(401).send(fail('unauthorized', 'Telegram не подтвердил вход. Попробуйте ещё раз.'));
     try {
       const outcome = await withTransaction(pool, async (db) => {
+        await lockScanBudget(db);
         await db.query(`SELECT pg_advisory_xact_lock(740015, hashtext($1))`, [session.deviceSessionId]);
         const claimed = await db.query(`UPDATE telegram_browser_challenge SET used_at=now() WHERE nonce_hash=$1 AND device_session_id=$2 AND used_at IS NULL AND expires_at>now() RETURNING nonce_hash`, [nonceHash(nonce), session.deviceSessionId]);
         if (claimed.rowCount !== 1) throw new InvalidChallenge();

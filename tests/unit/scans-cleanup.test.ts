@@ -24,6 +24,9 @@ it('preserves replay, quota and database responses when rollback cleanup fails',
         if (sql.includes('SELECT account_id FROM device_session')) {
           return { rows: [{ account_id: null }], rowCount: 1 };
         }
+        if (sql.includes('FROM device_session ds LEFT JOIN account')) return { rows: [{ account_id: null, status: null }], rowCount: 1 };
+        if (sql.includes('SELECT account_id,free_trial_budget_id')) return { rows: [{ account_id: null, free_trial_budget_id: sessionId }], rowCount: 1 };
+        if (sql.includes('SELECT id,used,historical_coverage_complete')) return { rows: [{ id: sessionId, used: 10, historical_coverage_complete: true }], rowCount: 1 };
         if (sql.includes('INSERT INTO photo')) {
           if (mode === 'database') throw new Error('database fixture failure');
           return { rows: [{ id: randomUUID() }], rowCount: 1 };

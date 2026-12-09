@@ -5,12 +5,9 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { DbPool, DbClient } from '@n4/db';
-import { withTransaction } from '@n4/db';
-import { fail, ok, type ApiConfig, type Logger, type QuotaLimits } from '@n4/shared';
+import { consumeScanQuotaInTransaction, lockScanBudget, withTransaction } from '@n4/db';
+import { fail, ok, type ApiConfig, type Logger, type ScanQuotaDetails } from '@n4/shared';
 import { SESSION_COOKIE_NAME } from '../session/create-device-session.js';
-import { moscowDay } from '../quota/keys.js';
-import { consumeQuotaInTransaction } from '../quota/consume-in-transaction.js';
-import { effectiveQuotaLimits, hasActiveSubscription } from '../subscription/is-pro.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
 import { validateContent, isValidIdempotencyKey } from '../photo/validate-content.js';
 import { isDecodable } from '../photo/decode-check.js';
@@ -21,7 +18,7 @@ import { buildScanResponse, type ScanRow } from '../correct/response.js';
 export const SELECT_SCAN_ROW = `
   SELECT id, status::text AS status, items, confidence, escalated, model_estimate_kcal, failure_reason::text AS failure_reason,
          db_kcal_total, discrepancy_ratio, conflict_flag, conflict_choice, conflict_choice_at, user_corrected, finished_at, created_at,
-         photo_id
+         photo_id, quota_details
   FROM recognition WHERE id = $1
     AND (device_session_id = $2 OR ($3::uuid IS NOT NULL AND account_id = $3))
     AND (account_id IS NULL OR EXISTS (SELECT 1 FROM account a WHERE a.id = recognition.account_id AND a.status = 'active'))
@@ -180,6 +177,7 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
 
     try {
       outcome = await withTransaction(deps.pool, async (client: DbClient) => {
+        await lockScanBudget(client);
         // Multipart decoding and PUT may outlive login or account erasure. Lock
         // account before session, matching login's order, and reject a changed
         // binding before creating either row or consuming quota. An initially
@@ -224,19 +222,12 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
           throw new IdempotentReplay(existingRow.id, existingRow.status);
         }
 
-        const day = moscowDay();
-        // Оплаченный аккаунт — потолок Pro (OWN-012, `subscription/is-pro.ts`); читается в той же
-        // транзакции, что и списание: подписка, истёкшая секунду назад, не даёт лишнего скана.
-        const pro = await hasActiveSubscription(client, session.accountId);
-        const limits = effectiveQuotaLimits(deps.config.quota, deps.config.subscription.scanLimitPro, pro);
-        const decision = await consumeQuotaInTransaction(client, {
-          sessionId: session.deviceSessionId,
-          ipPrefix: session.ipPrefix,
-          reason: 'primary',
-          limits,
-          day,
+        const decision = await consumeScanQuotaInTransaction(client, {
+          sessionId: session.deviceSessionId, ipPrefix: session.ipPrefix, reason: 'primary',
+          limits: deps.config.quota, scanLimitPro: deps.config.subscription.scanLimitPro,
+          freeIpLimit: deps.config.quota.scanLimitUser, attemptId: `${recognitionId}:1:1`, recognitionId,
         });
-        if (decision.outcome === 'refused') throw new QuotaRefused(decision.scope, limits);
+        if (decision.outcome === 'refused') throw new QuotaRefused(decision.scope, decision.details);
 
         return { kind: 'queued' as const, scanId: recognitionId };
       });
@@ -253,10 +244,9 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
         return reply.code(202).send(ok({ scan_id: error.scanId, status: error.status }));
       }
       if (error instanceof QuotaRefused) {
-        const resetAt = nextMoscowMidnight();
         return reply
           .code(429)
-          .send(fail('quota_exhausted', 'потолок исчерпан', { limit: limitForScope(error.limits, error.scope), reset_at: resetAt, scope: error.scope }));
+          .send(fail('quota_exhausted', 'потолок исчерпан', { ...error.details }));
       }
       if (error instanceof EnqueueAccountInactive) return reply.code(409).send(fail('account_erasing', 'аккаунт удаляется, создание новых сканов недоступно'));
       if (error instanceof EnqueueSessionChanged) return reply.code(409).send(fail('session_changed', 'сессия изменилась во время загрузки, отправьте фото ещё раз'));
@@ -302,16 +292,9 @@ class IdempotentReplay extends Error {
 }
 
 class QuotaRefused extends Error {
-  constructor(readonly scope: 'user' | 'global' | 'escalation', readonly limits: QuotaLimits) {
+  constructor(readonly scope: 'user' | 'global' | 'escalation', readonly details: ScanQuotaDetails) {
     super('quota refused');
   }
-}
-
-/** Предел ТОГО тарифа, по которому отказали: у оплаченного — Pro, не бесплатные 20. */
-function limitForScope(limits: QuotaLimits, scope: 'user' | 'global' | 'escalation'): number {
-  if (scope === 'user') return limits.scanLimitUser;
-  if (scope === 'global') return limits.scanLimitDay;
-  return limits.escalationLimitDay;
 }
 
 /** Следующая полночь Europe/Moscow ОТ ЭТОГО момента (FR-scan-pipeline-18). */

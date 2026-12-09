@@ -23,8 +23,8 @@
 // предложится НИ ОДНОМУ воркеру и провисит в `queued` вечно — поэтому вместе с пределом
 // вводится уборщик (`sweepStuckScans`), а не «как-нибудь заметим».
 
-import { activateAttributionOnRecognition, withTransaction, type DbPool } from '@n4/db';
-import { CANON } from '@n4/shared';
+import { activateAttributionOnRecognition, lockScanBudget, withTransaction, type DbPool } from '@n4/db';
+import { CANON, type ScanQuotaDetails } from '@n4/shared';
 
 // Ещё одно условие предиката пришло из фичи `scan-pipeline` (PC-02/PC-03, Правило Г):
 //   * `created_at > now() - 30 s` — задание СТАРШЕ общего бюджета задачи воркеру не
@@ -100,6 +100,7 @@ export async function acquireLease(pool: DbPool, ownerId: string): Promise<Lease
 }
 
 export interface ResultRecord {
+  readonly quotaDetails?: ScanQuotaDetails | null;
   readonly status: 'done' | 'failed' | 'refused';
   readonly confidence: number | null;
   readonly items: unknown;
@@ -132,6 +133,7 @@ const WRITE_RESULT = `
       db_kcal_total = $11,
       discrepancy_ratio = $12,
       conflict_flag = $13,
+      quota_details = $14::jsonb,
       finished_at = now(),
       leased_until = NULL,
       lease_owner = NULL
@@ -183,6 +185,7 @@ export async function recordResult(
   // `source-and-correct`. Ни одно из двух не отменяет другое: первое про то, КОГДА писать,
   // второе про то, ЧТО писать.
   const written = await withTransaction(pool, async (client) => {
+    await lockScanBudget(client);
     const result = await client.query<{ device_session_id: string }>(WRITE_RESULT, [
       job.id,
       job.fence,
@@ -197,6 +200,7 @@ export async function recordResult(
       record.dbKcalTotal,
       record.discrepancyRatio,
       record.conflictFlag,
+      JSON.stringify(record.quotaDetails ?? null),
     ]);
     const row = result.rows[0];
     if (row === undefined) return false;

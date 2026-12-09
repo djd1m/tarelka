@@ -71,7 +71,8 @@ describe('миграции', () => {
       // 011 (вход по почте) и 012 (уведомления) — расширение канона, объявленное в
       // DEC-A-057/059. Список здесь ЗАКРЫТЫЙ намеренно: молча появившаяся таблица должна
       // ронять этот тест, иначе схема расходится с каноном незаметно.
-      const LATER_TABLES = ['partner_invite', 'notification'];
+      // 014/015 operational metering/browser login and approved lifetime trial017.
+      const LATER_TABLES = ['partner_invite', 'notification', 'model_usage_attempt', 'service_event', 'telegram_browser_challenge', 'free_trial_budget', 'free_trial_charge', 'scan_quota_receipt', 'scan_quota_daily_charge'];
       expect(names.sort()).toEqual(
         [...CANON_TABLES, 'schema_migration', 'telegram_login_replay', ...SUBSCRIPTION_TABLES, ...LATER_TABLES].sort(),
       );

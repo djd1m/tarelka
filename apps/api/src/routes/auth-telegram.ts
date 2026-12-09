@@ -21,7 +21,7 @@
 // и разбирается ПОСЛЕ `withTransaction` вне транзакции.
 
 import type { FastifyInstance } from 'fastify';
-import { withTransaction, type DbClient, type DbPool } from '@n4/db';
+import { lockScanBudget, withTransaction, type DbClient, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type ApiConfig, type Logger } from '@n4/shared';
 import { verifyTelegramInitData } from '../auth/verify-init-data.js';
 import { linkSessionToAccount } from '../auth/link-session-to-account.js';
@@ -207,6 +207,7 @@ export function registerAuthTelegramRoute(app: FastifyInstance, pool: DbPool, co
     let outcome: LoginOutcome;
     try {
       outcome = await withTransaction<LoginOutcome>(pool, async (client) => {
+        await lockScanBudget(client);
       return finishTelegramLogin(client, verified, presentedToken, ipPrefix);
       });
     } catch (error) {

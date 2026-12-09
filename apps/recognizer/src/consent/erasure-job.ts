@@ -27,7 +27,7 @@
 //   фиксируются ТОЛЬКО когда для аккаунта не осталось ни одной `present`-фотографии — коммит
 //   `erased` строго ПОСЛЕ подтверждённого удаления объектов, не раньше.
 
-import { withTransaction, type DbPool } from '@n4/db';
+import { lockScanBudget, withTransaction, type DbPool } from '@n4/db';
 import type { Logger } from '@n4/shared';
 
 export interface PhotoStorePort {
@@ -136,6 +136,7 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // Старую NULL-привязку фиксируем до внешнего purge: logout во время сети
         // не должен лишить следующий прогон возможности найти оставшийся файл.
         await withTransaction(pool, async (client) => {
+          await lockScanBudget(client);
           await client.query(`SELECT id FROM account WHERE id=$1 FOR UPDATE`, [accountId]);
           await client.query(`UPDATE recognition r SET account_id=$1 WHERE r.account_id IS NULL
             AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)`, [accountId]);
@@ -187,6 +188,7 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // Шаг 3 — ТОЛЬКО теперь, когда фотографий `present` для аккаунта не осталось: обнулить
         // сессии и зафиксировать `erased`.
         await withTransaction(pool, async (client) => {
+          await lockScanBudget(client);
           await client.query(`SELECT id FROM account WHERE id=$1 FOR UPDATE`, [accountId]);
           // Resolve recognition references before deleting them: logged-out
           // devices no longer carry account_id, but their attempts still do.
@@ -203,10 +205,11 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
                 OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)))`, [accountId]);
           // Photo purge succeeded. Only now remove its durable account link;
           // legacy session links are still intact until the detach below.
+          await client.query(`UPDATE scan_quota_receipt SET device_session_id=NULL, recognition_id=NULL WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id=$1) OR recognition_id IN (SELECT id FROM recognition WHERE account_id=$1)`, [accountId]);
           await client.query(`DELETE FROM recognition r WHERE r.account_id = $1
             OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1))`, [accountId]);
           await client.query(`UPDATE device_session SET account_id = NULL WHERE account_id = $1`, [accountId]);
-          await client.query(`UPDATE account SET status = 'erased' WHERE id = $1`, [accountId]);
+          await client.query(`UPDATE account SET free_trial_budget_id=NULL, status = 'erased' WHERE id = $1`, [accountId]);
         });
   
         // Аудит БЕЗ персональных данных: числа и идентификатор, не содержимое записей.

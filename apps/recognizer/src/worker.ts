@@ -94,6 +94,8 @@ export function createWorker(options: WorkerOptions): Worker {
 
     const outcome = await recognizeScan(job, {
       pool: options.pool,
+      scanLimitPro: options.scanLimitPro,
+      freeIpLimit: options.quotaLimits.scanLimitUser,
       quotaLimits: await quotaLimitsForSession(options.pool, job.deviceSessionId, options.quotaLimits, options.scanLimitPro),
       provider: meteredProvider,
       matchPort: options.matchPort,

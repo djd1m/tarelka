@@ -15,7 +15,7 @@
 // `RevokeConsentOrErase`; AC-consent-and-telegram-auth-14).
 
 import type { FastifyInstance } from 'fastify';
-import { withTransaction, type DbPool } from '@n4/db';
+import { lockScanBudget, withTransaction, type DbPool } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
 import { hashSessionToken, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 
@@ -59,6 +59,7 @@ export function registerAccountDeleteRoute(app: FastifyInstance, pool: DbPool, l
     const scope = body.scope;
 
     const outcome = await withTransaction<DeleteOutcome>(pool, async (client) => {
+        await lockScanBudget(client);
       // RV-consent-and-telegram-auth-03 (третий обзор): строка `account` блокируется ПЕРВОЙ,
       // ДО любой операции над `share_card` — тот же порядок, что использует
       // `createShareCardGuarded` (`enforceConsentBeforeDiaryWrite` сначала блокирует

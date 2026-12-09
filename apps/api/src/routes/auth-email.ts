@@ -15,7 +15,7 @@
 // хеша-заглушки: время ответа не должно отличать «нет такой почты» от «пароль не тот».
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { withTransaction, type DbPool } from '@n4/db';
+import { lockScanBudget, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type Logger } from '@n4/shared';
 import { createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
@@ -63,6 +63,7 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
 
     try {
       const outcome = await withTransaction(deps.pool, async (client) => {
+        await lockScanBudget(client);
         const inserted = await client.query<{ id: string }>(
           `INSERT INTO account (email, password_hash, tier, status) VALUES ($1, $2, 'free', 'active')
            ON CONFLICT (lower(email)) WHERE status <> 'erased' AND email IS NOT NULL DO NOTHING
@@ -111,6 +112,9 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
     const presentedToken = request.cookies[SESSION_COOKIE_NAME];
     try {
       const outcome = await withTransaction(deps.pool, async (client) => {
+        await lockScanBudget(client);
+        const fresh = await client.query<{ status: string }>('SELECT status FROM account WHERE id=$1 FOR UPDATE', [account.id]);
+        if (fresh.rows[0]?.status !== 'active') throw new AccountErasingError();
         const session = await createOrReuseDeviceSession(client, { presentedToken, ipPrefix });
         const link = await linkSessionToAccount(client, {
           sessionId: session.session.id,
@@ -133,7 +137,7 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
   app.post('/api/v1/auth/logout', async (request: FastifyRequest, reply: FastifyReply) => {
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
-    await deps.pool.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]);
+    await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); await ensureTrialBudget(db, session.deviceSessionId); await db.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]); });
     return reply.code(200).send(ok({ logged_out: true }));
   });
 
@@ -142,7 +146,10 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
   // что и маршруты кабинета, и для не-владельца просто `false`.
   app.get('/api/v1/auth/me', async (request: FastifyRequest, reply: FastifyReply) => {
     const session = await requireSession(request, deps.pool);
-    if (session === null || session.accountId === null) return reply.code(200).send(ok({ authenticated: false }));
+    if (session === null) return reply.code(200).send(ok({ authenticated: false }));
+    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(200).send(ok({ authenticated: false }));
+    const freeTrial = await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); return trialView(await ensureTrialBudget(db, session.deviceSessionId)); });
+    if (session.accountId === null) return reply.code(200).send(ok({ authenticated: false, free_trial: freeTrial }));
     const account = await deps.pool.query<{ email: string | null; telegram_user_id: string | null }>(
       `SELECT email, telegram_user_id FROM account WHERE id = $1`,
       [session.accountId],
@@ -153,6 +160,7 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
     const owner = isOwnerAccount({ telegramUserId: row.telegram_user_id, email: row.email }, deps.owners);
     return reply.code(200).send(ok({
       authenticated: true,
+      free_trial: freeTrial,
       email: row.email,
       telegram_linked: row.telegram_user_id !== null,
       tier: await resolveTier(deps.pool, session.accountId),

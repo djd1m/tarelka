@@ -3,7 +3,7 @@
 // `items[]`, `kcal_total`, `macros`, `db_kcal_total`, `discrepancy_ratio`, `conflict_flag`
 // обязаны совпадать буквально, иначе экран результата и ответ правки разойдутся молча.
 
-import type { FoodSearchCandidate, Snapshot } from '@n4/shared';
+import type { FoodSearchCandidate, Snapshot, ScanQuotaDetails } from '@n4/shared';
 
 export interface PersistedItem {
   readonly label_ru: string;
@@ -21,6 +21,7 @@ export interface PersistedItem {
 }
 
 export interface ScanRow {
+  readonly quota_details?: ScanQuotaDetails | null;
   readonly id: string;
   readonly status: string;
   readonly items: unknown;
@@ -107,6 +108,8 @@ export function buildScanResponse(row: ScanRow, options: ScanResponseOptions = {
     low_confidence: row.confidence !== null && row.confidence < 0.6,
     escalated: row.escalated,
     failure_reason: row.failure_reason,
+    quota_kind: row.quota_details?.quota_kind ?? null,
+    quota_details: row.quota_details ?? null,
     // FR-LOOK-007/DEC-A-050: `null`, а не пустая строка и не выдуманный адрес, когда кадра
     // нет (см. `ScanResponseOptions.photo`). Пара полей — URL и его срок — обе `null` или
     // обе заполнены, никогда врозь: клиент не обязан гадать, истекла ли ссылка без срока.
