@@ -12,14 +12,14 @@ Migration `020_calendar_photo_days.sql` adds the two partial recognition indexes
 
 Each test path below is a real regular file. Titles are exact executed test/scenario titles; browser scenarios were executed in Chromium and WebKit at 320, 375 and 1280 CSSpx.
 
-| Acceptance criterion | Executed evidence |
-|---|---|
-| AC-calendar-photo-markers-1 | `tests/integration/calendar-photo-markers.test.ts` — `returns only distinct owned done creation days in Moscow, retaining TTL-purged and deleted-diary marks`; `rejects missing/unknown sessions and malformed, duplicate, future or injected months without exposing rows` |
-| AC-calendar-photo-markers-2 | Same PostgreSQL file — `returns only distinct owned done creation days in Moscow, retaining TTL-purged and deleted-diary marks`; `cuts off future Moscow days and includes the new day exactly at midnight`. `tests/unit/calendar-photo-markers.test.ts` — `bounds Moscow leap months, year rollover and the current-day cutoff` |
-| AC-calendar-photo-markers-3 | Same PostgreSQL file — `moves anonymous marks on real login, hides them after logout/switch on the same cookie and rejects inactive accounts`; `reads fresh session binding/status when switch commits before the data statement` (also `logout`, `erasing`). `scripts/qa/diary-calendar-regression.mjs` — `SC-CAL-3 same-cookie A→anonymous→B invalidation, identical Telegram flags and late A success/error; page return refresh` |
-| AC-calendar-photo-markers-4 | `scripts/qa/diary-calendar-regression.mjs` — `SC-CAL-4 keyboard, modal focus, real touch selection and unclipped 44px geometry`. All measured day targets are at least 44×44 CSSpx; at 320px the usable grid is 308px in a 312px dialog, without clipping. Selected/today/marker together are checked as well. `tests/unit/calendar-photo-markers.test.ts` — `moves Monday/Sunday, clamps short months and respects the selection boundaries` |
-| AC-calendar-photo-markers-5 | `scripts/qa/diary-calendar-regression.mjs` — `SC-CAL-5 latest visible month survives late old success and error`; `SC-CAL-5/6 network, 5xx and malformed replies remain errors; retry, empty and date choice stay distinct`. `tests/unit/calendar-photo-markers.test.ts` — `keeps the newest month when an aborted old success completes` (also `error`); `cancels a same-month old owner on close/auth change and distinguishes retryable error from empty` |
-| AC-calendar-photo-markers-6 | `scripts/qa/diary-calendar-regression.mjs` — `SC-CAL-6 Moscow midnight hydration, earliest date and leap-month keyboard boundaries`; `SC-CAL-6 production CSP hydration and no image requests`. `scripts/qa/diary-dark-theme.mjs` — `SC-DD-3 Latest selected Moscow date wins`, plus existing diary presentation, error/empty/consent/photo cases. `tests/unit/diary-day-view.test.tsx` — `keeps the initial diary HTML stable across Moscow midnight`. `tests/integration/web-diary-route.test.ts` — `несёт ссылку возврата к камере` verifies the actual camera href and current copy |
+| Criterion | Test file | Test title |
+|-----------|-----------|------------|
+| AC-calendar-photo-markers-1 | tests/integration/calendar-photo-markers.test.ts | returns only distinct owned done creation days in Moscow, retaining TTL-purged and deleted-diary marks |
+| AC-calendar-photo-markers-2 | tests/integration/calendar-photo-markers.test.ts | cuts off future Moscow days and includes the new day exactly at midnight |
+| AC-calendar-photo-markers-3 | tests/integration/calendar-photo-markers.test.ts | moves anonymous marks on real login, hides them after logout/switch on the same cookie and rejects inactive accounts |
+| AC-calendar-photo-markers-4 | scripts/qa/diary-calendar-regression.mjs | SC-CAL-4 keyboard, modal focus, real touch selection and unclipped 44px geometry |
+| AC-calendar-photo-markers-5 | scripts/qa/diary-calendar-regression.mjs | SC-CAL-5 latest visible month survives late old success and error |
+| AC-calendar-photo-markers-6 | scripts/qa/diary-calendar-regression.mjs | SC-CAL-6 Moscow midnight hydration, earliest date and leap-month keyboard boundaries |
 
 ## Verification
 
