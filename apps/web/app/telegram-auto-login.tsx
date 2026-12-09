@@ -34,6 +34,7 @@
 // решает про повтор (`claimReplay`, `auth-telegram.ts`) и про истечение сессии.
 
 import { useEffect, useState } from 'react';
+import { notifyAuthStateChanged } from './auth/auth-lifecycle';
 
 declare global {
   interface Window {
@@ -75,6 +76,8 @@ export function shouldAttemptTelegramLogin(params: {
  * который обязан поймать его `.catch(...)` (RV-06 п. 3) и НЕ помечать строку использованной.
  */
 export async function submitTelegramLogin(initData: string, fetchImpl: typeof fetch = fetch): Promise<TelegramLoginOutcome> {
+  notifyAuthStateChanged();
+  try {
   const response = await fetchImpl('/api/v1/auth/telegram', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -87,6 +90,7 @@ export async function submitTelegramLogin(initData: string, fetchImpl: typeof fe
     if (body?.error?.code === 'initdata_replayed') return 'replayed';
   }
   return 'failed';
+  } finally { notifyAuthStateChanged(); }
 }
 
 function readLocalStorage(key: string): string | undefined {

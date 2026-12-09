@@ -1,3 +1,5 @@
+import { notifyAuthStateChanged } from './auth-lifecycle';
+
 // Вход по почте (OWN-012) — сетевые обёртки без DOM: `/api/v1/auth/register|login|logout|me`,
 // `/api/v1/partner/invites/:token`, `/api/v1/partner/enroll`. Пути только относительные
 // (`connect-src 'self'`).
@@ -38,6 +40,7 @@ const MESSAGES: Record<string, string> = {
 
 export async function submitCredentials(url: string, email: string, password: string): Promise<CredentialsOutcome> {
   let response: Response;
+  notifyAuthStateChanged();
   try {
     response = await fetch(url, {
       method: 'POST',
@@ -47,7 +50,7 @@ export async function submitCredentials(url: string, email: string, password: st
     });
   } catch {
     return { kind: 'rejected', message: 'Нет соединения — проверьте сеть.' };
-  }
+  } finally { notifyAuthStateChanged(); }
   const body = (await response.json().catch(() => null)) as { data?: { email?: string; diary_migrated?: number }; error?: { code?: string } } | null;
   if ((response.status === 200 || response.status === 201) && body?.data?.email !== undefined) {
     return { kind: 'ok', email: body.data.email, diaryMigrated: body.data.diary_migrated ?? 0 };
@@ -58,7 +61,9 @@ export async function submitCredentials(url: string, email: string, password: st
 }
 
 export async function logout(): Promise<void> {
-  await fetch(LOGOUT_URL, { method: 'POST', credentials: 'same-origin' }).catch(() => undefined);
+  notifyAuthStateChanged();
+  try { await fetch(LOGOUT_URL, { method: 'POST', credentials: 'same-origin' }).catch(() => undefined); }
+  finally { notifyAuthStateChanged(); }
 }
 
 export function buildInvitePreviewUrl(token: string): string {

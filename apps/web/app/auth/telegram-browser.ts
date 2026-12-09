@@ -1,3 +1,5 @@
+import { notifyAuthStateChanged } from './auth-lifecycle';
+
 export interface TelegramLoginSDK {
   auth(options: { bot_id: number; lang: 'ru' }, callback: (result: unknown) => void): void | Promise<void>;
 }
@@ -14,6 +16,9 @@ export async function prepareTelegramLogin(signal?: AbortSignal): Promise<Telegr
 }
 export async function completeTelegramBrowserLogin(result: unknown, nonce: string, signal?: AbortSignal): Promise<boolean> {
   if (!result || typeof result !== 'object' || !('hash' in result) || typeof result.hash !== 'string') return false;
+  notifyAuthStateChanged();
+  try {
   const response = await fetch('/api/v1/auth/telegram/browser', { method: 'POST', credentials: 'same-origin', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ widget_user: result, nonce }) });
   return response.ok;
+  } finally { notifyAuthStateChanged(); }
 }
