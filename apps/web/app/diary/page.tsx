@@ -1,25 +1,21 @@
 'use client';
 
-// Экран дня (задача N4, «замкнуть путь пользователя»): «в дневник» на экране результата ведёт
-// СЮДА. `GET /api/v1/diary?date=YYYY-MM-DD` — маршрут 4 канона (`routes/diary.ts`), требует
-// активную сессию устройства — тот же приём восстановления после `401`, что и
-// `capture-upload.ts` (создать сессию, повторить РОВНО один раз).
-//
-// Дата — календарная строка `YYYY-MM-DD` по Москве; «сегодня» вычисляется ТОЛЬКО в эффекте
-// после монтирования (не при первом рендере) — иначе серверный и клиентский первый рендер
-// могли бы разойтись на одну секунду вокруг полуночи, и React пометил бы это гидратационным
-// расхождением. Тот же приём — для локальной подсказки согласия (`readLocalConsentStatus`):
-// она читает `localStorage`, которого на сервере нет вовсе.
-
 import { useCallback, useEffect, useState } from 'react';
-import {
-  canGoForward,
-  mealSlotLabel,
-  moscowDateString,
-  shiftCalendarDate,
-} from './diary-request';
+import { canGoForward, moscowDateString, shiftCalendarDate } from './diary-request';
 import { readLocalConsentStatus, type LocalConsentStatus } from '../consent/local-status';
 import { createDiaryDayLoader, type DiaryDayState } from './load-day';
+import { DiaryCaptureLink, DiaryIcon, DiaryMeals, DiarySummary } from './day-view';
+
+const FIRST_DATE = '2020-01-01';
+
+function dateCaption(date: string): { title: string; weekday: string } {
+  // Календарная строка уже дана по Москве; полдень UTC сохраняет тот же день в Intl.
+  const calendarDay = new Date(`${date}T12:00:00Z`);
+  return {
+    title: new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' }).format(calendarDay),
+    weekday: new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: 'Europe/Moscow' }).format(calendarDay),
+  };
+}
 
 export default function DiaryPage(): React.JSX.Element {
   const [date, setDate] = useState<string | null>(null);
@@ -36,121 +32,46 @@ export default function DiaryPage(): React.JSX.Element {
     return () => loader.cancel();
   }, [load, loader]);
 
+  const today = moscowDateString(new Date());
   const goToDate = (nextDate: string): void => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate) || nextDate < FIRST_DATE || nextDate > today) return;
+    const parsed = new Date(`${nextDate}T12:00:00Z`);
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== nextDate) return;
     setDate(nextDate);
     void load(nextDate);
   };
+  const caption = date === null ? null : dateCaption(date);
 
-  const today = moscowDateString(new Date());
-  const forwardAllowed = date !== null && canGoForward(date, today);
-
-  return (
-    <main className="page diary" aria-label="экран дня">
-      <nav className="legal-page__navigation" aria-label="разделы">
-        <a href="/">Распознать еду</a>
-        <a href="/settings">Настройки</a>
-      </nav>
-      <h1>Дневник</h1>
-
-      <div className="limit__field">
-        <label htmlFor="diary-date">Выбрать дату</label>
-        <input id="diary-date" className="stepper__input" type="date" value={date ?? ''} disabled={date === null} max={date === null ? undefined : today} onChange={(event) => {
-          const value = event.currentTarget.value;
-          if (value && value <= today) goToDate(value);
-        }} />
-      </div>
-
-      <nav className="diary__nav" aria-label="переключение даты">
-        <button type="button" className="btn btn--ghost" disabled={date === null} onClick={() => date !== null && goToDate(shiftCalendarDate(date, -1))}>
-          ← вчера
-        </button>
-        <span className="diary__date">{date ?? '…'}</span>
-        <button type="button" className="btn btn--ghost" disabled={!forwardAllowed} onClick={() => date !== null && goToDate(shiftCalendarDate(date, 1))}>
-          завтра →
-        </button>
-      </nav>
-
-      {consentHint === 'declined' ? (
-        <div className="card diary__consent-banner" role="status">
-          <p>Согласие на обработку данных о питании не дано — дневник не ведётся.</p>
-          <a href="/consent" className="btn btn--primary btn--tiny">
-            дать согласие
-          </a>
-        </div>
-      ) : null}
-
-      {state.kind === 'loading' ? <p className="result__status">загрузка…</p> : null}
-      {state.kind === 'error' ? <p className="result__status result__status--error">{state.message}</p> : null}
-      {state.kind === 'invalid_date' ? <p className="result__status result__status--error">Эта дата недоступна.</p> : null}
-
-      {state.kind === 'ok' ? (
-        <>
-          <section className="result__tiles" aria-label="итог дня">
-            <div className="tile tile--kcal">
-              <span className="tile__value">{state.day.totals.kcal}</span>
-              <span className="tile__label">ккал</span>
-            </div>
-            <div className="tile">
-              <span className="tile__value">{state.day.totals.protein}</span>
-              <span className="tile__label">белки</span>
-            </div>
-            <div className="tile">
-              <span className="tile__value">{state.day.totals.fat}</span>
-              <span className="tile__label">жиры</span>
-            </div>
-            <div className="tile">
-              <span className="tile__value">{state.day.totals.carb}</span>
-              <span className="tile__label">углеводы</span>
-            </div>
-          </section>
-
-          <div className="card diary__streak" aria-label="стрик">
-            <p>
-              Стрик: <strong>{state.day.streak.days}</strong> {state.day.streak.days === 1 ? 'день' : 'дней'} подряд
-            </p>
-            {state.day.streak.frozen_days.length > 0 ? (
-              <p className="muted">заморожено: {state.day.streak.frozen_days.join(', ')}</p>
-            ) : null}
+  return <div className="diary-shell">
+    <header className="diary-header">
+      <a className="diary-brand" href="/" aria-label="Тарелка — распознать еду"><span className="diary-brand__plate" aria-hidden="true" />Тарелка</a>
+      <a className="diary-secondary diary-header__settings" href="/settings" aria-label="Настройки"><DiaryIcon name="settings" /><span>Настройки</span></a>
+    </header>
+    <main className="diary-page" aria-label="экран дня">
+      <div className="diary-heading"><p className="diary-eyebrow">Питание, которое вы видите</p><h1>Дневник</h1><p className="diary-subtitle">Ваши блюда и итог каждого дня.</p></div>
+      {consentHint === 'declined' ? <div className="diary-notice" role="status"><p>Согласие на обработку данных о питании не дано — дневник не ведётся.</p><a className="diary-secondary" href="/consent">Дать согласие</a></div> : null}
+      <div className="diary-content">
+        <aside className="diary-day-pane" aria-label="Выбранный день и итог">
+          <nav className="diary-date-controls" aria-label="Переключение даты">
+            <button type="button" className="diary-secondary diary-icon-button" aria-label="Предыдущий день" disabled={date === null || date <= FIRST_DATE} onClick={() => date !== null && goToDate(shiftCalendarDate(date, -1))}><DiaryIcon name="left" /></button>
+            <div className="diary-date-caption" aria-live="polite"><strong>{caption === null ? 'Загрузка даты…' : `${date === today ? 'Сегодня, ' : ''}${caption.title}`}</strong><span>{caption?.weekday ?? '…'}</span></div>
+            <button type="button" className="diary-secondary diary-icon-button" aria-label="Следующий день" disabled={date === null || !canGoForward(date, today)} onClick={() => date !== null && goToDate(shiftCalendarDate(date, 1))}><DiaryIcon name="right" /></button>
+          </nav>
+          <div className="diary-calendar-bar">
+            <label className="diary-calendar-field"><DiaryIcon name="calendar" />Выбрать дату<input id="diary-date" type="date" aria-label="Выбрать дату" value={date ?? ''} disabled={date === null} min={FIRST_DATE} max={today} onChange={(event) => goToDate(event.currentTarget.value)} /></label>
+            <button type="button" className="diary-secondary diary-today" disabled={date === null || date === today} onClick={() => goToDate(today)}>Сегодня</button>
           </div>
-
-          {state.day.entries.length === 0 ? (
-            <section className="diary__empty muted">
-              <p>За этот день записей нет.</p>
-              <p>Чтобы сохранить блюдо, нажмите «в дневник» на экране результата распознавания.</p>
-              <a href="/" className="btn btn--primary btn--wide">Распознать блюдо</a>
-            </section>
-          ) : (
-            <ul className="diary__entries">
-              {state.day.entries.map((entry) => (
-                // Задача N4 (дефект «нельзя вернуться к блюду и поделиться»): запись дня ведёт
-                // на экран результата ТОГО ЖЕ скана (`recognition_id` уже есть в ответе маршрута
-                // 4, `routes/diary.ts::entryPayload`) — там уже есть кнопка «поделиться».
-                // Обычная ссылка, не JS-обработчик — тот же приём навигации, что у «к камере».
-                <li key={entry.entry_id} className="diary__entry">
-                  <a href={`/result/${entry.recognition_id}`} className="item diary__entry-link" aria-label={`открыть запись: ${mealSlotLabel(entry.meal_slot)}, ${entry.kcal_total} ккал`}>
-                    <span className="diary__entry-meal">{mealSlotLabel(entry.meal_slot)}</span>
-                    <span className="item__kcal">{entry.kcal_total} ккал</span>
-                    <ul className="diary__entry-items muted">
-                      {entry.items.map((item, index) => (
-                        <li key={index}>
-                          {item.unmatched === true ? `${item.label_ru ?? '—'} (нет в базе)` : `${item.label_ru ?? '—'}, ${item.mass_g ?? 0} г`}
-                        </li>
-                      ))}
-                    </ul>
-                    <span className="diary__entry-open" aria-hidden="true">
-                      открыть и поделиться →
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      ) : null}
-
-      <a href="/" className="btn btn--ghost btn--wide result__back">
-        к камере
-      </a>
+          {state.kind === 'ok' ? <DiarySummary day={state.day} /> : null}
+        </aside>
+        {state.kind === 'ok' ? <DiaryMeals day={state.day} /> : <section className="diary-state" aria-live="polite" aria-busy={state.kind === 'loading'}>
+          {state.kind === 'loading' ? <p role="status">Загружаем дневник…</p> : <>
+            <h2>{state.kind === 'invalid_date' ? 'Эта дата недоступна' : 'Не удалось загрузить дневник'}</h2>
+            <p role="alert">{state.kind === 'error' ? state.message : 'Выберите день с 1 января 2020 года до сегодняшнего.'}</p>
+            {state.kind === 'error' ? <button type="button" className="diary-secondary" disabled={date === null} onClick={() => date !== null && void load(date)}>Попробовать ещё раз</button> : null}
+          </>}
+        </section>}
+        {state.kind !== 'ok' || state.day.entries.length > 0 ? <div className="diary-capture"><DiaryCaptureLink /><p>Снимок → результат → «в дневник»</p></div> : null}
+      </div>
     </main>
-  );
+  </div>;
 }

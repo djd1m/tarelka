@@ -29,6 +29,7 @@ export interface DiaryEntry {
   readonly fat_total: number;
   readonly carb_total: number;
   readonly user_corrected: boolean;
+  readonly photo_url?: string | null;
 }
 
 export interface DiaryDay {
