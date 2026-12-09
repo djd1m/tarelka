@@ -11,14 +11,15 @@
 //   `recognition` МЕЖДУ `diary_entry` и `share_card` — аккаунт хотя бы с одной ещё не удалённой
 //   карточкой получал ошибку внешнего ключа на КАЖДОМ прогоне и оставался `erasing` навсегда.
 //   Порядок теперь: `diary_entry`, ЗАТЕМ `share_card` (обе ссылки на `recognition` сняты),
-//   ЗАТЕМ `recognition`.
+//   ЗАТЕМ фотографии в бакете, ЗАТЕМ `recognition` и завершение удаления.
 //
 //   RV-consent-and-telegram-auth-02 (blocker) — `NOOP_PHOTO_STORE` в проде недопустим: строки
 //   удалялись и `account.status = 'erased'` фиксировался в ОДНОЙ транзакции с пометкой фото
 //   `purged`, ДО того как объект физически удалён из бакета; сбой `purgeObject` был
 //   невосстановим штатным повтором, потому что следующий батч аккаунт `erased` больше не
-//   выбирает. Теперь: (1) строки БД удаляются одной транзакцией (не трогая `photo`/`account`/
-//   `device_session`); (2) фотографии purge'атся ПО ОДНОЙ, вне транзакции, и `file_state`
+//   выбирает. Теперь: (1) дневник и карточки удаляются короткой транзакцией;
+//   recognition сохраняет подтверждённое владение до удаления файлов, даже после logout;
+//   (2) фотографии purge'атся ПО ОДНОЙ, вне транзакции, и `file_state`
 //   переводится в `purged` СРАЗУ после подтверждённого `purgeObject` — если удаление конкретного
 //   объекта не удалось, эта строка `photo` остаётся `present` и будет выбрана СЛЕДУЮЩИМ
 //   прогоном (переспрос идёт заново по `file_state = 'present'`, а не по заранее собранному
@@ -61,7 +62,7 @@ export interface RunErasureJobOptions {
 export interface ErasureJobResult {
   readonly erased: number;
   readonly skippedActiveScan: number;
-  /** Строки БД удалены и часть/все фотографии purge'ены, но НЕ ВСЕ — account остаётся `erasing`. */
+  /** Дневник/карточки удалены; recognition сохраняет владение для повтора purge. */
   readonly incomplete: number;
 }
 
@@ -131,17 +132,16 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
           continue;
         }
   
-        // Шаг 1 — удаление строк, идемпотентно (повторный прогон находит уже пустые таблицы,
-        // 0 затронутых строк — не ошибка). Порядок: diary_entry, share_card, recognition (RV-01).
+        // Шаг 1 — удалить дневник/карточки, сохранив durable-связь recognition→photo.
+        // Старую NULL-привязку фиксируем до внешнего purge: logout во время сети
+        // не должен лишить следующий прогон возможности найти оставшийся файл.
         await withTransaction(pool, async (client) => {
+          await client.query(`SELECT id FROM account WHERE id=$1 FOR UPDATE`, [accountId]);
+          await client.query(`UPDATE recognition r SET account_id=$1 WHERE r.account_id IS NULL
+            AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)`, [accountId]);
           await client.query(`DELETE FROM telegram_browser_challenge WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)`, [accountId]);
           await client.query(`DELETE FROM diary_entry WHERE owner_key = $1`, [accountId]);
           await client.query(`DELETE FROM share_card WHERE owner_key = $1`, [accountId]);
-          // Legacy after-login uploads omitted account_id. Keep their established
-          // session binding visible until recognition deletion is complete;
-          // explicit ownership by a different account must never be reassigned.
-          await client.query(`DELETE FROM recognition r WHERE r.account_id = $1
-            OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1))`, [accountId]);
         });
   
         // Шаг 2 — фотографии, ПО ОДНОЙ, вне транзакции (сетевой вызов не держит соединение пула).
@@ -149,8 +149,9 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // что и делает шаг РЕЗЮМИРУЕМЫМ после частичного сбоя (RV-02).
         const pending = await pool.query<PhotoRow>(
           `SELECT p.id, p.object_key, p.normalized_object_key FROM photo p
-           JOIN device_session ds ON ds.id = p.device_session_id
-           WHERE ds.account_id = $1 AND p.file_state = 'present'
+           WHERE p.file_state = 'present'
+             AND (EXISTS (SELECT 1 FROM recognition r WHERE r.photo_id=p.id AND r.account_id=$1)
+               OR p.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1))
              AND NOT EXISTS (SELECT 1 FROM recognition r WHERE r.photo_id=p.id AND r.account_id IS NOT NULL AND r.account_id<>$1)`,
           [accountId],
         );
@@ -186,12 +187,24 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // Шаг 3 — ТОЛЬКО теперь, когда фотографий `present` для аккаунта не осталось: обнулить
         // сессии и зафиксировать `erased`.
         await withTransaction(pool, async (client) => {
-          // Retain anonymous billing totals, remove every link to the erased person's sessions.
+          await client.query(`SELECT id FROM account WHERE id=$1 FOR UPDATE`, [accountId]);
+          // Resolve recognition references before deleting them: logged-out
+          // devices no longer carry account_id, but their attempts still do.
+          // Retain anonymous billing totals; unrelated anonymous activity on a
+          // formerly linked device must keep its own identity.
           await client.query(`UPDATE service_event
             SET account_id = NULL, device_session_id = NULL, recognition_id = NULL, partner_code_id = NULL
-            WHERE account_id = $1 OR device_session_id IN (SELECT id FROM device_session WHERE account_id = $1)`, [accountId]);
+            WHERE account_id = $1 OR device_session_id IN (SELECT id FROM device_session WHERE account_id = $1)
+              OR recognition_id IN (SELECT r.id FROM recognition r WHERE r.account_id=$1
+                OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)))`, [accountId]);
           await client.query(`UPDATE model_usage_attempt SET device_session_id = NULL, recognition_id = NULL
-            WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id = $1)`, [accountId]);
+            WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id = $1)
+              OR recognition_id IN (SELECT r.id FROM recognition r WHERE r.account_id=$1
+                OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)))`, [accountId]);
+          // Photo purge succeeded. Only now remove its durable account link;
+          // legacy session links are still intact until the detach below.
+          await client.query(`DELETE FROM recognition r WHERE r.account_id = $1
+            OR (r.account_id IS NULL AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1))`, [accountId]);
           await client.query(`UPDATE device_session SET account_id = NULL WHERE account_id = $1`, [accountId]);
           await client.query(`UPDATE account SET status = 'erased' WHERE id = $1`, [accountId]);
         });

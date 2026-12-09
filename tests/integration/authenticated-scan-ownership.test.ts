@@ -189,6 +189,46 @@ describe('authenticated upload ownership across devices', () => {
     expect(objects.has('photos/foreign-preserved.jpg')).toBe(true);
     expect(purged).not.toContain('photos/foreign-preserved.jpg');
   });
+  it('retains durable photo ownership after original-device logout and retries failed normalized purge before deleting recognition', async () => {
+    const original = await login(); const second = await login();
+    const scanId = await upload(original.token);
+    await finishRecognition(scanId);
+    const savedPhoto = (await pool.query<{ id: string; object_key: string }>(`SELECT p.id,p.object_key FROM photo p JOIN recognition r ON r.photo_id=p.id WHERE r.id=$1`, [scanId])).rows[0]!;
+    const normalizedKey = `${savedPhoto.object_key}.normalized.jpg`;
+    objects.set(normalizedKey, jpeg);
+    await pool.query(`UPDATE photo SET normalized_object_key=$2 WHERE id=$1`, [savedPhoto.id, normalizedKey]);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: cookie(original.token) })).statusCode).toBe(200);
+    expect((await pool.query(`SELECT account_id FROM device_session WHERE id=$1`, [original.sessionId])).rows[0]!.account_id).toBeNull();
+    await pool.query(`INSERT INTO model_usage_attempt (attempt_id,device_session_id,recognition_id,provider,model_role,cost_usd)
+      VALUES ('logged-out-owned',$1,$2,'fake','haiku-4.5',0.01),('unrelated-anonymous',$1,NULL,'fake','haiku-4.5',0.02)`, [original.sessionId, scanId]);
+    await pool.query(`INSERT INTO service_event (event_key,type,device_session_id,recognition_id)
+      VALUES ('logged-out-owned','lenta_open',$1,$2),('unrelated-anonymous','lenta_open',$1,NULL)`, [original.sessionId, scanId]);
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/account', headers: cookie(second.token), payload: { confirm: true, scope: 'erase_all' } })).statusCode).toBe(200);
+    const purged: string[] = []; let failNormalized = true;
+    const photoStore = { async purgeObject(key: string) {
+      purged.push(key);
+      if (key === normalizedKey && failNormalized) { failNormalized = false; throw new Error('test normalized purge interruption'); }
+      objects.delete(key);
+    } };
+    const first = await runErasureJob({ pool, photoStore, logger });
+    expect(first.incomplete).toBe(1); expect(first.erased).toBe(0);
+    expect((await pool.query(`SELECT account_id FROM recognition WHERE id=$1`, [scanId])).rows[0]!.account_id).toBe(original.accountId);
+    expect((await pool.query(`SELECT file_state FROM photo WHERE id=$1`, [savedPhoto.id])).rows[0]!.file_state).toBe('present');
+    expect(objects.has(savedPhoto.object_key)).toBe(false); expect(objects.has(normalizedKey)).toBe(true);
+    expect((await runErasureJob({ pool, photoStore, logger })).erased).toBe(1);
+    expect(purged).toEqual([savedPhoto.object_key, normalizedKey, savedPhoto.object_key, normalizedKey]);
+    expect(objects.size).toBe(0);
+    expect((await pool.query(`SELECT file_state FROM photo WHERE id=$1`, [savedPhoto.id])).rows[0]!.file_state).toBe('purged');
+    expect(Number((await pool.query(`SELECT count(*) FROM recognition WHERE id=$1`, [scanId])).rows[0]!.count)).toBe(0);
+    const usage = await pool.query(`SELECT attempt_id,device_session_id,recognition_id,cost_usd FROM model_usage_attempt`);
+    expect(usage.rows.find((row) => row.attempt_id === 'logged-out-owned')).toMatchObject({ device_session_id: null, recognition_id: null, cost_usd: '0.01' });
+    expect(usage.rows.find((row) => row.attempt_id === 'unrelated-anonymous')).toMatchObject({ device_session_id: original.sessionId, recognition_id: null, cost_usd: '0.02' });
+    const events = await pool.query(`SELECT event_key,device_session_id,recognition_id FROM service_event`);
+    expect(events.rows.find((row) => row.event_key === 'logged-out-owned')).toMatchObject({ device_session_id: null, recognition_id: null });
+    expect(events.rows.find((row) => row.event_key === 'unrelated-anonymous')).toMatchObject({ device_session_id: original.sessionId, recognition_id: null });
+    expect((await result(original.token, scanId)).statusCode).toBe(404);
+    expect((await photo(original.token, scanId)).statusCode).toBe(404);
+  });
   it('backfills only null scan ownership from linked active accounts, leaving diary and consent untouched', async () => {
     const active = await login(); const erasing = await login('910002'); const explicit = await login('910003');
     await pool.query(`UPDATE account SET status='erasing',deletion_requested_at=now() WHERE id=$1`, [erasing.accountId]);
