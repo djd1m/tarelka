@@ -2,7 +2,7 @@
 
 ### Requirement: Frozen receipted checkout
 
-The system SHALL create one durable checkout snapshot with explicit billing receipt contact and owner-selected Yoo receipt profile before external payment creation. It SHALL retain exact provider/environment/merchant identity and frozen offer inputs across retries, refuse changed requests, reuse a known provider ID by GET and stop ambiguous unbound creation after23hours.
+The system SHALL create one durable checkout snapshot with explicit billing receipt contact and owner-selected Yoo receipt profile before external payment creation. It SHALL retain exact provider/environment/merchant identity and frozen offer inputs, validated return_url and complete provider UTF-8 request bytes across retries regardless of current APP_ORIGIN/price/profile, refuse changed requests, reuse a known provider ID by GET and stop ambiguous unbound creation after23hours.
 
 #### Scenario: Telegram billing contact without auth mutation
 
@@ -15,6 +15,12 @@ The system SHALL create one durable checkout snapshot with explicit billing rece
 - **GIVEN** an unbound create whose outcome is unknown and whose frozen deadline has elapsed
 - **WHEN** checkout is retried
 - **THEN** it requires review and issues no new provider POST; a known provider ID is fetched instead
+
+#### Scenario: Completed checkout response
+
+- **GIVEN** a verified paid/canceled/needs_review/unconfirmed purchase rather than a pending confirmation form
+- **WHEN** checkout is recovered
+- **THEN** HTTP200 returns the exact payment_state with redirect_url=null; only HTTP201 pending returns a non-null safe redirect_url
 
 ### Requirement: Verified purchase and separate fiscal state
 
@@ -44,7 +50,7 @@ The system SHALL persist distinct verified refund IDs/amounts, classify cumulati
 
 ### Requirement: Honest manual renewal and erasure
 
-The system SHALL require explicit manual repayment after paid expiry and create no payment from background maintenance or page reads. It SHALL show evidence-based exact-intent and fake/unknown outcome states, scrub billing contact on erasure and prevent late callbacks from restoring erased contact/access.
+The system SHALL require explicit manual repayment after paid expiry and create no payment from background maintenance or page reads. It SHALL show evidence-based exact-intent and fake/unknown outcome states, scrub durable billing contact/request bytes/fingerprint on erasure and prevent late callbacks from restoring erased contact/access.
 
 #### Scenario: Expired status does not block repayment
 
@@ -52,8 +58,34 @@ The system SHALL require explicit manual repayment after paid expiry and create 
 - **WHEN** the authenticated user explicitly confirms a new checkout
 - **THEN** manual repayment is permitted; a page open or maintenance tick creates zero payments
 
+### Requirement: Causal dispatch admission
+
+The actual sender SHALL re-read active account, non-scrubbed bytes and epoch/generation under account-first locks. Admission commit SHALL be the causal boundary: erase-first cancels unadmitted retries and yields0POST; admission-first permits one already-authorized attempt within its original single-use<=5s budget. No durable contact/access restoration or provider recall SHALL be claimed.
+
+#### Scenario: Erase wins before sender admission
+
+- **GIVEN** an intent committed or ambiguous retry paused before final sender admission
+- **WHEN** erase commits first and sender resumes with cached old contact or generation
+- **THEN** its locked admission refuses,0 provider POST occurs and durable receipt/contact/fingerprint stay scrubbed
+
+#### Scenario: Earlier admission has bounded residual
+
+- **GIVEN** the actual sender committed its valid account-locked admission before erase
+- **WHEN** erase commits before physical invoke or while transport is in flight
+- **THEN** at most that single original-budget attempt may invoke/finish, no new admission or durable contact/access restoration occurs, and a token resumed beyond its original deadline or reused/superseded cannot dispatch
+
 #### Scenario: Erasure overlaps external create
 
 - **GIVEN** a provider create response arrives after account erasure has scrubbed receipt contact
 - **WHEN** local binding or callback application resumes
 - **THEN** financial tombstone evidence may be retained, but contact and paid access are not restored
+
+### Requirement: Byte-capped provider transport
+
+The system SHALL bound raw provider response reads to65536 bytes before decode and enforce one<=5s monotonic deadline through fetch and complete body consumption, sharing the original POST admission budget. It SHALL cancel/abort overflow, stall, redirect or non-JSON/invalid UTF-8 and SHALL NOT trust Content-Length or JS string length as the byte cap.
+
+#### Scenario: Chunked multibyte overflow or stalled body
+
+- **GIVEN** an absent/falsely small Content-Length and chunked multibyte response exceeding65536raw bytes, or headers followed by a stalled body
+- **WHEN** the actual adapter reads the stream
+- **THEN** the byte/deadline boundary cancels without unbounded buffering or a new timer, and reports unavailable/unknown without asserting no charge

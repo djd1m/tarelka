@@ -4,7 +4,8 @@
 - [x] Research primary YooKassa receipts/notifications/idempotency/refunds and record owner fiscal selection without copying merchant identity.
 - [x] Write five SPARC role documents and six traced algorithms with testable AC/security/compatibility contracts.
 - [x] Run immutable packaged traceability on a hashed regular-copy feature view, strict OpenSpec and actual dz static verification/challenge brief (not an independent review).
-- [ ] Independently validate exact specification SHA and resolve all blockers before code.
+- [x] Revise V-PAY-01 causal account-locked dispatch/erase admission with both-order/stale-generation future tests; close V-PAY-02 response/frozen request and V-PAY-03 byte-stream/deadline contracts. No runtime proof is claimed.
+- [ ] Independently revalidate revised exact specification SHA and resolve all blockers before code; retain initial NEEDS WORK report unchanged.
 - [ ] Implement P1 migration022 and domain/constraints, preserving old financial history and migration019.
 - [ ] Implement P2 receipt/provenance provider contract and actual HTTP fixture tests.
 - [ ] Implement P3 snapshot/recovery/application/refund-review/held-payout paths with real PG races.

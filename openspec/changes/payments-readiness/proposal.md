@@ -9,6 +9,7 @@ Tarelka creates redirect payments without fiscal receipt data or durable provide
 - Immutable checkout snapshot, explicit billing receipt contact, Yoo receipt profile, merchant/test provenance and bounded ambiguous retry recovery.
 - Exact owned intent status, separate fiscal registration and GET-only reconciliation; manual renewal without background charges/payment creation.
 - Exact cumulative partial/full refunds, held review, bounded owner versioned access/clawback resolution and affected commission payout hold.
+- Account-locked causal dispatch/erase admission with stale retry cancellation and precise one-attempt in-flight residual, frozen return_url/exact request bytes and capped byte-stream/deadline transport.
 - Contact erasure and conservative unknown legacy handling; preserve immutable first-paid partner and complete financial history.
 
 ## Impact
