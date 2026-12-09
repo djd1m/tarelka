@@ -1,16 +1,19 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { performance } from 'node:perf_hooks';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createOrReusePaymentIntent, type DbPool } from '@n4/db';
 import { createLogger } from '@n4/shared';
 import { buildServer } from '../../apps/api/src/server.js';
 import { createYooKassaProvider } from '../../apps/api/src/payments/yookassa.js';
+import { createFakePaymentProvider } from '../../apps/api/src/payments/fake.js';
 import { FAKE_RECEIPT_PROFILE } from '../../apps/api/src/payments/receipt-config.js';
 import { serializePaymentPurchase } from '../../apps/api/src/payments/purchase.js';
 import { reconcileKnownPaymentIntents } from '../../apps/api/src/billing/reconcile.js';
 import { migratedPool, truncateAll } from '../helpers/db.js';
 import { testApiConfig } from '../helpers/config.js';
+import { seedKnownPaymentPurchase } from '../helpers/payment-purchase.js';
 
 let pool: DbPool;
 const origin = 'https://tarelka.test';
@@ -37,12 +40,25 @@ async function fixture() {
     amount: { value: '10.00', currency: 'RUB' }, metadata: { order_id: orderId },
     captured_at: '2026-12-01T10:00:00.123456Z', receipt_registration: 'pending',
   };
-  const state = { remote: payment, status: 200 };
-  const requests: { method: string; path: string; bytes: Buffer }[] = [];
+  const state = { remote: payment, status: 200, followPurchase: false, raw: null as Buffer | null, stallBody: false };
+  const requests: { method: string; path: string; bytes: Buffer; key: string }[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(Buffer.from(chunk));
-    requests.push({ method: req.method ?? '', path: req.url ?? '', bytes: Buffer.concat(chunks) });
-    res.statusCode = state.status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(state.remote));
+    const bytes = Buffer.concat(chunks);
+    requests.push({ method: req.method ?? '', path: req.url ?? '', bytes, key: String(req.headers['idempotence-key'] ?? '') });
+    if (req.method === 'POST' && state.followPurchase) {
+      const body = JSON.parse(bytes.toString()) as Record<string, unknown>;
+      state.remote = { ...payment, status: 'pending', paid: false, captured_at: undefined,
+        metadata: body.metadata, amount: body.amount, confirmation: { confirmation_url: 'https://yoomoney.ru/synthetic' } };
+    }
+    res.statusCode = state.status; res.setHeader('content-type', 'application/json');
+    if (state.stallBody) { res.write('{"id":'); return; }
+    if (state.raw) {
+      // Real HTTP chunk framing, deliberately no Content-Length. Split a UTF-8
+      // codepoint across chunks so string length cannot stand in for byte count.
+      res.write(state.raw.subarray(0, 101)); res.end(state.raw.subarray(101)); return;
+    }
+    res.end(JSON.stringify(state.remote));
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address(); if (!address || typeof address === 'string') throw new Error('fixture_listener');
@@ -113,4 +129,70 @@ it('independent verified amount mismatch holds money without fixing a first-paid
   expect((await pool.query('SELECT id FROM subscription')).rowCount).toBe(1);
   expect({ beforeValidPurchase: firstDecision, afterValidPurchase: (await pool.query('SELECT decision,partner_id FROM partner_first_paid_attribution')).rows })
     .toEqual({ beforeValidPurchase: [], afterValidPurchase: [{ decision: 'fixed', partner_id: partnerId }] });
+});
+
+it('independent ambiguous native POST retry preserves original recipient and every wire byte after offer/origin changes', async () => {
+  const buyer = await actor(), f = await fixture(), key = randomUUID();
+  f.state.followPurchase = true; f.state.status = 503;
+  const checkout = (app: FastifyInstance, appOrigin: string, email = 'Buyer@example.test') => app.inject({
+    method: 'POST', url: '/api/v1/subscription/checkout', headers: { origin: appOrigin }, cookies: { n4_session: buyer.token },
+    payload: { idempotency_key: key, receipt_email: email },
+  });
+  const first = await checkout(f.app, origin); expect(first.statusCode, first.body).toBe(503);
+  expect(f.requests).toHaveLength(1);
+  const original = JSON.parse(f.requests[0]!.bytes.toString()) as { receipt: { customer: { email: string } }; confirmation: { return_url: string } };
+  const config = testApiConfig({ rateLimits: { mutatePerMinute: 1000, readPerMinute: 1000 } });
+  const changed = buildServer({ pool, payments: f.provider, logger: createLogger({ service: 'independent-retry', sink: () => undefined }),
+    config: { ...config, appOrigin: 'https://changed.test', subscription: { ...config.subscription, priceMinor: 200000, periodDays: 60 } } });
+  applications.push(changed); await changed.ready(); f.state.status = 200;
+  const retry = await checkout(changed, 'https://changed.test'); expect(retry.statusCode, retry.body).toBe(201);
+  expect(f.requests).toHaveLength(2); expect(f.requests[1]!.bytes.equals(f.requests[0]!.bytes)).toBe(true);
+  expect(f.requests[1]!.key).toBe(f.requests[0]!.key);
+  expect(original.receipt.customer.email).toBe('Buyer@example.test'); expect(new URL(original.confirmation.return_url).origin).toBe(origin);
+  expect((await checkout(changed, 'https://changed.test', 'Other@example.test')).statusCode).toBe(409);
+  expect(f.requests).toHaveLength(2);
+  expect((await pool.query('SELECT email,email_verified_at FROM account WHERE id=$1', [buyer.accountId])).rows).toEqual([{ email: null, email_verified_at: null }]);
+});
+
+it('independent native chunked multibyte response exceeds raw byte cap before application', async () => {
+  const f = await fixture(); f.state.raw = Buffer.from(JSON.stringify({ ...f.payment, ignored: 'я'.repeat(40000) }));
+  expect(f.state.raw.byteLength).toBeGreaterThan(65536);
+  await expect(f.provider.getPayment(f.paymentId)).rejects.toThrow();
+  expect(f.requests).toHaveLength(1); expect((await pool.query('SELECT id FROM payment_event')).rowCount).toBe(0);
+});
+
+it('independent native invalid UTF-8 is refused before JSON/application', async () => {
+  const f = await fixture(); f.state.raw = Buffer.from([0xc3, 0x28]);
+  await expect(f.provider.getPayment(f.paymentId)).rejects.toThrow();
+  expect(f.requests).toHaveLength(1); expect((await pool.query('SELECT id FROM payment_event')).rowCount).toBe(0);
+});
+
+it('independent native headers plus stalled body share the original five-second deadline', async () => {
+  const f = await fixture(); f.state.stallBody = true;
+  const began = performance.now(); await expect(f.provider.getPayment(f.paymentId)).rejects.toThrow();
+  const elapsed = performance.now() - began;
+  expect(elapsed).toBeGreaterThanOrEqual(4800); expect(elapsed).toBeLessThan(6500);
+  expect(f.requests).toHaveLength(1); expect((await pool.query('SELECT id FROM payment_event')).rowCount).toBe(0);
+});
+
+it('independent fresh owner overview and inbox agree after a known-fee partial refund is resolved', async () => {
+  const buyer = await actor(), owner = await actor('42'), payments = createFakePaymentProvider();
+  const app = buildServer({ pool, payments, ownerTelegramUserIds: [42],
+    logger: createLogger({ service: 'independent-owner-review', sink: () => undefined }),
+    config: testApiConfig({ rateLimits: { mutatePerMinute: 1000, readPerMinute: 1000 } }) });
+  applications.push(app); await app.ready();
+  const purchase = await seedKnownPaymentPurchase(pool, payments, buyer.accountId, 1000);
+  const callback = (refundId?: string) => app.inject({ method: 'POST', url: '/api/v1/webhooks/payments/fake',
+    headers: { 'content-type': 'application/json' }, payload: Buffer.from(payments.notificationFor(purchase.remote.id, refundId ? 'refund_succeeded' : 'payment_succeeded', refundId)) });
+  expect((await callback()).statusCode).toBe(200); const refund = payments.refund(purchase.remote.id, 100);
+  expect((await callback(refund.id)).statusCode).toBe(200);
+  const ownerRead = (url: string) => app.inject({ url, cookies: { n4_session: owner.token } });
+  const row = (await ownerRead('/api/v1/admin/refund-reviews')).json().data.entries[0];
+  expect((await ownerRead('/api/v1/admin/overview')).json().data.needs_review_count).toBe(1);
+  const response = await app.inject({ method: 'POST', url: `/api/v1/admin/refund-reviews/${row.payment_id}/resolve`,
+    headers: { origin }, cookies: { n4_session: owner.token }, payload: { idempotency_key: randomUUID(), expected_refund_version: row.refund_version,
+      entitlement_action: 'preserve', expected_end: row.expected_end, new_end: null, target_clawback_minor: 0, evidence_ref: 'synthetic-reviewed' } });
+  expect(response.statusCode, response.body).toBe(201);
+  expect((await ownerRead('/api/v1/admin/refund-reviews')).json().data.entries).toEqual([]);
+  expect((await ownerRead('/api/v1/admin/overview')).json().data.needs_review_count).toBe(0);
 });
