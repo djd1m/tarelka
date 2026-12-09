@@ -13,8 +13,9 @@
   "notes": {
     "complexity_field": "Закрытый набор пакетной схемы simple|medium|complex (тиры S|M|L). Тира XL в схеме нет: scan-pipeline записан complex, но по .claude/rules/complexity-router.md он XL (трогает деньги) и требует остановки на плане у владельца. Фактический тир изменения решает bash ../../scripts/complexity-router.sh по реальному диффу.",
     "experiment": "EXP-N4-001 (docs/development/telemetry/experiments/2026-09-12-n4-profile-ab.md): контролируемые пары — diary-and-streak и share-card-and-growth-events (обе medium). Остальные MVP-фичи чередуются по порядковому номеру: нечётный → плечо A (claude-opus-5), чётный → плечо B (claude-sonnet-5).",
-    "state": "Реализация не начиналась: кода, миграций, package.json монорепо не существует. Ни одна фича не done.",
-    "release_20261209": "Новые done подтверждены выпуском; PWA/email остаются planned с явными блокерами. Исторические done не означают, что реальные платежи включены."
+    "state": "Приложение опубликовано; исторические MVP done не подтверждают реальные платежи. Текущий код и выпуск сверять с новыми feature/release evidence.",
+    "release_20261209": "Новые done подтверждены выпуском; PWA/email остаются planned с явными блокерами. Исторические done не означают, что реальные платежи включены.",
+    "batch_20261209": "По поручению владельца ведутся отдельные рои settings-compact, email-verification, partner-cabinet-fixes, calendar-photo-markers; далее PWA и реальный платёжный контур. PLAN/VALIDATE завершены, source runtime implementation начат в изолированных ветках для первых трёх; текущий production пока прежний857f770."
   },
   "features": [
     {
@@ -495,7 +496,7 @@
       "status": "planned",
       "complexity": "complex",
       "blockers": [
-        "Утвердить CJM, иконку и правила напоминаний; реализация отдельно не заказана",
+        "Выбрать финальные иконку/настройки по готовым CJM и мокапам; реализация поручена следующей очередью после четырёх текущих задач",
         "Проверить реальный iPhone и выбрать/проверить контур отправки"
       ],
       "depends_on": [
@@ -514,23 +515,78 @@
     {
       "id": "pwa-email-verification-resend",
       "number": 15,
-      "name": "Подтверждённая почта в PWA через Resend",
-      "description": "Отдельная задача бэклога от2026-12-09. Email/password уже есть; подтверждение почты, одноразовые токены и Resend ещё не добавлены. Образец Clipmkr исследован. Установка не требует регистрации.",
+      "name": "Обязательное подтверждение новой email-регистрации через Resend",
+      "description": "Новая регистрация завершается только после подтверждения. До доказательства есть pending challenge, но нет account/привязки/переноса дневника/бюджета. Старый email/TG login и анонимный путь сохраняются. PLAN/VALIDATE пройдены, backend в работе; sending domain ещё не настроен, реальная отправка будет disabled.",
       "priority": "medium",
-      "status": "planned",
+      "status": "in_progress",
       "complexity": "complex",
       "blockers": [
-        "Согласовать переход подтверждения Safari↔PWA и правила старых неподтверждённых аккаунтов",
-        "Подготовить отправляющий домен и конфигурацию Resend; реальные письма пока не отправляются"
+        "Для включения реальной отправки нужны verified sending domain/DNS, From и отдельный серверный Resend key; код/test/disabled выпуск этим не блокируется."
       ],
       "depends_on": [
         "consent-and-telegram-auth"
       ],
       "source_ids": [
-        "docs/backlog/pwa-email-verification-resend.md"
+        "docs/features/email-verification/01_specification.md",
+        "docs/features/email-verification/validation-report.md",
+        "openspec/changes/email-verification/proposal.md"
       ],
       "expected_files": [
         "docs/backlog/pwa-email-verification-resend.md"
+      ]
+    },
+    {
+      "id": "settings-compact",
+      "number": 16,
+      "name": "Компактные настройки и доступные диалоги входа/управления данными",
+      "description": "PLAN/VALIDATE завершены. Реализуется существующий компактный макет с семью account/form состояниями, без изменения server auth/consent/privacy scope. Публикация вместе с mandatory-email flow после независимого ревью.",
+      "priority": "high",
+      "status": "in_progress",
+      "complexity": "medium",
+      "blockers": [],
+      "depends_on": [
+        "consent-and-telegram-auth",
+        "pro-interest-and-limits-ui"
+      ],
+      "source_ids": [
+        "docs/features/settings-compact/01_specification.md",
+        "docs/features/settings-compact/validation-report.md"
+      ]
+    },
+    {
+      "id": "partner-cabinet-fixes",
+      "number": 17,
+      "name": "Ссылки, полные суммы, события и закрепление партнёра",
+      "description": "Четыре подтверждённых source gap; независимый VALIDATE пройден, runtime/test implementation в отдельной ветке. Реальные платежи/выплаты и историческое доначисление не входят.",
+      "priority": "high",
+      "status": "in_progress",
+      "complexity": "complex",
+      "blockers": [],
+      "depends_on": [
+        "partner-codes-and-cabinet",
+        "partner-links-and-admin",
+        "subscription-and-commission"
+      ],
+      "source_ids": [
+        "docs/features/partner-cabinet-fixes/01_specification.md",
+        "docs/features/partner-cabinet-fixes/validation-report.md"
+      ]
+    },
+    {
+      "id": "calendar-photo-markers",
+      "number": 18,
+      "name": "Отметки дней с распознанными снимками в календаре",
+      "description": "PLAN/независимый VALIDATE завершены; реализация ещё не начата. Точка по recognition.created_at Europe/Moscow для owned done с photo_id; TTL S3 не стирает факт, дата не равна EXIF или eaten_on.",
+      "priority": "high",
+      "status": "next",
+      "complexity": "medium",
+      "blockers": [],
+      "depends_on": [
+        "diary-dark-theme"
+      ],
+      "source_ids": [
+        "docs/features/calendar-photo-markers/01_specification.md",
+        "docs/features/calendar-photo-markers/validation-report.md"
       ]
     }
   ]
