@@ -196,3 +196,32 @@ it('independent fresh owner overview and inbox agree after a known-fee partial r
   expect((await ownerRead('/api/v1/admin/refund-reviews')).json().data.entries).toEqual([]);
   expect((await ownerRead('/api/v1/admin/overview')).json().data.needs_review_count).toBe(0);
 });
+
+it('independent owner inbox preserves submillisecond and tied-row pagination without contact disclosure', async () => {
+  const owner = await actor('42'), payments = createFakePaymentProvider();
+  const app = buildServer({ pool, payments, ownerTelegramUserIds: [42],
+    logger: createLogger({ service: 'independent-owner-page', sink: () => undefined }),
+    config: testApiConfig({ rateLimits: { mutatePerMinute: 1000, readPerMinute: 1000 } }) });
+  applications.push(app); await app.ready();
+  for (let index = 0; index < 4; index++) {
+    const buyer = await actor(String(889920001 + index)), purchase = await seedKnownPaymentPurchase(pool, payments, buyer.accountId, 1000);
+    const refund = payments.refund(purchase.remote.id, 100);
+    const callback = await app.inject({ method: 'POST', url: '/api/v1/webhooks/payments/fake', headers: { 'content-type': 'application/json' },
+      payload: Buffer.from(payments.notificationFor(purchase.remote.id, 'refund_succeeded', refund.id)) });
+    expect(callback.statusCode, callback.body).toBe(200);
+    await pool.query('UPDATE payment SET created_at=$2::timestamptz WHERE intent_id=$1', [purchase.id, `2026-12-01T10:00:00.00000${index % 2 + 1}Z`]);
+  }
+  const expected = (await pool.query('SELECT id FROM payment ORDER BY created_at DESC,id DESC')).rows.map(row => row.id);
+  const found: string[] = []; let cursor: string | null = null;
+  for (let page = 0; page < 8; page++) {
+    const query: URLSearchParams = new URLSearchParams({ limit: '1', ...(cursor ? { cursor } : {}) });
+    const response = await app.inject({ url: `/api/v1/admin/refund-reviews?${query}`, cookies: { n4_session: owner.token } });
+    expect(response.statusCode, response.body).toBe(200); expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.body).not.toContain('fixture@example.test'); expect(response.body).not.toContain('account_id');
+    const data: { entries: { payment_id: string }[]; next_cursor: string | null } = response.json().data;
+    expect(data.entries).toHaveLength(1); found.push(data.entries[0]!.payment_id); cursor = data.next_cursor;
+    if (!cursor) break;
+    expect(JSON.parse(Buffer.from(cursor, 'base64url').toString()).at).toMatch(/\.00000[12]Z$/);
+  }
+  expect(cursor).toBeNull(); expect(found).toEqual(expected); expect(new Set(found).size).toBe(4);
+});
