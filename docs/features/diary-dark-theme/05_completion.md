@@ -1,6 +1,6 @@
 # Дневник: план завершения и выпуска
 
-Статус: IMPLEMENT проверен; независимое итоговое REVIEW и публикация ожидаются.
+Статус: завершено и опубликовано 2026-12-09; production smoke подтверждён в18:35 UTC.
 Ниже — фактические проверки и границы доказанного. План выпуска не означает выполненного выпуска.
 
 ## Pipeline и документальные ворота
@@ -59,20 +59,21 @@ also refused retrieval. The clean82-check run excludes that file. No real-MinIO/
 physical-deletion claim is made by this release; fake-storage ownership/erasure checks remain
 part of the passed selected suite. Production S3 configuration is unchanged.
 
-Phase4 review and production release remain pending until their respective receipts/checks.
+Phase4 review: READY,8/8AC, оба найденных замечания исправлены. Выпуск и production smoke завершены;
+фактические теги, ограничения и откат: `docs/operations/diary-dark-theme-release-2026-12-09.md`.
 Private evidence: /var/lib/tarelka/diary-pipeline-20261209/. No user photographs or secrets in Git.
 
 ## Pre-Deployment
 
-- [ ] PLAN/VALIDATE/document gates/CLI проверки завершены; source revision не устарел.
+- [x] PLAN/VALIDATE/document gates/CLI проверки завершены; source revision не устарел.
 - [x] Unit, targeted integration, typecheck, lint и сборка проходят.
 - [x] Браузерные артефакты сопоставлены с утверждёнными макетами; оба движка и ширины проверены.
 - [x] Отрицательный owner тест показал красное на локальной мутации и зелёное после восстановления.
-- [ ] Независимое ревью завершено, blockers/high закрыты; неподтверждённое явно названо.
-- [ ] Backup текущих production image tags/override и rollback command сохранены приватно.
-- [ ] Другие незавершённые изменения main не попадут в выпуск случайно; совместимость
+- [x] Независимое ревью завершено, blockers/high закрыты; неподтверждённое явно названо.
+- [x] Backup текущих production image tags/override и rollback command сохранены приватно.
+- [x] Другие незавершённые изменения main не попадут в выпуск случайно; совместимость
   соседнего quota rollout проверена координатором отдельно.
-- [ ] Нет секретов, пользовательских снимков/идентификаторов, тестовых значений в runtime.
+- [x] Нет секретов, пользовательских снимков/идентификаторов, тестовых значений в runtime.
 
 ## Deployment Sequence
 
@@ -88,7 +89,8 @@ Private evidence: /var/lib/tarelka/diary-pipeline-20261209/. No user photographs
 Сохранить прежние теги api/web и private override перед обновлением. При неуспехе health или
 блокирующем UI/API дефекте восстановить прежние теги и выполнить тот же compose up --wait
 для затронутых сервисов; подтвердить health/страницу. Схема БД неизменна, поэтому откат этой
-фичи не требует удаления колонок/данных. Проверка отката и реальные теги ещё pending.
+фичи не требует удаления колонок/данных. Реальные теги: n4-tarelka-{api,web,recognizer}:diary-trial-20261209.
+Команда восстановления и прежние теги сохранены приватно; боевой откат не понадобился и не исполнялся.
 Клиент допускает отсутствующий photo_url, старые клиенты игнорируют добавленное поле.
 
 ## Monitoring и Handoff

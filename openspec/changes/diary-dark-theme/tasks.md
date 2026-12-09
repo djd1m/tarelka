@@ -1,6 +1,6 @@
 - [x] Record owner approval and implementation/team plan.
 - [x] Define nullable protected-photo day-entry contract.
-- [ ] Implement owner-safe API day photo metadata.
-- [ ] Implement approved dark UI, real data and state handling.
-- [ ] Integrate, independently review and verify API/UI/browser behavior.
-- [ ] Build, publish and check live application.
+- [x] Implement owner-safe API day photo metadata.
+- [x] Implement approved dark UI, real data and state handling.
+- [x] Integrate, independently review and verify API/UI/browser behavior.
+- [x] Build, publish and check live application.
