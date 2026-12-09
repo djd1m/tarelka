@@ -236,7 +236,13 @@ describe('partner cabinet fixes acceptance', () => {
     expect((await pool.query('SELECT decision FROM partner_first_paid_attribution WHERE account_id=$1', [a.accountId])).rows[0]!.decision).toBe('none');
     expect((await pool.query('SELECT * FROM commission_entry')).rowCount).toBe(0);
     const b = await actor(); await attribute(b.sessionId, p.id);
-    const reviewed = await pay(b.accountId, 99999); expect((await deliver(reviewed.p.id)).json().data.reason).toBe('needs_review');
+    const blocked = await pay(b.accountId, 99999); expect((await deliver(blocked.p.id)).json().data.reason).toBe('needs_review');
+    expect((await pool.query('SELECT account_id FROM partner_first_paid_attribution WHERE account_id=$1', [b.accountId])).rows).toEqual([]);
+    const reviewed = await pay(b.accountId);
+    payments.__state.payments.set(reviewed.p.id, { ...reviewed.p, feeMinor: null });
+    expect((await deliver(reviewed.p.id)).statusCode).toBe(200);
+    expect((await pool.query('SELECT needs_review,review_reason,net_minor,fulfillment_state FROM payment WHERE provider_payment_id=$1', [reviewed.p.id])).rows[0])
+      .toEqual({ needs_review: true, review_reason: 'fee_missing', net_minor: null, fulfillment_state: 'granted' });
     expect((await pool.query('SELECT partner_id FROM partner_first_paid_attribution WHERE account_id=$1', [b.accountId])).rows[0]!.partner_id).toBe(p.partnerId);
     expect((await pool.query('SELECT * FROM commission_entry')).rowCount).toBe(0);
   });
