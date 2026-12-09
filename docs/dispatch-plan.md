@@ -35,6 +35,7 @@ private terminal receipt. Implementers wait for the coordinator's Phase 2 pass.
 | apps/api/src/diary/get-diary-day.ts | api |
 | apps/api/src/routes/diary.ts | api |
 | tests/integration/diary-photo-metadata.test.ts | api |
+| tests/concurrency/get-diary-day-consistency.test.ts | api |
 | docs/dispatch-plan.md | координатор |
 | docs/source-versions.md | координатор |
 | docs/features/diary-dark-theme/validation-report.md | координатор |
