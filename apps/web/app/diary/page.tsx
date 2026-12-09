@@ -13,75 +13,28 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  buildDiaryUrl,
   canGoForward,
   mealSlotLabel,
   moscowDateString,
-  parseDiaryDayResponse,
   shiftCalendarDate,
-  type DiaryDay,
 } from './diary-request';
 import { readLocalConsentStatus, type LocalConsentStatus } from '../consent/local-status';
-
-type DayState =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'error'; readonly message: string }
-  | { readonly kind: 'invalid_date' }
-  | { readonly kind: 'ok'; readonly day: DiaryDay };
-
-const AUTH_DEVICE_URL = '/api/v1/auth/device';
-
-async function fetchDiaryDay(date: string): Promise<Response> {
-  return fetch(buildDiaryUrl(date), { credentials: 'same-origin' });
-}
+import { createDiaryDayLoader, type DiaryDayState } from './load-day';
 
 export default function DiaryPage(): React.JSX.Element {
   const [date, setDate] = useState<string | null>(null);
-  const [state, setState] = useState<DayState>({ kind: 'loading' });
+  const [state, setState] = useState<DiaryDayState>({ kind: 'loading' });
   const [consentHint, setConsentHint] = useState<LocalConsentStatus>('unknown');
-
-  const load = useCallback(async (targetDate: string): Promise<void> => {
-    setState({ kind: 'loading' });
-    let response: Response;
-    try {
-      response = await fetchDiaryDay(targetDate);
-    } catch {
-      setState({ kind: 'error', message: 'Нет соединения — проверьте сеть и попробуйте ещё раз.' });
-      return;
-    }
-    if (response.status === 401) {
-      // Прямой переход на /diary без предшествующего скана — сессии ещё может не быть.
-      // Тот же приём восстановления, что и `capture-upload.ts`: создать и повторить один раз.
-      try {
-        await fetch(AUTH_DEVICE_URL, { method: 'POST', credentials: 'same-origin' });
-        response = await fetchDiaryDay(targetDate);
-      } catch {
-        setState({ kind: 'error', message: 'Нет соединения — проверьте сеть и попробуйте ещё раз.' });
-        return;
-      }
-    }
-    const outcome = await parseDiaryDayResponse(response);
-    if (outcome.kind === 'ok') {
-      setState({ kind: 'ok', day: outcome.day });
-      return;
-    }
-    if (outcome.kind === 'invalid_date') {
-      setState({ kind: 'invalid_date' });
-      return;
-    }
-    if (outcome.kind === 'unauthenticated') {
-      setState({ kind: 'error', message: 'Не удалось открыть сессию — обновите страницу.' });
-      return;
-    }
-    setState({ kind: 'error', message: outcome.message });
-  }, []);
+  const [loader] = useState(() => createDiaryDayLoader());
+  const load = useCallback((targetDate: string) => loader.load(targetDate, setState), [loader]);
 
   useEffect(() => {
     const today = moscowDateString(new Date());
     setDate(today);
     setConsentHint(readLocalConsentStatus());
     void load(today);
-  }, [load]);
+    return () => loader.cancel();
+  }, [load, loader]);
 
   const goToDate = (nextDate: string): void => {
     setDate(nextDate);
@@ -93,7 +46,19 @@ export default function DiaryPage(): React.JSX.Element {
 
   return (
     <main className="page diary" aria-label="экран дня">
+      <nav className="legal-page__navigation" aria-label="разделы">
+        <a href="/">Распознать еду</a>
+        <a href="/settings">Настройки</a>
+      </nav>
       <h1>Дневник</h1>
+
+      <div className="limit__field">
+        <label htmlFor="diary-date">Выбрать дату</label>
+        <input id="diary-date" className="stepper__input" type="date" value={date ?? ''} disabled={date === null} max={date === null ? undefined : today} onChange={(event) => {
+          const value = event.currentTarget.value;
+          if (value && value <= today) goToDate(value);
+        }} />
+      </div>
 
       <nav className="diary__nav" aria-label="переключение даты">
         <button type="button" className="btn btn--ghost" disabled={date === null} onClick={() => date !== null && goToDate(shiftCalendarDate(date, -1))}>
@@ -149,7 +114,11 @@ export default function DiaryPage(): React.JSX.Element {
           </div>
 
           {state.day.entries.length === 0 ? (
-            <p className="diary__empty muted">За этот день записей нет.</p>
+            <section className="diary__empty muted">
+              <p>За этот день записей нет.</p>
+              <p>Чтобы сохранить блюдо, нажмите «в дневник» на экране результата распознавания.</p>
+              <a href="/" className="btn btn--primary btn--wide">Распознать блюдо</a>
+            </section>
           ) : (
             <ul className="diary__entries">
               {state.day.entries.map((entry) => (
