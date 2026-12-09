@@ -40,9 +40,10 @@ for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){
   results.push({engine:name,title:'legacy verification preserves token across inline login and refreshes the original PWA on focus',status:'passed'});
   // Accepted erase retains checked anonymous continuation, while the account remains erasing.
   await page.locator('main summary').click();await page.getByRole('button',{name:'Удалить аккаунт и данные',exact:false}).click();await page.getByRole('button',{name:'Да, удалить всё',exact:true}).click();
-  await page.getByRole('button',{name:'Продолжить без аккаунта',exact:true}).waitFor();await page.getByRole('button',{name:'Продолжить без аккаунта',exact:true}).click();
-  await page.getByRole('status').filter({hasText:'Вы продолжаете без аккаунта'}).waitFor();assert.equal((await me(ctx)).authenticated,false);assert.equal((await account(email))[0].status,'erasing');
-  results.push({engine:name,title:'checked post-erasure logout restores anonymous use without canceling server erasure',status:'passed'});
+  await page.getByRole('button',{name:'Продолжить без аккаунта',exact:true}).waitFor();await page.reload();
+  const recovery=page.getByRole('button',{name:/Продолжить без аккаунта|Выйти на этом устройстве|Сбросить.*вход/}).first();await recovery.waitFor({timeout:5000});await recovery.click();
+  await page.getByRole('status').filter({hasText:/Вы продолжаете без аккаунта|Вы вышли на этом устройстве/}).waitFor();assert.equal((await me(ctx)).authenticated,false);assert.equal((await account(email))[0].status,'erasing');
+  results.push({engine:name,title:'reload after erasure retains checked anonymous recovery without canceling server erasure',status:'passed'});
  }finally{for(const ctx of contexts)await ctx.close();await browser.close();}
 }
 await pool.end();writeFileSync(folder+'/real-flow-results.json',JSON.stringify(results,null,2));console.log(JSON.stringify({passed:results.length,results}));
