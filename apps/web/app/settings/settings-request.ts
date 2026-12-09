@@ -1,4 +1,4 @@
-import { LOGOUT_URL, ME_URL, type CredentialsOutcome, type Me } from '../auth/auth-request';
+import { LOGOUT_URL, fetchMe, type CredentialsOutcome, type Me } from '../auth/auth-request';
 
 export type AccountState =
   | { readonly kind: 'loading' }
@@ -17,23 +17,7 @@ function record(value: unknown): value is Record<string, unknown> {
 
 /** Settings is stricter than the legacy shared reader used by invitations. Errors are not guests. */
 export async function readSettingsAccount(signal?: AbortSignal): Promise<Me> {
-  const response = await fetch(ME_URL, { credentials: 'same-origin', cache: 'no-store', signal });
-  const body: unknown = await response.json();
-  const data = record(body) ? body.data : undefined;
-  if (!response.ok || !record(data) || typeof data.authenticated !== 'boolean'
-    || (data.email !== undefined && data.email !== null && typeof data.email !== 'string')
-    || (data.tier !== undefined && typeof data.tier !== 'string')
-    || ['owner', 'partner', 'telegram_linked'].some((key) => data[key] !== undefined && typeof data[key] !== 'boolean')) {
-    throw new Error('Не удалось проверить вход. Попробуйте ещё раз.');
-  }
-  return {
-    authenticated: data.authenticated,
-    email: data.email as string | null | undefined,
-    tier: data.tier as string | undefined,
-    owner: data.owner as boolean | undefined,
-    partner: data.partner as boolean | undefined,
-    telegram_linked: data.telegram_linked as boolean | undefined,
-  };
+  return fetchMe(signal);
 }
 
 /** One request owner per screen. Even a transport that ignores abort cannot commit an old identity. */
@@ -71,7 +55,7 @@ export function cabinetLabel(me?: Me): string {
 /** Only explicit current success is success. The email-verification feature extends this adapter. */
 export function credentialSuccessMessage(outcome: CredentialsOutcome, mode: 'login' | 'register'): string | null {
   if (outcome.kind !== 'ok') return null;
-  if (mode === 'register') return 'Аккаунт создан. Всё, что вы делали на этом устройстве, теперь привязано к нему.';
+  if (mode === 'register') return null;
   return outcome.diaryMigrated > 0 ? `Вы вошли. Записей дневника перенесено на аккаунт: ${outcome.diaryMigrated}.` : 'Вы вошли.';
 }
 

@@ -1,12 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { watchAccountRefresh } from '../auth/account-refresh';
+import { notifyAuthStateChanged } from '../auth/auth-lifecycle';
+import { EmailVerification } from './email-verification';
 import { LOGIN_URL, REGISTER_URL, submitCredentials, type Me } from '../auth/auth-request';
 import { DeleteDataScreen } from './delete-data';
 import { EmailCredentialsForm, type AuthMode } from './email-auth';
 import { TelegramLoginButton } from './telegram-login-button';
 import { SettingsDialog } from './settings-dialog';
-import { cabinetLabel, createSettingsAccountLoader, credentialSuccessMessage, logoutSettingsAccount, type AccountState } from './settings-request';
+import { cabinetLabel, createSettingsAccountLoader, credentialSuccessMessage, logoutSettingsAccount, readSettingsAccount, type AccountState } from './settings-request';
 import styles from './settings.module.css';
 
 type Notice = { readonly kind: 'ok' | 'error'; readonly text: string };
@@ -18,7 +21,10 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [credentialPhase, setCredentialPhase] = useState<'idle' | 'pending' | 'accepted'>('idle');
+  const [acceptedEmail, setAcceptedEmail] = useState<string | null>(null);
   const [acceptedMessage, setAcceptedMessage] = useState<string | null>(null);
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [retryAt, setRetryAt] = useState(0);
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutAccepted, setLogoutAccepted] = useState(false);
   const [erasing, setErasing] = useState(false);
@@ -30,6 +36,8 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
   if (!reader.current) reader.current = createSettingsAccountLoader(setAccount);
   const mutation = useRef(false);
   const focusAfterLogout = useRef(false);
+  const afterEraseLogout = useRef(false);
+  const lastActor = useRef<Me | null>(null);
   const camera = useRef<HTMLAnchorElement>(null);
   const login = useRef<HTMLButtonElement>(null);
 
@@ -38,15 +46,20 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
   const privacyBusyChanged = useCallback((busy: boolean): void => { privacyBusy.current = busy; setPrivacyPending(busy); }, []);
   useEffect(() => {
     active.current = true; void refresh();
-    return () => { active.current = false; invalidateRead(); };
+    const stop = watchAccountRefresh(refresh, () => { invalidateRead(); setErasing(false); });
+    return () => { active.current = false; invalidateRead(); stop(); };
   }, [refresh, invalidateRead]);
 
   const closeAuth = useCallback(() => { setAuthOpen(false); setPassword(''); }, []);
   useEffect(() => {
     if (account.kind !== 'ready') return;
+    const previous = lastActor.current;
+    if (previous && (previous.authenticated !== account.me.authenticated || previous.email !== account.me.email)
+      && !mutation.current && credentialPhase !== 'accepted' && !logoutAccepted) setNotice(null);
+    lastActor.current = account.me;
     if (credentialPhase === 'accepted') {
       setCredentialPhase('idle'); setAcceptedMessage(null);
-      if (account.me.authenticated) {
+      if (account.me.authenticated && account.me.email === acceptedEmail) {
         setNotice({ kind: 'ok', text: acceptedMessage ?? 'Вы вошли.' }); closeAuth();
       } else {
         // A confirmed guest is different from an unavailable read: allow a fresh explicit login.
@@ -58,10 +71,10 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
       setLogoutAccepted(false);
       setNotice(account.me.authenticated
         ? { kind: 'error', text: 'Не удалось подтвердить выход. Попробуйте выйти ещё раз.' }
-        : { kind: 'ok', text: 'Вы вышли на этом устройстве.' });
-      if (!account.me.authenticated) focusAfterLogout.current = true;
+        : { kind: 'ok', text: afterEraseLogout.current ? 'Вы продолжаете без аккаунта. Удаление прежних данных продолжается в течение 72 часов.' : 'Вы вышли на этом устройстве.' });
+      if (!account.me.authenticated) { setErasing(false); focusAfterLogout.current = true; }
     }
-  }, [account, credentialPhase, acceptedMessage, logoutAccepted, closeAuth]);
+  }, [account, credentialPhase, acceptedMessage, acceptedEmail, logoutAccepted, closeAuth]);
 
   const submit = async (): Promise<void> => {
     if (mutation.current || privacyBusy.current || credentialPhase !== 'idle') return;
@@ -69,9 +82,18 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
     try {
       const outcome = await submitCredentials(mode === 'login' ? LOGIN_URL : REGISTER_URL, email, password);
       if (!active.current) return;
+      if (outcome.kind === 'verification_required') {
+        setVerificationPending(true); setRetryAt(Date.now() + 60000); setPassword(''); setCredentialPhase('idle');
+        setNotice({ kind: 'ok', text: 'Проверьте почту. Письмо принято к отправке; аккаунт будет создан после подтверждения.' });
+        return;
+      }
+      if (outcome.kind === 'rejected') {
+        if (outcome.verificationPending) { setVerificationPending(true); setRetryAt(Date.now() + 60000); setPassword(''); }
+        if (outcome.retryAfter) setRetryAt(Date.now() + outcome.retryAfter * 1000);
+      }
       const message = credentialSuccessMessage(outcome, mode);
       if (message !== null) {
-        setPassword(''); setAcceptedMessage(message); setCredentialPhase('accepted');
+        setPassword(''); setAcceptedEmail(outcome.kind === 'ok' ? outcome.email : null); setAcceptedMessage(message); setCredentialPhase('accepted');
         await refresh();
       } else {
         setCredentialPhase('idle');
@@ -83,9 +105,17 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
   };
   const signOut = async (): Promise<void> => {
     if (mutation.current || privacyBusy.current) return;
+    afterEraseLogout.current = erasing;
     mutation.current = true; invalidateRead(); setLogoutPending(true); setNotice(null);
     try {
-      await logoutSettingsAccount();
+      const erasureRecovery = erasing;
+      if (!erasureRecovery) notifyAuthStateChanged();
+      try { await logoutSettingsAccount(); } finally { if (!erasureRecovery) notifyAuthStateChanged(); }
+      if (erasureRecovery) {
+        const current = await readSettingsAccount();
+        if (current.authenticated) throw new Error('guest state not confirmed');
+        notifyAuthStateChanged();
+      }
       if (!active.current) return;
       setLogoutAccepted(true); await refresh();
     } catch {
@@ -104,7 +134,7 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
     text: account.kind === 'loading' ? 'Вход выполнен. Обновляем аккаунт…' : account.kind === 'ready' ? 'Вход не подтверждён. Войдите ещё раз.' : 'Вход выполнен, но не удалось обновить аккаунт. Повторите проверку входа.',
   } : null;
   const visibleNotice = acceptedNotice ?? notice;
-  const openAuth = (): void => { if (privacyBusy.current) return; setMode('login'); setAuthOpen(true); setNotice(null); };
+  const openAuth = (): void => { if (privacyBusy.current) return; setMode(verificationPending ? 'register' : 'login'); setAuthOpen(true); setNotice(null); };
 
   return <main className={styles.screen}>
     <header className={styles.header}>
@@ -123,7 +153,8 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
         : <button type="button" className={styles.primary} ref={login} onClick={openAuth} disabled={accountBusy}>Войти</button>
         : null}
     </section>
-    {/* Future verified-email panel belongs here, driven by authoritative account state + refresh. */}
+    {me?.authenticated && !erasing ? <EmailVerification key={me.email ?? 'telegram'} me={me} onRefresh={refresh} disabled={accountBusy} /> : null}
+    {erasing ? <section className={styles.verification}><p>Удаление прежнего аккаунта продолжается в течение 72 часов. Можно выйти на этом устройстве и продолжить анонимно.</p><button className={styles.secondary} type="button" disabled={accountBusy} onClick={() => void signOut()}>{logoutPending ? 'Выходим…' : 'Продолжить без аккаунта'}</button></section> : null}
     {account.kind === 'error' ? <div className={styles.accountError}><p role="alert">{account.message}</p><button className={styles.secondary} type="button" onClick={() => void refresh()}>Повторить</button></div> : null}
     {!authOpen && visibleNotice ? <p className={visibleNotice.kind === 'error' ? styles.error : styles.notice} role={visibleNotice.kind === 'error' ? 'alert' : 'status'}>{visibleNotice.text}</p> : null}
     {!authOpen && credentialPhase === 'accepted' && account.kind === 'ready' && !account.me.authenticated ? <button className={styles.secondary} type="button" onClick={() => void refresh()}>Обновить аккаунт</button> : null}
@@ -134,7 +165,7 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
     </nav>
     <DeleteDataScreen account={account} accountBusy={accountBusy} erasing={erasing} onSignIn={openAuth} onRefresh={refresh} onBusyChange={privacyBusyChanged} onErasing={() => { if (active.current) { setErasing(true); void refresh(); } }} />
     <SettingsDialog open={authOpen} title={mode === 'register' ? 'Создать аккаунт' : 'Вход в аккаунт'} onDismiss={closeAuth} fallbackFocus={() => login.current ?? camera.current}>
-      <EmailCredentialsForm mode={mode} email={email} password={password} onMode={setMode} onEmail={setEmail} onPassword={setPassword} pending={credentialPhase === 'pending' || (credentialPhase === 'accepted' && account.kind === 'loading')} accepted={credentialPhase === 'accepted'} notice={visibleNotice} onSubmit={() => void submit()} onRefresh={() => void refresh()} />
+      <EmailCredentialsForm mode={mode} email={email} password={password} onMode={setMode} onEmail={(value) => { setEmail(value); setVerificationPending(false); setRetryAt(0); }} onPassword={setPassword} verificationPending={verificationPending} registrationAvailable={me?.email_verification_available} retryAt={mode === 'register' ? retryAt : 0} pending={credentialPhase === 'pending' || (credentialPhase === 'accepted' && account.kind === 'loading')} accepted={credentialPhase === 'accepted'} notice={visibleNotice} onSubmit={() => void submit()} onRefresh={() => void refresh()} />
       {authOpen && credentialPhase === 'idle' ? <div className={styles.telegram}><p className={styles.separator}>или</p><TelegramLoginButton botDeepLink={botDeepLink} nonce={nonce} /></div> : null}
       <p className={styles.help}>Аккаунт нужен для подписки и кабинета. Снимать и вести дневник можно и без него.</p>
     </SettingsDialog>

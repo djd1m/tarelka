@@ -1,76 +1,69 @@
-# Подтверждение почты — Completion plan
+# Подтверждение почты — implementation evidence
 
-Стадия: PLAN/VALIDATE, 2026-12-09. Runtime код/DB не изменены этой единицей.
-Наличие этого файла не означает done; runtime/physical/mail proofs ниже пока не получены.
+Spec revision: sha256:1237bd8496215f9a86a7615840111cde45d14d6d932d0020c5615de3ecef91ad
+Дата: 2026-12-09. Авторские software checks выполнены; это не финальное независимое REVIEW и не
+подтверждение production-доставки. Backend независимым follow-up принят отдельно на f1e479e.
+Frontend и совместный кандидат передаются финальному независимому reviewer после seal.
 
-## Порядок реализации
+## Реализовано
 
-1. Integration owner использует зарезервированную migration018, account/pending/token/admission schema и
-   privileges; API type/config seam, N4_MAIL_MODE=disabled в deployment config без mail keys.
-2. Backend: mandatory register pending202 + complete201 atomic; legacy authenticated send/confirm;
-   revocation shared link/logout/erase; capped DB admission/cleanup; fixed Resend adapter8s.
-3. Frontend поверх компактных settings координатора: отдельный202 outcome, checkmail/resend,
-   fixed pending/existing confirm pages, in-memoryfragment, inline login/originalpassword proof,
-   honest disabled/retry, me refresh наreturn; no stale success fromfailedme.
-4. Tests наизолированном PostgreSQL и synthetic capture; все adversarial/race сценарии Refinement;
-   npmtest/lint/build и env-wiring checks на финальном integration commit.
-5. Независимое ревью получает01_specification+validation-report, actualdiff и evidence. Закрытьblocker/high
-   или явно задокументировать ограничение; модель автора не выдаёт своё review за независимое.
-6. Координатор решает выпуск disabled; live activation отдельно после ownerdomain/DNS/key/From,
-   без обещания отправок/физического iPhone до их фактической проверки.
-
-## Разделение единиц для координатора
-
-PLAN владеет только docs/features/email-verification и openspec/changes/email-verification.
-Исполнитель API владеет migration/API/shared contract/adapter, Исполнитель интерфейса — только согласованными web-файлами
-после интеграции компактных настроек. Общие manifests, compose, lockfile, номер миграции — один integration owner.
-Тестовая и review единицы читают согласованную спецификацию; у каждой именованная положительная receipt с абсолютным путём.
-Нельзя объединять частичные, устаревшие, symlink или failed traces. Эта единица не создаёт дочерних агентов.
-
-## Критерии выпуска
-
-- Валидированы все10AC,11FR+3NFR,16SC; requirement↔algorithm declarations и scenario claimsбез пробелов трассировки.
-- OpenSpec `validate email-verification --strict --no-interactive` проходит.
-- Runtime gate: tests/lint/build на точномcommit; no live mail/network DNS.
-- New register disabled: no account/pending/binding/sessionmutation; enabled202 never authenticated;
-  finalcomplete atomic uniqueness+ownership+Free sum; legacyemail/TG/anonymousregression зелёные.
-- Key толькоapi, headers/log/cache checks и concurrency/guard mutation receipts фактические.
-- Review на финальнойревизии, нет незакрытых blocker; выводы автора не выдаются заcrossmodelreview.
+- Migration018, отдельный pending challenge без account/binding/merge до explicit proof; disabled
+  отказывает до мутаций. Existing email/TG/anonymous и lifetime Free сохранены. Backend:27f0585,
+  исправления encoded guards/delivery persistence/receipt grammar:f1e479e; report05c4c8d.
+- Shared controlled credentials form различает registration202 и успешный login; settings и invitation
+  показывают pending/check-mail, очищают пароль и допускают только явный ограниченный resend.
+  Availabilityfalse блокирует сбор регистрации, legacy login/TG/anonymous остаются доступны.
+- Два fixed URL используют dedicated Pages document: первый script — synchronous nonce bootstrap,
+  token только в памяти, никакого AppRoot Telegram SDK/autologin. Encoded aliases идут к canonical
+  path на configured HTTPS APP_ORIGIN без token/query/return в Location. Политика CSP не ослаблена.
+- Same issuing cookie или пароль в другой anonymous session для pending; existing sameaccount login
+  в mounted shared form и explicit confirm. Только живой me подтверждает статус; reload предлагает
+  снова открыть письмо. Focus/visibility/auth-lifecycle refresh не повторяет мутации.
+- Actor generation инвалидирует старый DELETE callback при auth change, сохраняя busy lock.
+  После accepted erasure явный checked logout позволяет продолжить анонимно, удаление72h продолжается.
 
 ## Criterion coverage
 
-Runtime-тесты ещё не написаны/не выполнены PLAN единицей. Таблица implementation coverage должна
-быть заполнена исполнителем реальными путями и дословными названиями тестов после прогонов для каждогоAC;
-несуществующие пути тестов здесь намеренно не записаны как доказательство. До этого completion gate НЕ пройден.
+Таблица — реальные файлы и дословные названия проверок, не план и не замена семантического review.
+Все10 AC имеют программные проверки. Реальный iPhone и mailbox delivery остаются отдельными
+невыполненными доказательствами; desktop/WebKit не объявляется физическим устройством.
 
-| Criterion | Planned proof (not executed) |
-|---|---|
-| AC-email-verification-1 | disabledregister no writes; pending202 noaccount; same/foreignproof completion |
-| AC-email-verification-2 | existing sameaccount consume; pending atomic consume+INSERT+link |
-| AC-email-verification-3 | replay/expiry/resend/race20, realPG |
-| AC-email-verification-4 | adapter failed/unknown/timeout/outsideTX, truthfulUI |
-| AC-email-verification-5 | realhooks Origin/JSON/rate;2poolconcurrency5/30/5,caps |
-| AC-email-verification-6 | fragmentbeforeasync/fixedreturn/noTGredirect |
-| AC-email-verification-7 | legacynull/unverifiedlogin; no inferredverified/merge/quota |
-| AC-email-verification-8 | two browsercontexts+PWA refresh; separate physicaliPhone pending |
-| AC-email-verification-9 | logout/rebind/emailchangeinvariant/erase/relogin invalidation |
-| AC-email-verification-10 | API-onlyconfig, no tokenslogs/persistentcache/bundle |
+| Criterion | Test file | Test title |
+|---|---|---|
+| AC-email-verification-1 | tests/integration/email-verification.test.ts | register202 creates pending only; token is digest-only; explicit same-cookie confirm creates account once |
+| AC-email-verification-2 | tests/integration/email-verification.test.ts | foreign anonymous context requires original password and binds only that context with no Free refill |
+| AC-email-verification-3 | tests/integration/email-verification.test.ts | admits exactly one of20 existing consumes and serializes revocation races |
+| AC-email-verification-4 | tests/integration/email-backend-review-adversarial.test.ts | outcome write failure after accepted mail reports unknown, retaining a usable proof |
+| AC-email-verification-5 | tests/integration/email-backend-review-adversarial.test.ts | encoded existing send and confirm reject foreign or missing Origin and invalid Content-Type |
+| AC-email-verification-6 | tests/browser/email-verification.mjs | real settings202: no account until explicit same-cookie proof, memory-only/reload, verified me |
+| AC-email-verification-7 | tests/integration/email-verification.test.ts | disabled registration refuses before any state change and preserves legacy login |
+| AC-email-verification-8 | tests/browser/email-verification.mjs | real foreign-cookie password proof and original PWA ordinary login; encoded alias protected |
+| AC-email-verification-9 | tests/browser/email-verification.mjs | post-erase explicit checked logout continues anonymously while72h erasure remains pending |
+| AC-email-verification-10 | tests/integration/email-backend-review-adversarial.test.ts | encoded auth routes retain private no-store on successful current-account state |
 
-## Rollout, rollback и наблюдаемость
+## Фактические проверки и квитанции
 
-Первый выпуск использует explicit disabled: прежний login работает, новая регистрация честно отказывает.
-Перед включением resend проверить owner handoff Architecture; unknown/failed counters и числа 429/503
-допустимы без recipient/token. Если адаптер не работает, явно отключить sending; verified данные сохраняются.
-Не откатывать runtime на старый register, который создаёт active account без обязательной проверки:
-rollback сохраняет новую disabled registration boundary. Аддитивную схему не удалять при обычном rollback.
-Не печатать runtime env/ключи; test mode в production запрещён.
+Backend receipts: plan.md, backend.md, backend-fix.md в
+`/var/lib/tarelka/four-features-20261209/email-verification/receipts/`; авторские counts/команды/hashes
+и независимые backend reports сохраняют собственный scope. FRONTEND receipt содержит точный seal,
+source/log hashes, итоговые tests/lint/typecheck/web build и browser artifacts. Не подменять эти
+прогоны результатами другого worktree/версии или рассказом без regular terminal receipt.
 
-## Остаточные ограничения и статус
+Frontend browser script выполняется на собственных loopback HTTPS Next + Fastify + localhost32773
+n4_test, synthetic capture в NODE_ENV=test. Есть настоящий settings register202→account count0→
+explicit confirm→account count1→me verified; другой cookie требует пароль, исходная PWA затем
+входит обычно. Legacy/expiry/invitation используют ту же настоящую API границу; UI-only
+unavailable/unknown/privacy cases явно перехватываются и не вызывают production DELETE/почту.
 
-- Sending domain владельца не настроен: live activation/mail delivery не выполнены, disabled/test код можно проверять.
-- Реальный iPhone отсутствует: отдельная приёмка pending, не подменяется WebKit.
-- Password reset/email change, новые payment gates, SMTP/webhooks/queue не входят в этот выпуск.
-- Contention существующего global budget lock — названная цена атомарного auth/lifecycle порядка;
-  network/KDF остаются снаружи, прежняя квота неизменна.
+## Выпуск и незакрытые внешние проверки
 
-Feature status: planned; не done. PLAN receipt и docs-only commit не означают готовность runtime.
+- Финальное независимое whole-feature review и интегрированные проверки/root release ещё впереди.
+- Sending domain не настроен: production только explicit N4_MAIL_MODE=disabled; новых account до
+  проверки почты нет. Live activation требует owner domain/DNS/From/new key/independent HMAC key.
+- Не отправлены реальные письма, не менялись DNS, реальные auth/delete/payment и production.
+- Физический iPhone отсутствует: Mail/Safari/installedPWA/logout/expiry handoff не проверен живьём.
+- Password reset/email-change API, новые payment gates, SMTP/webhooks/queue не входят в выпуск.
+- Rollback сохраняет mandatory registration boundary и additive schema; запрещён возврат к старому
+  register201 с созданием account без proof. Disabled не выдаётся за доставку или completed registration.
+
+Feature status: implementation ready for independent review; не final done.

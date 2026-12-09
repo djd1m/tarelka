@@ -1,4 +1,5 @@
 'use client';
+import { subscribeAuthStateChanges } from '../auth/auth-lifecycle';
 
 import { useEffect, useRef, useState } from 'react';
 import { SettingsDialog } from './settings-dialog';
@@ -24,16 +25,22 @@ export function DeleteDataScreen({ account, accountBusy, erasing, onSignIn, onRe
   const [result, setResult] = useState<{ readonly error: boolean; readonly text: string } | null>(null);
   const inFlight = useRef(false);
   const active = useRef(true);
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const actorGeneration = useRef(0);
+  useEffect(() => {
+    active.current = true;
+    const stop = subscribeAuthStateChanges(() => { actorGeneration.current++; setResult(null); setConfirming(null); });
+    return () => { active.current = false; actorGeneration.current++; stop(); };
+  }, []);
   const disclosure = useRef<HTMLElement>(null);
   const authenticated = account.kind === 'ready' && account.me.authenticated;
   const confirm = async (scope: PrivacyScope): Promise<void> => {
     if (inFlight.current || !authenticated || accountBusy || erasing) return;
+    const actor = actorGeneration.current;
     inFlight.current = true; setConfirming(null); setPending(true); setResult(null); onBusyChange(true);
     try {
       const outcome = await requestPrivacyAction(scope);
       // Closing/navigating cannot cancel a sent DELETE, but its result must not affect a later screen.
-      if (!active.current) return;
+      if (!active.current || actor !== actorGeneration.current) return;
       if (outcome.kind === 'accepted') {
         setResult({ error: false, text: scope === 'withdraw_consent' ? 'Согласие отозвано, карточки закрыты. Дневник останется.' : 'Удаление запущено, данные будут стёрты в течение 72 часов.' });
         if (scope === 'erase_all') onErasing();

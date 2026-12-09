@@ -45,7 +45,8 @@ describe('one role-aware cabinet path — SC02', () => {
 describe('explicit credential outcome adapter — SC05 / SC20', () => {
   it('keeps migration and registration success separate from rejection', () => {
     expect(credentialSuccessMessage({ kind: 'ok', email: 'account@example.test', diaryMigrated: 2 }, 'login')).toContain('2');
-    expect(credentialSuccessMessage({ kind: 'ok', email: 'account@example.test', diaryMigrated: 0 }, 'register')).toContain('Аккаунт создан');
+    expect(credentialSuccessMessage({ kind: 'ok', email: 'account@example.test', diaryMigrated: 0 }, 'register')).toBeNull();
+    expect(credentialSuccessMessage({ kind: 'verification_required', email: 'account@example.test' }, 'register')).toBeNull();
     expect(credentialSuccessMessage({ kind: 'rejected', message: 'check' }, 'register')).toBeNull();
   });
 });

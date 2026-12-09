@@ -164,7 +164,7 @@ email_hash,ip_hash). Существующая device_session не получае
 | Existing account confirmation | store.confirmExisting; sameaccount/current+issuing + conditional consume и verified update |
 | Mandatory pending registration completion | store.completeRegistration; KDF внеTX, exact snapshot recheck, account/link/delete однаTX |
 | Revocation, cleanup and capacity | db revokeSessionEmailTokens + link/logout/erase; cleanup <=100 rows/class/TX |
-| Browser confirmation and PWA return | FRONTEND единица pending; backend fixed API/links не доказывают EV-V1 bootstrap |
+| Browser confirmation and PWA return | confirmation-screen + Pages document/SSR routes (см. реализацию ниже); финальное review pending |
 
 Уточнение физической очистки без изменения логического TTL: expiry pending24h проверяется БД при
 confirm. API обслуживает bounded cleanup раз в минуту и перед выдачей (без отправок); один тик
@@ -172,3 +172,46 @@ confirm. API обслуживает bounded cleanup раз в минуту и п
 backlog требует до100 минут; это не утверждение мгновенного физического удаления в момент expiry.
 При остановленном API/БД физическое удаление ждёт восстановления. Эразура account snapshots выполняется
 сразу при erase_all и не ждёт такого TTL; существующее обещание72h не меняется.
+
+## Frontend EV-V1: dedicated document for the two fixed confirmation URLs
+
+Actual Next15.5.29 production HTML showed App Router hoisting asynchronous framework chunks before
+an ordinary native script in RootLayout head. That candidate did not meet EV-V1 and was replaced;
+the specification was not weakened. Only `/auth/confirm-registration` and `/auth/verify-email` now use
+Next's supported Pages Router, sharing `app/auth/confirmation-screen.tsx` and the existing controlled
+EmailCredentialsForm. `pages/_document.tsx` emits the native synchronous nonce bootstrap in Head before
+framework scripts; `pages/_app.tsx` imports the same global palette/local fonts and footer. No next/font
+is used in Document. Unrelated App Router RootLayout and its Telegram behavior remain unchanged.
+The confirmation pages structurally do not inherit that layout's SDK or TelegramAutoLogin.
+
+Middleware conservatively recognizes percent-encoded static aliases and redirects recognized aliases
+to the fixed canonical Pages path at the existing configured HTTPS APP_ORIGIN (already wired to web).
+It uses neither arbitrary return input nor proxy-internal hostname/port. No token/query is extracted or
+added to Location; browser preserves its original fragment until the canonical document clears it.
+Both SSR handlers independently set private,no-store and
+no-referrer. Existing CSP nonce/strict-dynamic is retained, with no global script policy weakening.
+The security boundary is bootstrap before asynchronous executing JS/fetch/login/analytics; same-origin
+preload traffic is not incorrectly claimed to be absent before HTML parsing.
+
+The bootstrap saves only a validated43-character token in one in-memory window vault. Replayed React
+StrictMode effects read that same owner; no token is put in query, props, storage or analytics. Reload
+loses the token and explains reopening the email. Confirmation is explicit; foreign anonymous pending
+contexts obtain an ordinary device cookie and must supply the original password after428. Existing
+verification performs ordinary sameaccount login in the mounted shared form before explicit consume.
+After proof, live me must establish verified state; focus/visibility and ephemeral auth notifications
+refresh it without replaying mutations or moving cookies between contexts.
+
+Settings and invitation share registration202 verification_required as a pending result, never successful
+account creation. Password is cleared after accepted/ambiguous issuance; resend is explicit with fresh
+password and cooldown/Retry-After feedback. Explicit unavailable availability hides registration inputs
+while retaining legacy login/TG/anonymous routes. Existing verification is derived from server boolean,
+not account age, Telegram or password success. In-flight privacy callbacks carry a local invalidation
+generation: external auth change invalidates their actor-specific result without cancelling/replaying
+DELETE or releasing the local busy lock prematurely. After accepted erasure, checked explicit logout
+can detach this device for anonymous continuation while the72-hour account erasure continues.
+
+Reconciliation: the same8 Pseudocode algorithms/entities remain; browser/PWA algorithm now maps to
+confirmation-screen, confirmation-path, account-refresh, Pages document/SSR routes and shared settings
+form/controller. Backend contracts, migrations, token/session authority and frozen spec remain unchanged.
+Full combined review, sending-domain activation, actual mailbox delivery and physical iPhone remain
+separate evidence; HTML/script ordering and browser fixtures are recorded in the FRONTEND receipt.

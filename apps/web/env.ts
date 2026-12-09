@@ -88,3 +88,13 @@ export function loadWebConfig(env: EnvSource = process.env): WebConfig {
     telegramBotUsername: requireBotUsername(env),
   };
 }
+
+/** Canonical public origin already wired to web; aliases must never redirect via proxy-internal host/port. */
+export function loadAppOrigin(env: EnvSource = process.env): string {
+  const raw=env.APP_ORIGIN;
+  if(!raw)throw new Error('APP_ORIGIN не задан — безопасный переход к подтверждению недоступен');
+  let url:URL;
+  try{url=new URL(raw);}catch{throw new Error('APP_ORIGIN непригоден для подтверждения почты');}
+  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!=='/')throw new Error('APP_ORIGIN должен быть HTTPS origin');
+  return url.origin;
+}

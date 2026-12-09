@@ -5,9 +5,10 @@
 // Токен — в пути; клиент показывает только предпросмотр, привязку выполняет сервер по
 // вошедшему аккаунту.
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { buildInvitePreviewUrl, enroll, fetchMe, type Me } from '../../auth/auth-request';
+import { watchAccountRefresh } from '../../auth/account-refresh';
 import { EmailAuth } from '../../settings/email-auth';
 
 type Preview = { readonly kind: 'loading' } | { readonly kind: 'gone' } | { readonly kind: 'ok'; readonly partnerName: string };
@@ -20,20 +21,35 @@ export default function InvitePage(): React.JSX.Element {
   const [result, setResult] = useState<{ readonly kind: 'ok' } | { readonly kind: 'error'; readonly text: string } | null>(null);
   const [pending, setPending] = useState(false);
 
+  const generation = useRef(0);
+  const active = useRef(true);
+  const updateMe = useCallback((current: Me) => { generation.current++; setMe(current); }, []);
+  const refresh = useCallback(async () => {
+    const request = ++generation.current; setMe(null);
+    const current = await fetchMe().catch(() => null);
+    if (active.current && request === generation.current) setMe(current);
+  }, []);
+  useEffect(() => {
+    active.current = true; void refresh();
+    const stop = watchAccountRefresh(refresh, () => { generation.current++; setMe(null); setResult(null); });
+    return () => { active.current = false; generation.current++; stop(); };
+  }, [refresh]);
+
   useEffect(() => {
     void (async () => {
       const r = await fetch(buildInvitePreviewUrl(token), { credentials: 'same-origin' }).catch(() => null);
       const body = r === null ? null : ((await r.json().catch(() => null)) as { data?: { partner_display_name?: string } } | null);
       if (r?.status === 200 && body?.data?.partner_display_name !== undefined) setPreview({ kind: 'ok', partnerName: body.data.partner_display_name });
       else setPreview({ kind: 'gone' });
-      setMe(await fetchMe());
     })();
   }, [token]);
 
   const accept = async (): Promise<void> => {
+    const actor = generation.current;
     setPending(true);
     const outcome = await enroll(token);
     setPending(false);
+    if (!active.current || actor !== generation.current) return;
     if (outcome.kind === 'ok') setResult({ kind: 'ok' });
     else setResult({ kind: 'error', text: outcome.message });
   };
@@ -72,9 +88,9 @@ export default function InvitePage(): React.JSX.Element {
           ) : (
             <>
               <p className="muted">Чтобы принять приглашение, создайте аккаунт или войдите:</p>
-              <EmailAuth onChange={setMe} />
             </>
           )}
+          {result?.kind !== 'ok' ? <EmailAuth onChange={updateMe} /> : null}
         </>
       ) : null}
     </main>

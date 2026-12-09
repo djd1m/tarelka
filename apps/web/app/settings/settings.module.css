@@ -67,3 +67,7 @@
 .danger { background: var(--danger); color: #fff; border: 1px solid var(--danger); font-weight: 650; }
 .screen :focus-visible { outline: 3px solid #aa7600; outline-offset: 3px; }
 @media (min-width: 800px) { .screen { padding-top: 40px; } }
+
+.verification { display:grid; gap:10px; padding:14px; margin:-8px 0 20px; border:1px solid var(--line); border-radius:12px; font-size:14px; overflow-wrap:anywhere; }
+.verification p { margin:0; }
+.screen a:focus-visible, .form :focus-visible { outline:3px solid #aa7600; outline-offset:3px; }

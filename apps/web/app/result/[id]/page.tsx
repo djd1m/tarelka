@@ -68,7 +68,8 @@ async function parseJsonOrThrow(response: Response): Promise<{ data: unknown }> 
 
 export default function ScanResultPage(): React.JSX.Element {
   const params = useParams<{ id: string }>();
-  const scanId = params.id;
+  // This App Router dynamic page always has params; Pages-only proof routes add nullable compat typing.
+  const scanId = params!.id;
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [journeyNotice, setJourneyNotice] = useState<string | null>(null);
   const [share, setShare] = useState<ShareState>({ kind: 'idle' });

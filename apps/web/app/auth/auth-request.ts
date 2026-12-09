@@ -13,21 +13,33 @@ export const ENROLL_URL = '/api/v1/partner/enroll';
 export interface Me {
   readonly authenticated: boolean;
   readonly email?: string | null;
+  readonly email_verified?: boolean;
+  readonly email_verification_available?: boolean;
   readonly telegram_linked?: boolean;
   readonly tier?: string;
   readonly partner?: boolean;
   readonly owner?: boolean;
 }
 
-export async function fetchMe(): Promise<Me> {
-  const response = await fetch(ME_URL, { credentials: 'same-origin' });
-  const body = (await response.json().catch(() => null)) as { data?: Me } | null;
-  return body?.data ?? { authenticated: false };
+export function accountEnvelope(body: unknown): Me {
+  const data = body && typeof body === 'object' && 'data' in body ? body.data : null;
+  if (!data || typeof data !== 'object' || !('authenticated' in data) || typeof data.authenticated !== 'boolean') throw new Error('Не удалось проверить вход.');
+  const row = data as Record<string, unknown>;
+  if (row.email !== undefined && row.email !== null && typeof row.email !== 'string'
+    || row.tier !== undefined && typeof row.tier !== 'string'
+    || ['owner','partner','telegram_linked','email_verified','email_verification_available'].some(key => row[key] !== undefined && typeof row[key] !== 'boolean')) throw new Error('Не удалось проверить вход.');
+  return data as Me;
+}
+export async function fetchMe(signal?: AbortSignal): Promise<Me> {
+  const response = await fetch(ME_URL, { credentials: 'same-origin', cache: 'no-store', signal });
+  if (!response.ok) throw new Error('Не удалось проверить вход.');
+  return accountEnvelope(await response.json());
 }
 
 export type CredentialsOutcome =
   | { readonly kind: 'ok'; readonly email: string; readonly diaryMigrated: number }
-  | { readonly kind: 'rejected'; readonly message: string };
+  | { readonly kind: 'verification_required'; readonly email: string }
+  | { readonly kind: 'rejected'; readonly message: string; readonly code?: string; readonly retryAfter?: number; readonly verificationPending?: boolean };
 
 const MESSAGES: Record<string, string> = {
   invalid_email: 'Почта не похожа на адрес.',
@@ -35,6 +47,10 @@ const MESSAGES: Record<string, string> = {
   email_taken: 'На эту почту уже есть аккаунт — войдите.',
   invalid_credentials: 'Почта или пароль неверны.',
   account_erasing: 'Аккаунт удаляется, вход закрыт.',
+  email_unavailable: 'Отправка писем пока не подключена. Регистрация станет доступна позже. Вход и работа без аккаунта доступны.',
+  email_delivery_unknown: 'Не удалось подтвердить отправку. Проверьте почту или повторите позже.',
+  email_delivery_failed: 'Не удалось отправить письмо. Повторите позже.',
+  already_authenticated: 'Вы уже вошли. Обновите аккаунт.',
   dependency_unavailable: 'Сервис временно недоступен — попробуйте через минуту.',
 };
 
@@ -51,13 +67,14 @@ export async function submitCredentials(url: string, email: string, password: st
   } catch {
     return { kind: 'rejected', message: 'Нет соединения — проверьте сеть.' };
   } finally { notifyAuthStateChanged(); }
-  const body = (await response.json().catch(() => null)) as { data?: { email?: string; diary_migrated?: number }; error?: { code?: string } } | null;
-  if ((response.status === 200 || response.status === 201) && body?.data?.email !== undefined) {
+  const body = (await response.json().catch(() => null)) as { data?: { email?: string; diary_migrated?: number; verification_required?: boolean }; error?: { code?: string } } | null;
+  if (url === REGISTER_URL && response.status === 202 && body?.data?.verification_required === true && typeof body.data.email === 'string') return { kind: 'verification_required', email: body.data.email };
+  if (url === LOGIN_URL && response.status === 200 && typeof body?.data?.email === 'string') {
     return { kind: 'ok', email: body.data.email, diaryMigrated: body.data.diary_migrated ?? 0 };
   }
-  if (response.status === 429) return { kind: 'rejected', message: 'Слишком много попыток — подождите минуту.' };
+  if (response.status === 429) return { kind: 'rejected', code: 'rate_limited', retryAfter: Number(response.headers.get('Retry-After')) || 60, message: 'Слишком много попыток — подождите перед повторной отправкой.' };
   const code = body?.error?.code;
-  return { kind: 'rejected', message: (code !== undefined && MESSAGES[code]) || `Сервер ответил неожиданно (${response.status}).` };
+  return { kind: 'rejected', code, verificationPending: code === 'email_delivery_unknown' || code === 'email_delivery_failed', message: (code !== undefined && MESSAGES[code]) || `Сервер ответил неожиданно (${response.status}).` };
 }
 
 export async function logout(): Promise<void> {

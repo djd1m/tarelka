@@ -1,3 +1,5 @@
+import { loadAppOrigin } from './env';
+import { emailConfirmationPath } from './app/auth/confirmation-path';
 import { NextResponse, type NextRequest } from 'next/server';
 
 // Content-Security-Policy ставится ЗДЕСЬ и БОЛЬШЕ НИГДЕ.
@@ -34,10 +36,20 @@ export function middleware(request: NextRequest): NextResponse {
 
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);
+  const proofPath = emailConfirmationPath(request.nextUrl.pathname);
+  const emailProof = proofPath !== null;
+  headers.set('Content-Security-Policy', policy);
+  if (proofPath !== null && proofPath !== request.nextUrl.pathname) {
+    // A code-owned path at the configured public origin avoids proxy-internal redirect targets.
+    const redirect = NextResponse.redirect(new URL(proofPath, loadAppOrigin()), 307);
+    redirect.headers.set('Cache-Control', 'private, no-store'); redirect.headers.set('Referrer-Policy', 'no-referrer'); redirect.headers.set('Content-Security-Policy', policy);
+    return redirect;
+  }
   headers.set('Content-Security-Policy', policy);
 
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', policy);
+  if (emailProof) { response.headers.set('Cache-Control', 'private, no-store'); response.headers.set('Referrer-Policy', 'no-referrer'); }
   return response;
 }
 

@@ -8,7 +8,7 @@ assert(base && ['127.0.0.1', 'localhost'].includes(new URL(base).hostname), 'SET
 const out = process.env.SETTINGS_ARTIFACTS ?? '/tmp/tarelka-settings-compact';
 mkdirSync(out, { recursive: true });
 const results = [], errors = [], external = [];
-const guest = { authenticated: false };
+const guest = { authenticated: false, email_verification_available: true };
 const user = { authenticated: true, email: 'account@example.test', owner: false, partner: false };
 const sdk = `window.Telegram=window.Telegram||{};window.Telegram.Login={auth:function(options,callback){window.settingsTelegramCallback=callback;}};`;
 
@@ -30,7 +30,8 @@ async function fixture(browser, width = 375, me = guest, options = {}) {
     if (!url.pathname.startsWith('/api/')) return route.continue();
     f.requests.push({ path: url.pathname, method: request.method(), body: request.postDataJSON() });
     if (url.pathname === '/api/v1/auth/me') return reply(route, f.me);
-    if (url.pathname === '/api/v1/auth/login' || url.pathname === '/api/v1/auth/register') {
+    if (url.pathname === '/api/v1/auth/register') return reply(route, f.registration ?? { status: 202, body: { data: { verification_required: true, email: request.postDataJSON().email } } });
+    if (url.pathname === '/api/v1/auth/login') {
       if ((f.login.status ?? 200) < 300 && !f.login.abort) f.me = f.afterLoginMe ?? { body: { data: user } };
       return reply(route, f.login);
     }
@@ -259,22 +260,19 @@ for (const [engine, name] of [[chromium, 'chromium'], [webkit, 'webkit']]) {
         results.push({ engine: name, scenario: 'privacy errors/expired session, Telegram pending-close cleanup/challenge failure', status: 'passed' });
       } finally { await context.close(); }
     }
-    // Registration accepted with an unavailable account read never replays credentials.
+    // Registration202 is a pending email challenge, not an authenticated account or replayable mutation.
     {
       const { context, page, f } = await fixture(browser);
       try {
         await loaded(page); await auth(page, true); await credentials(page);
-        f.afterLoginMe = { status: 503, body: {} };
-        await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click();
-        await page.locator('dialog[open]').getByRole('alert').filter({ hasText: 'Вход выполнен' }).waitFor();
+        await page.getByRole('button', { name: 'Отправить письмо подтверждения', exact: true }).click();
+        await page.getByText('Проверьте почту', { exact: true }).waitFor();
         assert.equal(await isOpen(page), 1);
-        f.me = { body: { data: user } };
-        await page.getByRole('button', { name: 'Обновить аккаунт', exact: true }).click();
-        await page.locator('dialog[open]').waitFor({ state: 'hidden' });
-        await page.getByRole('status').filter({ hasText: 'Аккаунт создан' }).waitFor();
         assert.equal(f.requests.filter(request => request.path === '/api/v1/auth/register').length, 1);
-        assert.equal(await isOpen(page), 0);
-        results.push({ engine: name, scenario: 'registration accepted, failed account read and GET-only recovery', status: 'passed' });
+        assert.equal(await page.getByText('Аккаунт создан', { exact: false }).count(), 0);
+        assert.equal(await page.getByLabel(/^Пароль/).inputValue(), '');
+        assert.equal(await page.getByRole('button', { name: /^Повторить через/ }).isDisabled(), true);
+        results.push({ engine: name, scenario: 'registration202 remains check-mail pending, password cleared, no automatic resend', status: 'passed' });
       } finally { await context.close(); }
     }
     {

@@ -37,3 +37,22 @@ Resend primary docs открыты2026-12-09. Полное evidence и config/DN
 Аддитивная миграция, старые verified=NULL; нумерацияintegrationowner. Token FK subject XOR,
 partialuniqueactiveemail сохранён. Rollback переводит mail вdisabled и сохраняет mandatory registration
 boundary; старыйregister201безproof возвращатьнельзя. Existinglogin/TG/anonymous остаютсяработать.
+
+## EV-V1 implementation correction: two Pages Router document shells
+
+Observed App Router production HTML places asynchronous framework scripts before a normal layout
+head script. Only the two fixed confirmation URLs therefore use a dedicated Next Pages document with
+native synchronous nonce bootstrap before framework scripts. The shared React confirmation screen
+and controlled settings/invitation credential form remain reused. Page wrapper imports existing global
+CSS/local fonts/footer; AppRoot is unchanged and is structurally absent from confirmation pages, so
+Telegram SDK/autologin are excluded without weakening CSP. Recognized encoded aliases redirect to the fixed canonical Pages path at the existing configured
+HTTPS APP_ORIGIN, never proxy-internal host/port or arbitrary return input. Location contains no token
+or query; browser retains the original fragment until the protected document clears it. Both SSR routes set private,no-store
+and no-referrer. No new public proof URLs, token query/props/storage or arbitrary return target exist.
+
+Registration202 is pending everywhere, with explicit manual retry and unavailable mode; account and
+verified UI require actual proof plus me. Focus/visibility/auth-lifecycle reads use existing tokenless
+notifications. Privacy callbacks invalidate local actor generations across auth changes while retaining
+the sent DELETE lock; explicit checked logout after accepted erasure permits anonymous continuation
+and preserves the72-hour deletion notice. These are bounded recoveries of the existing contract;
+physical iPhone and live mailbox/domain activation remain unperformed.
