@@ -1,6 +1,8 @@
 # PWA reminders runtime — Specification
 
-Дата: 2026-12-09. Стадия: **PLAN; независимый VALIDATE pending**. Исходная ревизия `312544a`.
+Дата: 2026-12-09. Стадия: **PLAN revision; независимая ревалидация pending**.
+Первый PLAN на `312544a` получил NEEDS WORK в frozen report `b4dcf260`. Будущая R0 source
+база: `ede56e05eddf29b82c282a421b91cd9b8caf6054`, с финальным email frontend; только docs здесь.
 Область: устанавливаемый анонимный клиент, public-only SW, opt-in, серверная подписка,
 расписание и настоящий Web Push sender CODE. Реальные permission/send/device проверки и
 активация не выполнены. Старая design-stage READY не является разрешением на runtime IMPLEMENT.
@@ -68,8 +70,10 @@ SHALL планировать только выбранные времена в �
 использовать первую возможность. При смене расписания пересчитать следующий будущий момент,
 без catch-up; окно актуальности задания15минут. Quiet/paused подавляют, а не переносят на утро.
 Для установки и категории уникален local_date независимо от версии/поколения; дополнительный
-cooldown20ч и максимум2 допуска за UTC-сутки защищают от смены зоны/времени. Уже допущенное в
-этот день не повторяется после редактирования. Вопрос не подавляется чтением дневника: эта
+cooldown20ч per installation+category и максимум2 distinct admissions per installation+UTC-day
+защищают от смены зоны/времени. Retry сохраняет original admitted_at и его UTC-day, не создаёт
+второй admission, не переписывает category.last_admitted_at новым временем и не занимает новый день. Уже допущенное
+в этот день не повторяется после редактирования. Вопрос не подавляется чтением дневника: эта
 реализация не делает выводов о питании и не получает медицинские данные для расписания.
 
 ### FR-pwa-reminders-runtime-6 — Ограниченный настоящий sender
@@ -77,9 +81,17 @@ cooldown20ч и максимум2 допуска за UTC-сутки защищ�
 SHALL реализовать настоящий Web Push transport CODE с RFC8291 encryption/VAPID через библиотеку
 web-push и контролируемый Node HTTPS-вызов; no-op/fake только для тестов/disabled режима.
 Sender — отдельный модуль/таймер внутри существующего api, не новый седьмой сервис и не
-recognizer, которому ключ push не нужен. Режим `disabled` по умолчанию, `test` только с внедрённым
-локальным транспортом; `live` требует целиком валидных ключей, subject, endpoint host allowlist и
-явной конфигурации. Не настроенный live — ошибка старта; disabled не требует секретов и не
+recognizer, которому ключ push не нужен. Режим `disabled` по умолчанию. Test transport доступен
+только локально внедряемому fixture constructor при `NODE_ENV=test`; ни env hostname, ни live
+factory/переключатель не включают fixture bypass. `live` требует валидных ключей, subject и
+непустого выбранного подмножества code-owned versioned provider policy
+`webpush-providers-20261209-v1`: exact `web.push.apple.com`, `fcm.googleapis.com`,
+`updates.push.services.mozilla.com`. Primary evidence каждого и предел Apple subset в03.
+`N4_PUSH_ALLOWED_HOSTS` может только выбирать эти записи, но НЕ определять universe.
+Unknown/unmapped/absent/empty policy/selection, wildcard/suffix/произвольное env расширение
+отказывают при live startup; capability не выдаёт available/public key для невалидной policy.
+Неизвестный будущий hostname остаётся unsupported до reviewed code policy change.
+Не настроенный live — ошибка старта; disabled не требует секретов и не
 создаёт подписки/задания/сетевые вызовы. Private VAPID есть только у api sender, public key можно
 отдать клиенту. План не генерирует и не включает реальные ключи.
 
@@ -112,7 +124,11 @@ JSON и Fetch-Metadata refusal для cross-site, cookie-only авторизац
 строгие схемы/размеры, server-resolved actor+install-cookie, no-store. Дополнительный
 PWA mutation лимит5/мин на установку и20/мин на IP не меняет существующие rates.
 Весь lock order описан в03: global scan-budget advisory → accounts sorted → sessions sorted
-→ installations sorted → prefs/schedules → dispatch → idempotency receipts.
+→ installations sorted → prefs/schedules → dispatch → idempotency receipts. Это будущий
+порядок после R3 caller refactor, не заявление о нынешнем исходнике: completeRegistration
+сейчас держит hash-ordered sessions до INSERT account, email login — target account, browser
+Telegram — challenge locks перед общим finish. Hook не меняет уже взятые locks задним числом;
+R3 обязан согласовать actual callers, сохранив proof/replay/budget/rollback и global lock первым.
 Отзыв и допуск сериализуются; сеть после commit. Допуск, выигравший до отзыва, может закончиться
 нейтральным уведомлением: уже отданное провайдеру/ОС не обещается отозвать. Ключи/endpoint шифруются
 в БД отдельным keyring только api sender; в логи идут enums/counters без сырого Error.message.
@@ -164,8 +180,9 @@ Then возможен только текущий generation; чужая мут�
 Scenario: SC-PWAR-5 DST, quiet, edit and duplicate worker
 Given выбраны lunch/dinner в IANA зоне и два воркера/изменение времени/переезд
 When наступает due/gap/fold/quiet/pause либо прошло15мин
-Then выполняются правила DST, актуальная версия, dedup вне версии/поколения, cooldown20ч,
-максимум2/UTC-день, поздний catch-up отсутствует; день дневника не меняется.
+Then выполняются правила DST, актуальная версия, dedup вне версии/поколения,20h cooldown
+per installation+category и2 distinct admissions per installation+UTC-day; retry сохраняет original
+admitted_at/его день, не добавляет второй admission. Нет catch-up; день дневника не меняется.
 
 ### AC-pwa-reminders-runtime-6
 Scenario: SC-PWAR-6 Sender and bounded failures
@@ -195,6 +212,14 @@ When обрабатывается PWA mutation/send
 Then rate до parse, origin/actor/ownership до записи, лишние поля/URL отклонены, idempotency
 не раскрывает другой generation, endpoint не переезжает между чужими установками и сетевой
 вызов не достигает localhost/private IP/redirect; логи не содержат секретов.
+Named negative control AC9-N1: valid public HTTPS `https://example.com/push/synthetic` вне
+`webpush-providers-20261209-v1` отвергается даже при listing в N4_PUSH_ALLOWED_HOSTS;
+live startup/capability refusal и0 DNS/HTTP requests. Registration/send тоже reject unknown,
+если их проверяют изолированно с таким endpoint, без секрет-bearing egress.
+Named positive control AC9-P1: exact `updates.push.services.mozilla.com` с валидным selected
+subset проходит pure policy validation с синтетическим subscription, без обращения к Mozilla.
+Private/mixed/mapped/rebinding DNS и redirect проверяются отдельно; признанный hostname сам
+по себе не обходит сетевые ограничения, не доказывает подписку/доставку и не расширяет universe.
 
 ### AC-pwa-reminders-runtime-10
 Scenario: SC-PWAR-10 Cleanup, rollback and accessible fallback

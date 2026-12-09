@@ -61,7 +61,11 @@ STEPS:
    bodyLimit8192 before schema; IF fail THEN RETURN without writing receipt/subscription.
 2. Resolve cookie actor, current install cookie hash and ownership; IF absent/foreign THEN401/404.
    Validate all fields, supported zone, times, bounded endpoint/key encoding and expected integers.
-3. On client, prepare capabilities/SW/choices before enable; IF disabled/unsupported/denied/no explicit
+3. Before server subscription persistence/send, normalize URL and enforce code-owned policy
+   webpush-providers-20261209-v1 membership AND validated env-selected subset from03. Unknown
+   public HTTPS host stays rejected even if environment lists it; no DNS/HTTP call on policy refusal.
+   Invalid/empty/missing/unmapped selection refuses live startup/capability, never default-all.
+   On client, prepare capabilities/SW/choices before enable; IF disabled/unsupported/denied/no explicit
    categories+time+zone confirmation THEN RETURN disabled state without OS prompt or subscription.
    Direct enable gesture requests permission; IF not granted THEN RETURN; subscribe userVisibleOnly.
 4. Begin transaction and lock full order from03. Re-read actor/account status and current generation;
@@ -87,8 +91,15 @@ REALISES: SC-PWAR-4, SC-PWAR-10
 INPUT: session/identity mutation or cleanup deadline; installation IDs resolved on server.
 OUTPUT: committed revoked generation, cleared material, cancelled future sends and normal auth outcome.
 STEPS:
-1. Start caller's auth/consent transaction; acquire global budget lock FIRST, then current/target
-   accounts ascending, sessions ascending, installations ascending. Recheck account/session under lock.
+1. R3 first audits/refactors actual callers before installing the hook: completeRegistration holds
+   pending-registration row and hash-ordered issuing/consumer sessions before INSERT account;
+   email login holds target account before create/reuse session; browser Telegram holds challenge
+   advisory/claimed row before finishTelegramLogin account/replay/session work. The hook cannot
+   retroactively reorder these. Target ordering and preserved proof/replay rollback flow are in03.
+   After this caller refactor, start auth/consent transaction with global budget lock FIRST, then
+   resolved existing current/target accounts ascending, sessions ascending, installations ascending.
+   Recheck account/session under lock. Current global lock serializes identity paths; no present
+   deadlock is claimed and no new lock is acquired before the budget gate.
 2. BEFORE account_id mutation, revoke all affected installations by device_session_id and, on
    erasure/withdrawal, account snapshot too. Increment generation, null digest+cipher/key metadata,
    disable preference/schedules, next_due=null, mark queued/leased skipped(revoked); purge receipts
@@ -122,8 +133,11 @@ STEPS:
    advance to next future chosen local time. No diary reads. DST gap skipped; fold first instant.
 4. IF scheduled_at older15min THEN skip expired; ELSE INSERT dispatch ON CONFLICT on
    (installation,category,local_date) DO NOTHING; generation/version NOT in unique key.
-5. Before admission, enforce last_admitted_at≥20h ago and<2 admissions by installation/UTC-date;
-   IF conflict THEN skipped(cooldown/daily_cap). Advance schedule atomically, never catch up.
+5. Before first admission, enforce PwaSchedule.last_admitted_at≥20h ago for this exact
+   installation+category, and<2 distinct event IDs for installation+UTC day derived from immutable
+   original admitted_at. Lunch never starts dinner's20h cooldown. IF conflict THEN skipped.
+   Advance schedule atomically, never catch up. This is a preliminary check; authoritative cap
+   recheck and first admitted_at assignment are atomic in AdmitAndSend under installation lock.
 6. Separately select up to50 queued dispatch candidates with not_before≤now, including existing
    retry rows even if no schedule is due. For each use the same global-first lock/recheck order,
    then CAS status→leased + owner + fence+1 +30s lease; max3 attempts. Only expired LEASED may be
@@ -139,16 +153,27 @@ REALISES: SC-PWAR-6
 INPUT: leased job/fence, live valid config, current binding/preference, controlled HTTPS transport.
 OUTPUT: provider accepted, explicit retry, skipped/failed/delivery_unknown; no delivered claim.
 STEPS:
-1. IF mode disabled or live config incomplete THEN disabled returns0 network requests; invalid live
-   fails startup. Test mode injects fixture adapter and rejects real production startup.
-2. Before network perform endpoint policy/DNS checks. Generate encrypted request details with
+1. IF mode disabled THEN return0 network requests. Resolve code-owned versioned provider policy
+   and env-selected nonempty subset; unknown/unmapped/missing/empty policy or member/config
+   refuses live startup and available capability, including env-listed example.com. Never use
+   env as trusted universe. Only NODE_ENV=test injected fixture constructor accepts local transport;
+   no live/env hostname option enables it. A recognized exact-host pure policy control uses no network.
+2. Before DNS/network enforce normalized exact hostname membership in BOTH code universe and
+   validated selected subset (registration and send), then perform separate DNS/public-IP pin checks.
+   Generate encrypted request details with
    aes128gcm, VAPID, urgency normal, TTL=min(remaining expiry seconds,900), opaque topic derived
    event UUID≤32chars. Body is code-owned minimal payload; do not accept request headers from client.
 3. Transaction full lock order rechecks mode enabled, active actor/binding/generation/version,
-   permission-backed opt-in, expiry/quiet/pause/caps and lease owner/fence. IF invalid THEN skip.
-   Mark sending, admitted_at, schedule.last_admitted_at and attempt count atomically; commit.
-   This is send-admission linearization. Record retries count once; same job is not counted twice
-   in daily cap/cooldown. No claim may replace sending, even if worker appears dead.
+   permission-backed opt-in, expiry/quiet/pause and lease owner/fence. IF invalid THEN skip.
+   Distinct-event caps/cooldown are checked only for a first admission below, not charged on retry.
+   IF admitted_at IS NULL THEN atomically assign first admitted_at=now, check installation+category
+   cooldown20h and count distinct admitted dispatch IDs on installation+UTC-date(now)<2, then set
+   this category's last_admitted_at to that first timestamp. ELSE preserve original admitted_at and
+   its UTC admission day; retry never adds a new event/count or overwrites last_admitted_at=now.
+   A retry across UTC midnight remains charged to its original admission day, still within expiry.
+   Mark sending and increment network attempt count for each attempt; commit. This is
+   send-admission linearization; attempts and distinct event admissions are separate counters.
+   No claim may replace sending, even if worker appears dead.
 4. Outside transaction controlled transport sends generated headers/body to same validated endpoint,
    using approved DNS-pinned public address and TLS hostname verification, hard10s deadline
    covering DNS/connect/response, no redirects/proxy, max8KiB response drained/discarded.
@@ -215,7 +240,8 @@ IANA zone is accepted only from runtime supported zone list and explicit UI conf
 strict24h HH:mm; quiet start=end means no quiet hours, UI labels this explicitly. Paused_until≤90d
 in future or null. Preferences update `{expected_generation,expected_version,preferences:<same>}`
 allows both categories off and never creates native subscription. JSON body≤8192bytes; endpoint≤2048
-chars HTTPS:443, no credentials/hash/query (unknown provider requiring query unsupported until review),
+chars HTTPS:443, exact host recognized by code-owned webpush-providers-20261209-v1 AND env-selected
+subset, no credentials/hash/query (unknown provider requiring query unsupported until review),
 no literal IP, hostname ASCII validated; p256dh decodes65byte uncompressed P-256 point, auth16bytes.
 expirationTime is integer milliseconds in future≤90d or null; no NaN/infinity/negative/coercion.
 

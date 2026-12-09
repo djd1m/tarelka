@@ -4,7 +4,7 @@
 
 Определить будущий проверяемый runtime установки, необязательных локальных напоминаний,
 приватной подписки и настоящего WebPush sender CODE. PLAN авторизован; независимый runtime
-VALIDATE/IMPLEMENT/REVIEW ещё не проведён. Подробные десять SC находятся в отдельной SPARC spec.
+VALIDATE old revision дал frozen NEEDS WORK b4dcf260; новая независимая ревалидация/IMPLEMENT/REVIEW pending. Подробные десять SC находятся в отдельной SPARC spec.
 
 ## ADDED Requirements
 
@@ -59,7 +59,9 @@ VALIDATE/IMPLEMENT/REVIEW ещё не проведён. Подробные де�
 ### Requirement: Ограниченная локальная очередь без catch-up дублей
 
 Сервер SHALL учитывать текущие выбранные часы/зону/quiet/pause, DST gap skip/fold first,
-expiry15мин, dedup вне generation/version,20h category cooldown и2 admissions/UTC-day.
+expiry15мин, dedup вне generation/version,20h per installation+category cooldown и2 distinct
+admissions per installation+UTC-day. Retry сохраняет first admitted_at/его UTC-day, без второго
+count или изменения category cooldown на время retry.
 
 #### Scenario: SC-PWAR-5 DST редактирование и параллельные workers
 
@@ -70,8 +72,10 @@ expiry15мин, dedup вне generation/version,20h category cooldown и2 admiss
 
 ### Requirement: Настоящий sender с выключенной по умолчанию доставкой
 
-Приложение SHALL реализовать реальный encrypted WebPush/VAPID sender CODE в существующем api,
-с disabled/test/live config, finite host policy/DNS pin, no redirect,10s total deadline и bounded retry.
+Приложение SHALL реализовать настоящий encrypted WebPush sender CODE в api с disabled/live,
+versioned code-owned exact provider policy и env subset-only,10s total deadline и bounded retry.
+Unknown/unmapped/missing/empty policy отказывает startup/capability. Fixture constructor доступен
+только injected+NODE_ENV=test, без live/env bypass.
 
 #### Scenario: SC-PWAR-6 Отказ и неоднозначный handoff
 
@@ -79,6 +83,9 @@ expiry15мин, dedup вне generation/version,20h category cooldown и2 admiss
 - **WHEN** sender выполняет допуск или падает после sending commit
 - **THEN** disabled имеет0 egress, live-invalid отказывает при старте, retry≤3 только explicit429/proven pre-send
 - **AND** ambiguous отправка terminal unknown без resend,404/410 retire, provider accepted не equals delivered
+- **AND** retry сохраняет original admitted_at/его UTC admission day и не создаёт второй admission
+- **AND** code policy webpush-providers-20261209-v1 признаёт только exact web.push.apple.com, fcm.googleapis.com, updates.push.services.mozilla.com с primary provenance/Apple limits в03
+- **AND** env выбирает непустое подмножество, wildcard/новые hosts не добавляет; separate DNS pin/no redirect сохраняются
 
 ### Requirement: Безопасный фиксированный возврат
 
@@ -113,6 +120,9 @@ API/photos/auth/diary/settings/result/RSC/navigation/nonGET/cross-origin/query; 
 - **GIVEN** cross-site/foreign/oversized/replayed request или private-IP/rebinding/redirect endpoint
 - **WHEN** API/send обрабатывает запрос
 - **THEN** запрещённая запись/egress не происходит, idempotency не возвращает чужой generation и secret не логируется
+- **AND** AC9-N1 valid public HTTPS example.com вне code-owned universe отвергается даже env-listed с0DNS/HTTP requests
+- **AND** AC9-P1 recognized exact updates.push.services.mozilla.com проходит pure policy positive без real provider contact
+- **AND** private/mixed/mapped/rebinding DNS и redirect fixtures проверяются отдельно, hostname alone не авторизует сеть
 
 #### Scenario: SC-PWAR-10 Уборка доступность и откат
 

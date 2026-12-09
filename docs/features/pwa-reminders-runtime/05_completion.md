@@ -1,8 +1,10 @@
 # PWA runtime — dispatch, gates and operational handoff
 
-**PLAN only. Not a completion receipt for implementation.** Independent runtime VALIDATE pending;
-no tests/build/live-delivery results are asserted. Current source baseline312544a; frontend email
-work is forthcoming and must be integrated before shared-file edits. The previous design validation
+**PLAN revision only. Not a completion receipt for implementation.** Frozen independent VALIDATE
+commit b4dcf260 is NEEDS WORK on old spec hash; root must independently revalidate the corrected
+revision. No tests/build/live-delivery results asserted. Future R0 source freeze is final
+email-integrated ede56e05eddf29b82c282a421b91cd9b8caf6054 (frontend author dbda23f); caller audit
+was read-only. Source in this docs worktree was not merged/refactored by planner. The previous design validation
 is preserved with its original scope. Root may validate this plan independently before dispatch.
 
 ## Pre-dispatch contract
@@ -22,11 +24,11 @@ runtime VALIDATE. Times are sequence/dependencies, not invented calendar estimat
 
 | Unit | Owner scope / planned files | Depends / result / required evidence |
 |---|---|---|
-| R0-contract-freeze | plan integrator only: this five-doc pack, dependency pin decision, final source audit | after independent VALIDATE and latest email/partner/calendar merge; verify exact published web-push/tag/audit; reserve migration ID and freeze all contracts/hash |
+| R0-contract-freeze | plan integrator only: this five-doc pack, dependency pin decision, final source audit | after corrected independent revalidation; freeze ede56e05eddf29b82c282a421b91cd9b8caf6054 plus reconcile later main diffs, verify provider-policy provenance/exact-host membership and published web-push/tag/audit; reserve021 PWA (022 payments), freeze contracts/hash |
 | R1-public-shell | web worker: new `app/pwa/install-*`, `public/sw.js`, `public/offline.html`, generated allowlist, `icons/apple-touch-icon.png`, focused SW/install tests | after R0; no layout/settings/middleware/source shared edits; capability/offline/private cache tests and icon derivation evidence; existing icon is input, new art out of scope |
 | R2-state-api | backend worker: new `src/pwa` repository/routes/boundary + db PWA module, reserved migration, synthetic DB tests | after R0; schema, cookie+origin/idempotency and retained-state bounds; owns no auth/server/bootstrap/erasure/shared redactor files |
-| R3-identity-bridge | single integration owner: `link-session-to-account`, auth-email logout, account-delete, email completion seam if needed, recognizer erasure | after R2 + email/auth owner releases files; preserve existing budget/email logic; real DB simultaneous revocation/claim/link tests; no other writer to these paths |
-| R4-schedule-sender | sender worker: new api `pwa/schedule`, outbox lease/admission, cleanup, crypto request builder, constrained transport; package lock managed by integrator | after R2 and R3 contract; actual real sender CODE, disabled/test/live selector; local TLS fixture and crash/429/DNS/private-address tests; no external request |
+| R3-identity-bridge | single integration owner: `auth/link-session-to-account.ts`, `email/store.ts`, `routes/auth-email.ts`, `routes/auth-telegram.ts`, `routes/auth-telegram-browser.ts` challenge+finish, account-delete and recognizer erasure | after R2 and final ede56e05 source freeze; refactor actual caller-held lock order/new-account creation exception from03 BEFORE hook, preserve email proof/token/replay/challenge/budget/rollback; DB simultaneous tests, no other writer |
+| R4-schedule-sender | sender worker: new api `pwa/schedule`, outbox lease/admission, cleanup, crypto request builder, constrained transport; package lock managed by integrator | after R2 and R3 contract; actual real sender CODE, disabled/live selector plus locally injected NODE_ENV=test fixture constructor; local TLS fixture and crash/429/DNS/private-address tests; no external request |
 | R5-ui-settings | frontend worker: new app/pwa preference/capability/budget helpers and tests; settings integration reserved integrator | after R1/R2 and final email UI; optional choice/permission+times, current-state refresh, offline/denied/fallback; use native API stubs only |
 | R6-wire-integrate | single integration owner: api server/bootstrap, web layout/settings/middleware/next config, config types/env, compose/.env.example/log redactor, package manifests/lock | after R1–R5 terminal valid receipts; only api gets private VAPID/data key names; mode disabled, no real values; merge one shared path at a time; update actual Criterion coverage/tests |
 | R7-review-code | independent reviewer, read final spec/hash+validation and final source; code owner fixes | after R6; full appropriate checks, seeded mutation guards, DB concurrency, built browser/offline matrix; report each AC met/not met/unverifiable; blockers fixed before merge |
@@ -50,7 +52,8 @@ This PLAN makes no source merge/cherry-pick and creates no subagents.
 - Partner/realpayments: no new partner attribution or subscription rows, rates or financial push.
   Existing explicit-code precedence/financial locks unchanged; future realpayments run reruns shared
   auth/erasure/lock contract and must not reuse personal endpoint as financial delivery channel.
-- Schema: next migration number reserved after all current source merges; no edit to historical
+- Schema: coordinator reserves021 PWA and022 payments; ede56e05 index ends020. R0 must recheck
+  latest source and reconcile any collision before writing021, never take022 or edit historical
   migrations or production DB. Use isolated test compose name with existing production guard.
 
 ## Required acceptance evidence to fill after IMPLEMENT
@@ -65,10 +68,10 @@ packaged checker. It is intentionally not fabricated in PLAN: future files do no
 | AC3 | unit/state+auth/me fixtures3/null/0/Pro; OS payload inspection absent health/budget |
 | AC4 | actual PostgreSQL barriers claim vs logout/link/confirm/erase/withdraw; request counter |
 | AC5 | deterministic DST/travel/quiet + two PostgreSQL workers/unique event and caps |
-| AC6 | local TLS fixture202/429/404/410/auth/reset/10s/crash; real encryption request bytes |
+| AC6 | local TLS fixture202/429/404/410/auth/reset/10s/crash; immutable retry admitted_at/day; real encryption bytes |
 | AC7 | built SW click with hostile URL+stale B window; fresh no-store auth required |
 | AC8 | built SW+CacheStorage inspected after private routes/photos/RSC/offline/user switch/update |
-| AC9 | origin/malformed/idempotency/endpoint conflicts + DNS pin fixture and secret-log assertions |
+| AC9 | AC9-N1 env-listed public unknown→0calls, AC9-P1 recognized exact pure control; origin/idempotency/DNS pin/secret logs |
 | AC10 | test clock90d/30d/24h + erasure/check rollback killer; keyboard and320/375/1280px |
 
 ## Deployment Plan
@@ -92,7 +95,8 @@ packaged checker. It is intentionally not fabricated in PLAN: future files do no
 2. Verify disabled capabilities, no permission-on-load, no outbound jobs, public cache allowlist and
    preserved anonymous/auth/diary/quota/partner routes. Code readiness can be reported at this point
    with actual gates; enabled delivery remains blocked if no A1 evidence/config.
-3. Separately configure VAPID subject/keypair/data keyring/finite hosts through secret channel, test
+3. Separately configure VAPID subject/keypair/data keyring and a nonempty subset of the reviewed
+   code-owned provider policy through secret channel (never add hosts from env), test
    on explicitly opted-in controlled device under authorized A1, then enable only valid user-selected
    subscriptions. No bulk implicit opt-in or install-triggered registration; delivery may be delayed.
 
@@ -142,8 +146,11 @@ lag and rehearsed SW kill rollback. No live credentials or private monetization 
 ## Actual PLAN checks and remaining blockers
 
 Mechanical results are recorded in the atomic private receipt for RUN_ID `pwa-runtime-20261209`,
-WORK_UNIT_ID `plan` and parent run manifest; exact command statuses/hash bind this doc pack.
-No runtime validation-report is authored by planner. External blockers: no configured VAPID/data
+WORK_UNIT_ID `plan` for the first pack and `plan-revision` for this correction; separate parent
+run manifests/atomic receipts preserve their own exact command statuses/source/spec hashes.
+Frozen independent NEEDS WORK report b4dcf260 is not authored/edited by planner; new
+independent revalidation remains mandatory on corrected spec hash. RV-PWAR-01..03 author changes
+are documented in README and03, not asserted independently accepted. External blockers: no configured VAPID/data
 keyring/endpoint hosts and no opted-in physical device measurement; they block LIVE-ACTIVATION,
 not writing/testing the real sender CODE after independent requirements VALIDATE. Email domain
 absence blocks live email only, not anonymous install. Product runtime readiness remains pending

@@ -23,11 +23,15 @@ sources establish API semantics, never an actual permission, accepted request or
 | Safari26 bookmark | user disables Open as Web App | do not infer standalone from installCTA | actual window context |
 | Telegram WebView | no beforeinstallprompt/PushManager | external-browser guidance and continue | no UA-only installed flag |
 | DST gap/fold | chosen02:30 missing/repeated | gap skipped, fold first, max once | time resolver verified against fixtures |
-| Travel/date line | zone changed, local date backwards | no catch-up;20h cooldown +2UTC/day | unique across preference versions/generations |
+| Travel/date line | zone changed, local date backwards | no catch-up;20h per installation+category,2 distinct first admissions per installation+UTC-day | unique across preference versions/generations |
+| Retry across UTC midnight | same event admitted before midnight, explicit429 retry after | original admitted_at/day unchanged, attempts increases; no second daily count or refreshed category cooldown | immutable first admission under row lock |
+| AC9-N1 unrecognized public host | valid https://example.com/push/synthetic even env-listed | startup/capability refuse, registration/send reject,0 DNS/HTTP calls | code-owned versioned universe before DNS |
+| AC9-P1 recognized exact host | updates.push.services.mozilla.com selected in valid subset, synthetic subscription | pure policy accepts,0 real provider calls | same production policy function with no transport |
+| Provider-policy invalid config | missing/empty/unmapped/misspelled/wildcard/env extra hostname | live fails startup; capability unavailable, no key | no default-all or environment-defined universe |
 | Quiet across midnight |22:00–09:00 or start=end | suppress vs explicitly no quiet | local interval comparison, no reschedule |
 | Budget unknown | free_trial partial or absent on503 | unknown/retry, no made-up10 | fresh auth/me, no SW budget reads |
 | Paid state | Pro active, then expired while app background | fresh entitlement after return | no budget cache or OS numbers |
-| SSRF | localhost,private IPv6,mapped,redirect,rebind | reject before any secret-bearing request | finite host config, DNS pin, certificate verify |
+| SSRF | localhost,private IPv6,mapped,redirect,rebind on otherwise recognized host | reject before secret-bearing request | separate code-owned provider policy, DNS pin, certificate verify |
 | Provider auth failure |401/403 | stop live sender, structured reason | no retry/secret output |
 | HTTP429 | Retry-After long/malformed | capped3 attempts within15min, min60s | validate header numeric/date; else60/180s |
 |5xx/slow chunked/reset | response ambiguous | unknown, no resend,10s total abort | socket timeout alone insufficient |
@@ -43,7 +47,8 @@ sources establish API semantics, never an actual permission, accepted request or
 
 ## Testing Strategy
 
-Unit: input schemas and limits, allowlist matcher, private deny before lookup/write, payload limits,
+Unit: input schemas and limits, code-owned provider registry version/subset matcher and AC9-N1/P1
+controls, invalid policy matrix, public-static matcher, private deny before lookup/write, payload limits,
 fixed click routing, capability/default/denied/granted, DST resolver, quiet/pause/expiry, copy variants,
 crypto request details with test-only keys. One negative/mutation per new security guard: replace
 fixed target with payload URL; bypass cache deny; remove generation/CAS/unique; permit private DNS;
@@ -52,7 +57,11 @@ allow sending lease reclaim. Each must fail relevant assertion before restoring 
 Integration: real isolated PostgreSQL with actual transactions and barriers. Required concurrent
 pairs: two claims; opt-in/endpoint collision; old receipt replay/new identity; send admission vs
 logout, email-confirm central link, Telegram link, erase/withdraw; schedule edit/travel; cleanup vs
-send result; quota charge/merge vs PWA; existing partner webhook/erasure interaction. Assert forbidden
+send result; retry crossing midnight with immutable admission count; lunch then dinner proving
+separate20h category cooldown; quota charge/merge vs PWA; existing partner webhook/erasure interaction.
+R3 caller tests include issuing+consumer session lock participants, failed token/replay/challenge
+rollback, new-account creation exception and both Telegram callers; inspect explicit/implicit FK
+locks, not merely central-hook SQL. No present deadlock is inferred from this future test matrix. Assert forbidden
 request counter stays0, no deadlock and no partial binding/budget/attribution writes after rollback.
 Sequential happy tests do not establish lock or uniqueness behavior.
 
@@ -60,8 +69,9 @@ Transport integration: real encrypted request generation with synthetic test key
 fixture or injectable request/socket factory, no browser-vendor network, no real subscription/user.
 Fixture validates Authorization/aes128gcm/TTL/hostname, emits202/429/404/410/401/403/413/redirect/
 5xx/slow chunks/reset; request counter proves bounded retries and unknown not resent. A test-only
-adapter may bypass private-address denial ONLY as injected test dependency, never env flag/live
-allowlist; production constructor cannot receive fixture bypass. Test DNS with public/private/mixed/
+adapter exists ONLY through locally injected test constructor guarded by NODE_ENV=test; no mode/
+hostname environment flag, live factory option or NODE_ENV alone bypasses the production provider
+universe/DNS boundary. Pure recognized-host positive control does not contact the provider. Test DNS with public/private/mixed/
 IPv4mapped/rebind outcomes and matching pinned TLS names; abort DNS+connect+body at10s.
 
 Browser E2E: real built Next HTTPS local environment, service worker+CacheStorage inspection and
@@ -111,7 +121,9 @@ holding the budget lock across DNS/encryption/network; worker candidates do not 
 
 Strict exact-origin cookies and JSON, rate before parse, no trusted body IDs, point validation,
 AES-GCM authenticated tuple, generation/version/fence on updates, privacy hook on parse errors,
-closed endpoint policy, DNS pinning, hard abort and no raw provider errors. Browser permission is
+finite versioned CODE-OWNED exact-provider policy, env-selected nonempty subset only, DNS pinning,
+hard abort and no raw provider errors. A valid public hostname outside universe remains refused even
+when env-listed, and missing/empty/unmapped policy refuses live capability/startup. Browser permission is
 not a server authorizer. Disabled configuration test must fail if any network request is attempted.
 No health diary export to notification code, no payment/Telegram-notification coupling.
 

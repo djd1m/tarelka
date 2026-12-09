@@ -7,17 +7,26 @@
 - [x] 1.3 Записать пять SPARC ролей, API/schema/lock/identity/retention/send boundaries и10SC.
 - [x] 1.4 Разбить R0–R7 с one-writer locks и отдельной A1 activation; сохранить старый design report.
 
+## 1a. Author PLAN correction after frozen independent NEEDS WORK
+
+- [x] 1a.1 RV-PWAR-01: versioned code-owned exact provider universe с primary evidence; env subset-only, invalid refusal, AC9-N1/P1 controls, no fixture/live bypass.
+- [x] 1a.2 RV-PWAR-02:20h per installation+category,2distinct first admissions per installation+UTC-day; retry keeps original admitted_at/day.
+- [x] 1a.3 RV-PWAR-03: audit final ede56e05 actual email/Telegram caller locks; reserve all affected callers for R3 and document creation exception/refactor before hook.
+- [x] 1a.4 Preserve independent report b4dcf260 unchanged; reserve021 PWA/022 payments, final source freeze ede56e05 checked read-only.
+
+Author changes are awaiting independent acceptance; no item above clears the frozen blocker by itself.
+
 ## 2. Независимый VALIDATE — перед кодом
 
 - [ ] 2.1 Root/reviewer проверяет exact runtime specification hash, INVEST/SMART и10AC→SC.
 - [ ] 2.2 Закрыть blocking findings; не использовать старое design READY как runtime approval.
-- [ ] 2.3 R0 сверяет финальный email/source base, dependency pin/audit и резервирует migration number.
+- [ ] 2.3 R0 freezes final ede56e05+later source diffs, code-owned provider registry/evidence, dependency pin/audit; rechecks reserved021 PWA/022 payments.
 
 ## 3. IMPLEMENT — только после2
 
 - [ ] 3.1 R1 public SW/install/icon и R2 state/API/schema в раздельных файлах/receipts.
-- [ ] 3.2 R3 central identity/erasure revoke по согласованному lock order после освобождения auth files.
-- [ ] 3.3 R4 local-time queue и настоящий encrypted WebPush sender CODE, disabled/test/live selector.
+- [ ] 3.2 R3 actual caller refactor email/store, auth-email, auth-telegram, browser challenge/finish, account-delete/erasure BEFORE central hook; preserve proof/replay/budget/rollback and creation exception from03.
+- [ ] 3.3 R4 local-time queue и настоящий encrypted WebPush sender CODE, disabled/live selector plus locally injected NODE_ENV=test fixture constructor.
 - [ ] 3.4 R5 optional preferences/current budget/meal question и native API stubbed browser QA.
 - [ ] 3.5 R6 single-writer wiring/CSP/config/compose/logs/package lock, mode disabled.
 - [ ] 3.6 Run isolated PostgreSQL concurrency, localTLS transport, cache/identity/browser/negative guards.

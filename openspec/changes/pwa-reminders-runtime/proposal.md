@@ -1,11 +1,11 @@
 # PWA runtime: установка, выбранное расписание и настоящий sender CODE
 
-Статус: **авторизованный runtime PLAN; независимый VALIDATE pending**. Этот change не даёт
+Статус: **авторизованный runtime PLAN revision после NEEDS WORK; новая независимая ревалидация pending**. Этот change не даёт
 статуса READY, не создаёт SW/routes/миграции и не активирует настоящие уведомления.
 
 ## Why
 
-Design-stage CJM/мокапы уже описывают установку и opt-in, но текущая база312544a не имеет
+Design-stage CJM/мокапы уже описывают установку и opt-in, но проверенная final email-integrated база ede56e05 (первый PLAN исследовал312544a) не имеет
 runtime WebPush/SW-подписок/расписания. Владелец запросил план оставшейся PWA-функции отдельно
 от четырёх текущих исправлений и email frontend. Требуется dispatchable план с точными API,
 хранением, личностью, блокировками и sender, который можно реализовать и проверить без отправки
@@ -39,6 +39,12 @@ runtime WebPush/SW-подписок/расписания. Владелец за�
 Отправитель использует приватные ключи только в api, frontend получает public key только при
 полной capability config. До независимого VALIDATE продуктовый код не пишется. См. unit R0–R7
 и отдельный A1 в `05_completion.md`. Внешняя доставка и физический iPhone остаются непроверенными.
+
+Correction source freeze: `ede56e05eddf29b82c282a421b91cd9b8caf6054`; PWA migration021, payments022.
+Frozen report b4dcf260 на старом hash не изменяется. RV-PWAR-01: env выбирает только непустое
+подмножество versioned code-owned exact-provider policy, не создаёт allowlist; RV-PWAR-02:20h
+per installation+category/2 distinct events per installation+UTC-day и immutable original admission
+on retry; RV-PWAR-03: R3 реально refactor email store/login/оба Telegram callers перед hook.
 
 ## Scope relationship
 
