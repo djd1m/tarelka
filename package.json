@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm --prefix packages/shared run build --workspaces=false && npm --prefix packages/db run build --workspaces=false && npm --prefix apps/api run build --workspaces=false && npm --prefix apps/recognizer run build --workspaces=false && npm --prefix apps/web run build --workspaces=false",
+    "build": "node scripts/pwa/generate-public-worker.mjs --check && npm --prefix packages/shared run build --workspaces=false && npm --prefix packages/db run build --workspaces=false && npm --prefix apps/api run build --workspaces=false && npm --prefix apps/recognizer run build --workspaces=false && npm --prefix apps/web run build --workspaces=false",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",

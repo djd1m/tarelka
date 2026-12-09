@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import './globals.css';
 import { TelegramAutoLogin } from './telegram-auto-login';
 import { SiteFooter } from './legal/site-footer';
+import { PwaPublicWorkerBridge } from './pwa/public-worker-bridge';
 
 export const metadata: Metadata = {
   title: 'Тарелка',
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
   // `app/manifest.ts` (next.config.mjs). Ссылка в разметке обязана вести на ОБЪЯВЛЕННЫЙ
   // адрес, иначе проверка «манифест доступен» и реальность расходятся.
   manifest: '/manifest.json',
+  icons: { apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }] },
 };
 
 export const viewport: Viewport = {
@@ -50,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Автоматический вход — НА КОРНЕ, а не только на /settings (RV-06 п. 1): любой первый
             открытый экран Mini App пробует вход, если initData непусто и сессия ещё анонимна. */}
         <TelegramAutoLogin />
+        <PwaPublicWorkerBridge />
         {children}
         <SiteFooter />
       </body>

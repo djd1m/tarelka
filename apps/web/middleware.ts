@@ -26,6 +26,7 @@ export function middleware(request: NextRequest): NextResponse {
       ? "connect-src 'self' https://oauth.telegram.org/auth/get"
       : "connect-src 'self'",
     "font-src 'self'",
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -55,5 +56,5 @@ export function middleware(request: NextRequest): NextResponse {
 
 export const config = {
   // Статика и изображения политики не требуют и не должны получать новый nonce на каждый файл.
-  matcher: [{ source: '/((?!_next/static|_next/image|favicon.ico|icons).*)' }],
+  matcher: [{ source: '/((?!_next/static|_next/image|favicon.ico|icons|fonts|sw\\.js$|offline\\.html$).*)' }],
 };

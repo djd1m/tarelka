@@ -11,6 +11,7 @@ import { TelegramLoginButton } from './telegram-login-button';
 import { SettingsDialog } from './settings-dialog';
 import { cabinetLabel, createSettingsAccountLoader, credentialSuccessMessage, logoutSettingsAccount, readSettingsAccount, type AccountState } from './settings-request';
 import styles from './settings.module.css';
+import { PwaInstallPanel } from '../pwa/install-panel';
 
 type Notice = { readonly kind: 'ok' | 'error'; readonly text: string };
 
@@ -166,6 +167,10 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
       <a className={styles.row} href="/support"><span className={styles.icon} aria-hidden="true">?</span><span className={styles.rowCopy}><strong>Поддержка</strong><small>Помощь команды Тарелки</small></span><span aria-hidden="true">›</span></a>
       <a className={styles.row} href="/cabinet"><span className={styles.icon} aria-hidden="true">▦</span><span className={styles.rowCopy}><strong>{cabinetLabel(me)}</strong><small>{me?.authenticated && (me.owner || me.partner) ? 'Ваш кабинет и отчёты' : 'Как стать партнёром'}</small></span><span aria-hidden="true">›</span></a>
     </nav>
+    <details className={styles.privacy}>
+      <summary><span className={styles.icon} aria-hidden="true">▣</span><span className={styles.rowCopy}><strong>Приложение на телефоне</strong><small>Установка и обновления</small></span><span className={styles.chevron} aria-hidden="true">›</span></summary>
+      <div className={styles.privacyExplanation}><PwaInstallPanel busy={accountBusy || authOpen} /></div>
+    </details>
     <DeleteDataScreen account={account} accountBusy={accountBusy} erasing={recoveryRequired} onSignIn={openAuth} onRefresh={refresh} onBusyChange={privacyBusyChanged} onErasing={() => { if (active.current) { setErasing(true); void refresh(); } }} />
     <SettingsDialog open={authOpen} title={mode === 'register' ? 'Создать аккаунт' : 'Вход в аккаунт'} onDismiss={closeAuth} fallbackFocus={() => login.current ?? camera.current}>
       <EmailCredentialsForm mode={mode} email={email} password={password} onMode={setMode} onEmail={(value) => { setEmail(value); setVerificationPending(false); setRetryAt(0); }} onPassword={setPassword} verificationPending={verificationPending} registrationAvailable={me?.email_verification_available} retryAt={mode === 'register' ? retryAt : 0} pending={credentialPhase === 'pending' || (credentialPhase === 'accepted' && account.kind === 'loading')} accepted={credentialPhase === 'accepted'} notice={visibleNotice} onSubmit={() => void submit()} onRefresh={() => void refresh()} />

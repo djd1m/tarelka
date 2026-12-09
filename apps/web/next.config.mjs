@@ -11,6 +11,13 @@ const nextConfig = {
   async rewrites() {
     return [{ source: '/manifest.json', destination: '/manifest.webmanifest' }];
   },
+  async headers() {
+    return [{ source: '/sw.js', headers: [
+      { key: 'Cache-Control', value: 'no-cache, max-age=0, must-revalidate' },
+      { key: 'Service-Worker-Allowed', value: '/' },
+      { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+    ] }];
+  },
   // Секретов вызова наружу у web нет ни одного: ни ключа модели, ни токена бота.
   // Здесь НЕТ блока env — он был бы единственным способом их сюда протащить.
 };
