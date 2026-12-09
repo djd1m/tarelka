@@ -36,6 +36,16 @@ describe('bounded Resend adapter without real network',()=>{
     expect(fetcher.mock.calls[0]![1]).toMatchObject({method:'POST',redirect:'error',headers:{'Idempotency-Key':'n4-verify/row-id',authorization:'Bearer re_synthetic_key'}});
   });
   it.each(['{}','{"id":""}','{"id":"white space"}','invalid','{"id":22}'])('ambiguous successful response is unknown: %s',body=>new VerificationMailer(config,undefined,vi.fn<typeof fetch>().mockResolvedValue(new Response(body))).send(message,'row').then(x=>expect(x).toBe('unknown')));
+  it.each(['\u00a0','\u0085','\u202f','\u200b','\u202e','\u2066','\ufeff','\u001b','\u007f'])('Unicode space/control receipt is unknown: %j',async forbidden=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({id:'receipt'+forbidden+'id'})));
+    expect(await new VerificationMailer(config,undefined,fetcher).send(message,'row')).toBe('unknown');
+  });
+  it('accepts a bounded printable ASCII receipt and rejects length257',async()=>{
+    for(const [id,expected] of [['x'.repeat(256),'accepted'],['x'.repeat(257),'unknown']] as const){
+      const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({id})));
+      expect(await new VerificationMailer(config,undefined,fetcher).send(message,'row')).toBe(expected);
+    }
+  });
   it('non2xx is failed and body over16KiB is unknown',async()=>{
     expect(await new VerificationMailer(config,undefined,vi.fn<typeof fetch>().mockResolvedValue(new Response('refused',{status:429}))).send(message,'row')).toBe('failed');
     expect(await new VerificationMailer(config,undefined,vi.fn<typeof fetch>().mockResolvedValue(new Response('x'.repeat(16385)))).send(message,'row')).toBe('unknown');

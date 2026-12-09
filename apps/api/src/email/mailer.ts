@@ -45,7 +45,8 @@ export class VerificationMailer {
             size+=next.value.byteLength; if(size>16384){await reader.cancel();return 'unknown';} chunks.push(next.value); }
           const parsed: unknown=JSON.parse(Buffer.concat(chunks).toString('utf8'));
           return typeof parsed==='object' && parsed!==null && 'id' in parsed && typeof parsed.id==='string' &&
-            parsed.id.length>0 && parsed.id.length<=256 && ![...parsed.id].some(c => c.charCodeAt(0) <= 32 || c.charCodeAt(0) === 127) ? 'accepted' : 'unknown';
+            // Conservative receipt grammar excludes all Unicode whitespace/control as well as ASCII space.
+            /^[!-~]{1,256}$/.test(parsed.id) ? 'accepted' : 'unknown';
         } finally { reader.releaseLock(); }
       };
       return await Promise.race([request().catch(()=> 'unknown' as const),new Promise<DeliveryState>(resolve=>{

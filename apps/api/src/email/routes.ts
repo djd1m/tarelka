@@ -13,14 +13,15 @@ const PATHS = new Set(['/api/v1/auth/register','/api/v1/auth/register/confirm',
 /** Privacy hook precedes limiter; request validation follows limiter, both before parse. */
 export function registerEmailPrivacy(app: FastifyInstance): void {
   app.addHook('onRequest',async (request,reply)=>{
-    if(request.url.split('?')[0]!.startsWith('/api/v1/auth/'))
+    // The router supplies this registered pattern even for percent-encoded spellings.
+    if(request.routeOptions.url?.startsWith('/api/v1/auth/'))
       reply.header('Cache-Control','private, no-store').header('Referrer-Policy','no-referrer');
   });
 }
 export function registerEmailBoundary(app: FastifyInstance, origin: string): void {
   app.addHook('onRequest',async (request,reply)=>{
-    const path=request.url.split('?')[0]!;
-    if(request.method!=='POST' || !PATHS.has(path))return;
+    const path=request.routeOptions.url;
+    if(request.method!=='POST' || path===undefined || !PATHS.has(path))return;
     if(request.headers.origin!==origin)return reply.code(403).send(fail('origin_not_allowed','Источник запроса не разрешён.'));
     if(!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type']??''))return reply.code(422).send(fail('invalid_request','Нужен JSON.'));
   });
@@ -63,7 +64,8 @@ export function registerEmailVerificationRoutes(app: FastifyInstance, deps: {
     const path=issue.registration?'/auth/confirm-registration':'/auth/verify-email';
     const url=new URL(path,config.appOrigin);url.hash='token='+issue.token;
     const outcome=await mailer.send({to:issue.email,url:url.href},issue.id);
-    await store.delivery(issue.id,outcome);
+    try { await store.delivery(issue.id,outcome); }
+    catch { throw new EmailError(503,'email_delivery_unknown'); }
     if(outcome!=='accepted')throw new EmailError(503,outcome==='failed'?'email_delivery_failed':'email_delivery_unknown');
     return reply.code(202).send(ok(issue.registration?{verification_required:true,email:issue.email}:{delivery_state:'accepted'}));
   }
