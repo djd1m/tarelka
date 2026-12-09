@@ -20,6 +20,7 @@ import { registerTelegramBrowserRoutes } from './routes/auth-telegram-browser.js
 import { registerConsentRoute } from './routes/consent.js';
 import { registerAccountDeleteRoute } from './routes/account-delete.js';
 import { registerInterestRoute } from './routes/interest.js';
+import { registerDiaryPhotoDaysRoute } from './routes/diary-photo-days.js';
 import { registerDiaryRoutes } from './routes/diary.js';
 import { registerCodesRoutes } from './routes/codes.js';
 import { registerPartnerRoutes } from './routes/partner.js';
@@ -124,6 +125,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   registerConsentRoute(app, deps.pool, deps.logger);
   registerAccountDeleteRoute(app, deps.pool, deps.logger);
   registerInterestRoute(app, { pool: deps.pool, logger: deps.logger });
+  registerDiaryPhotoDaysRoute(app, deps.pool);
   registerDiaryRoutes(app, { pool: deps.pool, logger: deps.logger });
   registerCodesRoutes(app, { pool: deps.pool, logger: deps.logger });
   registerPartnerRoutes(app, deps.pool);
