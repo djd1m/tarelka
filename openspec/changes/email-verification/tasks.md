@@ -23,7 +23,7 @@
 - [x] 3.2 Real PostgreSQL concurrent consume/resend/admission/revoke/erase/unique-registration tests.
 - [x] 3.3 Legacy email/TG/anonymous/diary/Free regression, guard red/green mutation evidence.
 - [x] 3.4 tests/lint/build/env-wiring на точном финальном commit; fill actual criterion coverage.
-- [ ] 3.5 Независимое ревью accepted spec + validation + implementation; close blocker/high.
+- [x] 3.5 Независимое ревью accepted spec + validation + implementation; close blocker/high.
 
 ## 4. Owner activation (не блокирует disabled/test реализацию)
 
