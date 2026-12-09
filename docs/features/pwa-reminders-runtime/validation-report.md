@@ -1,116 +1,108 @@
-# Requirements Testability Analysis — requested OS meal and quota intent
-Spec revision: sha256:f6afee6923f5d46c2cbef5c28bb6d7c81a6270e9b44ed34d156e4b840e28c5f6
+# Requirements Testability Analysis — bounded provider-auth amendment
+Spec revision: sha256:ebb2521d3b1ebb95b5f7207cdb6122dbbe8d843d30f35afb076c2996cfbf9579
 
-Date: 2026-12-09. Independent Codex intent validation of author commit
-`c0895cf0af897f1dd7615f6eee740d74b8367834`, exact local cherry-pick `c0c826f`, after validator
-commit `7a9b3e86c7719c5d2cb16ed3b59838173941a7f6`. The five SPARC roles, README, new
-cjm-runtime-handoff and runtime OpenSpec were read together with actual budget/tier/pool helpers.
-Product source in this worktree remains `312544a`; selected later source was inspected using
-`git show 6f8aca9`, not merged. Actual latest reviewed main is an R0 freeze gate, not inferred from
-historical ede56e05/009051d or dependency checkpoint03a3794/6f8aca9.
+Date: 2026-12-09. Independent Codex validation from isolated frozen base
+`063b02e` on branch review/pwa-provider-auth-20261209. Reviewed author amendments
+`6a21eb5433e5f930ca6da60b376062f8c280165f` and `9a293bc`, provider-auth-amendment.md,
+the exact changed SPARC/OpenSpec norms and prior intent validation. Root's uncommitted identity
+preparation is excluded and was not inspected as accepted source. No source, schema, environment,
+key, native permission, real provider/email, DNS configuration or production mutation performed.
 
-## Verdict and scope
+## Verdict
 
-**READY for implementation subject to the stated R0 source/dependency freeze; zero blocking
-requirements findings.** Four stories and ten AC have no Testable/Completeness/Traceability zero.
-Weighted base average85.75/100 does not establish runtime correctness or replace implementation
-review. R1–R7, production deployment and A1 actual permission/provider/device evidence are separate.
-No code, secrets, database, DNS configuration, messages, permission, provider request or deployment
-was changed/performed by this requirements-only validation.
+**READY for the bounded provider-auth requirements amendment before R4. Zero blockers.**
+The old global-stop response rule is superseded by terminal event failure plus revocation scoped
+to the same installation's still-matching generation. Unrelated installations remain eligible.
+Independently invalid local configuration still refuses all admissions. This accepts the stated
+requirements, not a running sender, completed code review or delivery proof.
 
-The original request explicitly calls for meal questions and remaining Free photos in OS push.
-The earlier generic-only OS restriction was imposed in the runtime plan, not requested by the user.
-This revision restores the requested behavior: selected lunch/dinner question in OS and a factual
-optional Free snapshot after visible default-off opt-in and truthful preview. No confirmation to
-restore the already requested function is needed. Native permission and each end user's choices
-remain real actions, not inferred authorization from the owner's development request.
+The prior intent READY report is preserved byte-for-byte as
+[prior-provider-auth-validation-report.md](prior-provider-auth-validation-report.md), SHA-256
+`5bbb8196e4cc81e90172ffe34b6123049aded36717fad8cf0a74b45e1f77cb71`.
+It remains historical for f6afee69…; its generic intent/consent/cache/quota safeguards are retained,
+but its old provider-auth handling cannot authorize R4. Earlier initial/prior-intent archives are
+unchanged. All ten current AC/scenario blocks are byte-identical to frozen2654344; only the
+NFR3 provider-auth rule changes in the specification. Current-hash traceability is checked below.
 
-Historical reports are preserved, not regraded against this new intent:
+## Primary-source verification and decision
 
-- initial-validation-report.md remains SHA-256
-  `4583ff469849ee18c3eebfe4bbcad6c7c67325c5d02b240cf9f5ecc3ea737e03`, initial NEEDS WORK.
-- prior-intent-validation-report.md is the byte-identical prior READY report from7a9b3e8,
-  SHA-256 `f85444bfefd75bffa3fc273531cff4ed1508007a76a86ad398148f896ba20c35`, scoped to old
-  spec a07971bd08cd7e7018ef220f551c772e5d32736d11b7240c232fb5b936a7ae63.
-- Frozen design specification/validation are also unchanged. Their READY and the prior runtime
-  READY do not by themselves authorize changed payload/copy or prove complete original intent.
+Independently opened RFC8292 on2026-12-09, including §4.2. A restricted subscription requires the
+key associated at creation. Its invalid-authentication cases include a different signing public key;
+401 can indicate absent authentication and403 invalid authentication. An endpoint-scoped403 therefore
+does not establish a system-wide local key/configuration fault. This supports the bounded policy
+change; it does not prove a particular user's endpoint, remote response or delivery.
+[RFC8292 §4.2](https://www.rfc-editor.org/rfc/rfc8292.html#section-4.2)
 
-## Intent conformance and genuine implementation constraints
+The potential global denial follows from the earlier rule: a client can submit a syntactically valid
+recognized-host endpoint restricted to a different VAPID key, and its response cannot authorize a
+circuit affecting other installations. No live exploit or running sender vulnerability was reproduced.
+The amended response policy is conservative: stop this event, retire only this matching binding and
+require explicit re-opt-in; do not retry an auth failure or infer global invalidity from its body.
 
-| Boundary | Current normative evidence | Assessment |
-|---|---|---|
-| OS meal question | FR3, 02 formatter, AC3/AC7, CJM steps4/7 and OpenSpec specify lunch/dinner questions in OS | Directly satisfies requested questions; category is selected, never inferred from diary. |
-| Optional actual remainder | show_remaining defaultfalse, visible checkbox and actual fresh auth/me preview before enable; payload integer0..10 only from authorized canonical Free snapshot | No unmarked demo3/10, implicit checkbox or extra quota-only campaign. Ordinary in-app Free indicator unchanged. |
-| Unknown/paid/exhausted | Pro, nullable/partial-unknown, missing/mismatched refs omit number; inactive/reset binding blocks admission; proven0 has exhausted wording | No invented10, daily refill, Free upsell for Pro or free-analysis promise at0. |
-| Quota purity | Admission reads existing canonical refs/row and subscription predicate; explicit prohibition on ensureTrialBudget/allocation/merge/reset/debit/diary reads | Feasible with current schema and pure trialView; adding a sender must never create budget solely to produce a number. |
-| Snapshot and races | Fixed scheduled_at+15min expiry, as-of-preparation helper, read again on allowed retry, fresh auth/me after click | Does not promise live OS count or OS retraction. Revoke-first0network; admit-first can finish one bounded previously consented meal/count payload. |
-| Typed payload | Closed v/event_id/expires_at/category and optional integer count, ≤512UTF8bytes; SW code-owned Russian copy | Extra strings, title/body/HTML/URL/actions/actor/health/provider text rejected. Category and quota are service-selected question/snapshot, not evidence about eating. |
+## Normative coherence
 
-### RV-PWAR-05 — required implementation discipline, not an existing sender defect
+| Contract | Verified requirement |
+|---|---|
+| 01 NFR-pwa-reminders-runtime-3 | “401/403 завершают эту отправку как provider_auth и отзывают только совпадающее поколение этой установки; остальные установки продолжают работу.” Independent invalid local configuration is the only stated global admission refusal from this failure classification. |
+| 02 AdmitAndSend step5 | failed(provider_auth) plus atomic revoke only this installation if generation matches; explicitly no retry/global circuit from endpoint response. Independent invalid local config disables admissions. |
+| 02 steps3/6/7 | Existing generation/fence admission and completion checks, ambiguous-send nonreclaim and bounded retry remain. Auth response cannot overwrite a rebound generation; erased missing row is safe discard. |
+| 04 provider-auth edge | Includes foreign-VAPID subscription, per-event failure/matching-generation revoke, others continue, no retry/global circuit/secret output. |
+| 05 operational signal | Scoped DB transition replaces endpoint-driven global circuit; invalid local config still blocks all. |
+| OpenSpec added requirement/scenario | One foreign-key subscription cannot disable other installations; other installation remains eligible and local-invalid admits zero sends. |
+| provider-auth-amendment | Explicitly attaches two-installation/stale-generation/local-invalid controls to AC6/SC-PWAR-6 before R4, without changing R1/R2 DTO/schema/UI consent. |
 
-02 AdmitAndSend already requires its snapshot read inside the admission transaction under current
-locks, as one consistent query, and a fresh DB clock after lock waits. Implement this literally:
-**all snapshot/actor/budget/subscription reads must use the SAME DbClient returned by the existing
-withTransaction callback**. Do not pass the pool, borrow another client, call HTTP auth/me, or start
-another transaction while holding the global budget lock. This is the meaning of the existing
-transaction boundary, now made explicit for R2/R4/R7; it does not require broadening feature scope.
+No contradictory current generic global401/403-stop rule remains in the reviewed author pack.
+API origin/auth401/403 refusals are separate ingress boundaries and are unchanged. Historical archives
+retain prior wording as history, not active sender instructions. The extra descriptive OpenSpec
+adversarial scenario supplements canonical SC-PWAR-6, not an undeclared eleventh SPARC criterion.
 
-Actual sources at6f8aca9 support the boundary and reveal the traps:
+Implementation caution within the existing atomic requirement: terminal-event update and matching
+binding revoke must share the correct post-network transaction/locks/fence checks. Check the original
+generation before revocation, then order/CAS writes so incrementing that generation does not cause
+the same transaction to lose its failed(provider_auth) event update. A stale response must never wipe
+new endpoint ciphertext/preferences or another installation. A row deleted by erasure is safe discard.
+This is feasible transactional ordering to verify in R4/R7, not a new schema requirement or an alleged
+implemented defect. Do not repair this with blanket generation-unchecked installation updates.
 
-- `packages/db/src/free-trial.ts`: trialView is pure; FREE_TRIAL_LIMIT=10. Complete history yields
-  max(0,10-used); partial history yields proven0 when used≥10 and otherwise null. Validate source
-  values and accept only integer remaining0..10. ensureTrialBudget allocates/updates/merges refs
-  and budgets, so it is forbidden in sender. Missing canonical rows/refs stay missing.
-- `subscription-access.ts`: canonical paid predicate includes active **and canceled** subscriptions
-  while current_period_end is later than the snapshot time. `hasActiveSubscription` accepts a
-  DbClient, but `quotaLimitsForSession(pool,...)` is pool-based and unsuitable for admission.
-  `resolveTier` also accepts pool or client: a permissive type is not proof of correct call-site use.
-- The current helpers use SQL now(), which is transaction-start time. Reusing them verbatim after
-  a lock wait would not satisfy 02's explicitly post-lock clock. Capture one clock_timestamp after
-  locks on that same client and use its value consistently for entitlement, expiry, snapshot_at,
-  first-admission UTC date and cooldown. Keep retries' original admitted_at/day/cooldown immutable.
-  A single query/CTE with the captured timestamp and canonical predicate is feasible; do not infer
-  paid state from account.tier or assume independently queried pool state is the same snapshot.
-- `packages/db/src/pool.ts` holds one checked-out connection through work(client)/commit/release.
-  With a small saturated pool, another claim may occupy the remaining connection waiting for the
-  global lock; a nested pool query by the lock holder can then starve progress. Require a real
-  PostgreSQL small-pool/barrier test proving admission progresses without a second borrowed client,
-  alongside the actual same-client code review/guard. A mocked query count cannot prove this.
+## Bounded adversarial BDD — required future evidence for AC6/SC-PWAR-6
 
-Node-postgres documents per-client transactions; PostgreSQL distinguishes transaction-start now()
-from wall-clock clock_timestamp(). These support the interpretation above, not evidence the future
-sender passed it. [node-postgres transactions](https://node-postgres.com/features/transactions),
-[PostgreSQL16 date/time](https://www.postgresql.org/docs/16/functions-datetime.html)
+```gherkin
+Scenario: SC-PWAR-6 foreign-key auth failure does not stop another installation
+  Given two consenting current installations A and B with independently valid local configuration
+  And the controlled local transport returns 403 to A and 202 to B
+  When R4 processes A's response and then admits B
+  Then A's event is terminal failed(provider_auth) with no retry
+  And only A's matching generation is revoked and its encrypted subscription is cleared
+  And B reaches its local fixture once and remains unaffected by a global circuit
+  And the same isolation assertions hold for a controlled 401 response
 
-### Races, consent and freshness to retain in R3/R4/R7
+Scenario: SC-PWAR-6 stale auth response cannot revoke a rebound generation
+  Given A's old generation has an admitted in-flight event
+  And A explicitly rebinds under the current identity and a new generation before the response
+  When the old event returns controlled 401 or 403
+  Then the new generation, ciphertext, selected preferences and schedules remain unchanged
+  And no auth-failure retry or global disable occurs
+  And terminal completion follows the old event fence or safely discards an erased row
 
-Account actor uses non-null account canonical budget ref only when it agrees with the current
-session ref; anonymous actor uses its existing session ref. A safely resolved actor with missing/
-invalid/unknown budget can receive the chosen question without a number. An unavailable authority
-or failed transaction cannot establish actor/admission and must not emit a cached prior payload.
-Active/canceled paid period omits count even when an old trial budget remains. Check inactive
-session_reset_required recovery as a failed binding, not a fresh anonymous actor.
+Scenario: SC-PWAR-6 independently invalid local config still admits zero sends
+  Given A and B are otherwise eligible but local startup configuration is invalid
+  When the sender is constructed or an independently invalid per-admission config is observed
+  Then startup refuses or admissions refuse and fixture request count is zero for both
+  And neither endpoint response nor its body is used as the authority for global invalidity
 
-On an explicit permitted retry, revalidate current generation/version, category choice, consent,
-entitlement and canonical remaining before preparing a replacement payload. Stale preference version
-may cancel the job under the existing policy; it cannot justify reusing an old consented count.
-Unknown delivery is terminal; no retry of ambiguous sending. Refreshing a snapshot never refreshes
-scheduled_at+15min, counts a second admission, changes the original admission day or restarts its
-20h category cooldown. Another scan/payment after commit may still change reality before OS display.
+Scenario: SC-PWAR-6 response failure cleanup is atomic and bounded
+  Given a matching generation and a local 403 response
+  When terminal-event update and scoped revoke commit or roll back under a forced DB barrier
+  Then failed(provider_auth) and matching-generation secret wipe commit together or both roll back
+  And retry/cooldown/day/expiry semantics and unrelated installations remain unchanged
+  And logs contain only permitted reason/state counters, no endpoint/key/provider body
+```
 
-R3 retains the full actual email proof/token/issuing+consumer session/Telegram challenge/replay/
-erasure caller audit, creation exception and no-network-under-lock rule. Money writers do not take
-the global budget lock. Their account FOR NO KEY UPDATE and cross-partner notification FK KEY SHARE
-interaction requires the explicit both-order A/B PWA/link/erase versus payment B→notification A
-barrier in03/04. Preserve write/status/consent exclusion and appropriate true-delete/key locks;
-do not blindly weaken locks or add budget locking to money as a shortcut. No current deadlock is
-asserted or reproduced by this document review.
-
-Prior findings retained/closed at requirements level: RV01 finite three-host code universe and env
-subset-only/AC9-N1/P1/DNS pin; RV02 immutable category/day/admission accounting; RV03 actual caller
-and money/FK contract; RV04 corrected FCM wording (host-only does not exclude same-host /preprod).
-Apple exact host remains a narrower reviewed subset of an official namespace, with A1 compatibility
-unconfirmed. No missing key/device is promoted into a blocker on local implementation/test planning.
+These are acceptance designs. No sender, local fixture, real PostgreSQL barrier or provider call was
+executed in this unit. Controls must exercise actual R4 repository/transport paths, including both
+401/403 and stale-generation races, rather than only testing a status-code classifier. Existing
+mandatory auth-bypass/injection/cross-tenant/rate scenarios in the archived intent report remain
+required; this change adds availability isolation without weakening those boundaries.
 
 ## Weighted rubric
 
@@ -167,65 +159,34 @@ errors and boundaries. Traceability10 is bound to the complete current Criterion
 | AC-pwa-reminders-runtime-9 | SC-PWAR-9 Malformed, forged and repeated mutations |
 | AC-pwa-reminders-runtime-10 | SC-PWAR-10 Cleanup, rollback and accessible fallback |
 
-## Generated BDD refinements — future implementation evidence
 
-Canonical scenarios above remain unchanged except the intentional SC3 intent update. Required
-Given→When→Then expansions follow, including every applicable mandatory security class.
+## Scope retained and actual checks
 
-| Story / case | Named scenario with observable Given→When→Then |
-|---|---|
-| US1 happy | Anonymous context install: given no account in Safari/Home Screen/Android/WebView, when install selected, then actual guidance/event only and anonymous continuation, no account/permission creation. |
-| US1 errors/edge | Dismissed/unsupported install and A/B offline/update: given absent event or private seeded cache entries, when dismissed/offline/updating, then no installed assertion, private deny before lookup/write, neutral fallback and normal capture available. |
-| US2 happy | Explicit meal and quota choices: given default-off categories and checkbox, when chosen times/zone/quiet confirmed and direct enable stub grants permission/server commit, then only current chosen settings become enabled. |
-| US2 errors | Denied/default/unsupported/disabled/save failure: when mount/preview/save failure occurs, then native counter0 except direct gesture, no enabled state, failed new browser subscription unsubscribed best effort. |
-| US2/3 preview | Truthful OS preview: given selected lunch/dinner and off/on with actual Free3/null/0/Pro/reset/error, when preview updates, then exact shared formatter question and number only when selected+known, no demo10, explicit snapshot/lock-screen helper, no native call and ordinary Free indicator remains. |
-| US3 happy/boundaries | Actual encrypted meal/count payload: given valid canonical Free and show_remaining on/off, when local encrypted request generated, then exactly chosen question and allowed integer0/1/2/4/5/10 Russian forms or omission, no health/identity/arbitrary text, ≤512UTF8 typed payload. |
-| US3 read-only error | Missing/mismatched canonical references: given safely resolved active actor and absent/partial/malformed budget, when admitted, then question without count and budget/ref/charge/receipt bytes remain unchanged; no ensureTrialBudget allocation/merge/debit/reset. |
-| US3 snapshot race | Charge/payment before versus after admission: given real DB barriers, when mutation commits before snapshot then new value/Pro omission; when after then bounded as-of snapshot allowed, fresh click reads current value and no live-count promise. |
-| US3 revoke race | Both admission/revoke orders: given A and leased/sending jobs, when logout/loginB/confirm/Telegram/erase/withdraw races, then revoke-first0calls; admit-first at most its previously consented snapshot within fixed expiry; click never treats A payload as B identity. |
-| US3 auth bypass | Forged/missing install/session cookie or known UUID: when current mutation/read requested, then401/foreign404 before writes and no endpoint-owner disclosure. |
-| US3 cross-tenant/replay | B claims A endpoint or old generation receipt: when saving/replaying, then generic409/no transfer/no old response and no inherited quota consent. |
-| US3 injection | SQL/HTML/title/body/URL/actions/extra or duplicate JSON keys, invalid category/count/version/date: when schema/payload parsed, then refusal before write/send/display and no provider/client text rendering or secret/quota logs. |
-| US3 rate | Five install/twenty IP mutations consumed within minute: when next malformed body sent, then429 before parse/receipt; existing authentication rates unchanged. |
-| US3 click/cache | Hostile URL, expired event, stale B window and private RSC/API/photo responses: when click/offline/update occurs, then fixed navigate-before-focus, fresh no-store auth/me, public-only cache and cleared old identity/count. |
-| US4 happy | Real webpush builder/local TLS: given synthetic keys/injected test constructor, when documented2xx arrives, then VAPID/aes128gcm/TTL/count bytes inspectable only on local fixture; accepted not delivered. |
-| US4 errors | Disabled/live-invalid/unknown env-listed public host/recognized pure control/private DNS/redirect: when config/policy/transport runs, then AC9-N1 zero DNS/HTTP, AC9-P1 pure pass no provider; known hostname never bypasses separate network guards. |
-| US4 retry edge | Explicit429 across midnight and now-Pro/off choices: when allowed retry authorizes latest state, then refreshed/omitted count or stale-version cancel, same original admission day/cooldown/count and expiry; unknown/reset/5xx/crash terminal, never resend. |
-| US4 scheduling/cleanup | DST gap/fold/travel/quiet/pause/edit/two workers and90d/30d/24h/erase: when due/cleanup/rollback runs, then selected future time, unique category/date,20h category/2UTC-day, no catch-up, immediate erasure, same-URL killSW and bounded state. |
-| US3/4 transaction progress | Same-client small-pool/post-lock clock and cross-actor money/FK barriers: when actual concurrent statements interleave, then no extra pool borrow/starvation, post-lock entitlement/day, correct rollback/write exclusion and no deadlock/partial financial/identity state. |
-| US1–4 accessible fallback | Given320/375/1280px/keyboard/offline/denied/unsupported, when navigating/saving, then labels/focus/44px targets, honest unavailable status and usable application. |
+The quoted current AC and complete Criterion scenarios table above retain nonzero Testable,
+Completeness and Traceability for all four stories. Weighted85.75 base/95.75 adjusted is retained
+conservatively for unchanged scope; no average is used to waive a blocker. Current AC6 is read with
+NFR3 and its explicit amendment/BDD expansion above. The full original intent remains selected OS
+meal question plus visible default-off optional actual Free snapshot, truthful preview, same-client
+read-only canonical budget, post-lock clock, immutable retry admission and fixed15min expiry.
+No quota allocation/debit/reset, Pro/unknown invented number, identity/health/arbitrary text payload
+or diary read is permitted. Fixed navigation/fresh auth and public-only cache deny remain unchanged.
 
-These refinements require real PostgreSQL barriers for shared resources, local encrypted transport
-for outbound proof, built HTTPS browser/cache inspection and stubbed native APIs. They do not claim
-those tests exist or ran. No OS permission/provider call is needed for local code acceptance; A1
-is the separate controlled-device/native-delivery evidence gate.
+Reviewed runtime-contract-freeze records the R0 baseline/type-only wire ownership at2654344 and
+mandatory same-DbClient, post-lock clock, small-pool and cross-actor money/FK barriers. This amendment
+changes no DTO, migration, endpoint policy, consent, cache or UI contract. R1/R2 may retain their
+frozen owned scope; R4 needs this new normative response rule and tests before implementation.
+Root must consume this receipt before accepting R4 dispatch. No claim is made about root's dirty
+identity preparation or another worker's in-progress code.
 
-## Dispatch, checks and limits
+Actual checks for this report-only unit: immutable p-replicator1.13.2 scoped regular-copy view with
+SHA manifest passes --traceability/--report-revision/--criterion-scenarios:20linked requirement keys,
+6algorithms,10AC rows and no gaps/inconclusive; strict noninteractive OpenSpec passes; dz static
+skill layout and root growth trace pass; whitespace checks pass. Archive byte equality and unchanged
+AC-block assertion pass. Exact argv/status/output and input hashes are in private provider-auth-validation
+evidence. Gates establish document consistency, not live protocol behavior or code completion.
 
-R0 freezes **actual latest reviewed main** after this intent validation and dependency compatibility
-acceptance, reconciling historical auth sources and later recovery/proxy/dependency/build changes.
-At inspected6f8aca9, build uses five ordered npm --prefix ... --workspaces=false calls, root dev
-Fastify5.12.8 is explicit, and the PostCSS8.5.28 override exists. Root supplied web-push3.6.7 and
-@types3.6.4 pin/audit/builder work; this validator did not execute or attest its clean compatibility
-runs. Do not restore stale manifests or infer deploy success from root evidence pointers. Recheck
-migration index:021 reserved PWA,022 payments; conflicts return to coordinator.
-
-Then R1 public shell/R2 state can run in isolated files, R3 one-writer caller/identity/FK bridge,
-R4 actual sender/read-only admission and R5 truthful choice/preview/shared formatter, R6 single
-shared-file wiring, R7 independent code/conformance review. Every unit needs its own fresh regular
-atomic substantive terminal receipt consumed before integration. Actual test coverage must point
-to existing test files/titles; this requirements report supplies none as fictional runtime proof.
-
-Executed for this report-only unit: immutable p-replicator1.13.2 scoped regular-copy view with
-source SHA manifest passes --traceability/--report-revision/--criterion-scenarios,20 unique linked
-claims,6algorithms and10AC→SC; strict noninteractive OpenSpec passes; dz static skills and root
-growth trace pass; whitespace checks pass. Initial/prior reports and old design byte identities
-are checked. Exact argv/status/output and later source hashes are in private intent-validation
-checks.json/source-hashes.json/source-snapshots.json. These checks cover documents, not product.
-
-No product test/build, DB barrier, payload formatter/encryption test, SW/cache inspection, real
-native permission, subscription, push, email, DNS probe or device delivery was executed here.
-No production state was inspected/changed by this unit. Current root release/compatibility reports
-remain coordinator evidence, not this validator's measurements. Missing VAPID/data keyring/device
-blocks live A1, not implementing locally testable real sender CODE. New-registration email proof,
-mail disabled without sender domain, anonymous use/install and lifetime Free10 remain unchanged.
+No product test/build, whole-feature QE, native API, real subscription, push/email, DNS probe,
+production state inspection or deployment was performed. No keys generated or config changed.
+A1 actual permission/provider/device delivery remains unverified. R4/R7 still owe real encrypted local
+transport, DB generation/concurrency tests and integrated code conformance; existing accepted
+requirements and receipts do not substitute that evidence.
