@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Тарелка — состояние проекта</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script src="board.js" defer></script>
+</head>
+<body>
+  <div class="board-shell">
+    <header class="topbar">
+      <a class="brand" href="https://xn--80aaoue2am.site/" aria-label="Тарелка — открыть приложение"><span class="brand-plate" aria-hidden="true"></span>Тарелка</a>
+      <div class="edition"><span class="edition__label">FEATURE BOARD</span><span id="period">2–9 декабря 2026</span></div>
+      <a class="site-link" href="https://xn--80aaoue2am.site/" target="_blank" rel="noopener noreferrer">Открыть приложение <span aria-hidden="true">↗</span></a>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="page-title">
+        <div><p class="eyebrow">ПРОДУКТ · РЕШЕНИЯ · СЛЕДУЮЩИЕ ШАГИ</p><h1 id="page-title">Состояние проекта</h1><p class="intro__copy">Что уже доступно пользователю и над чем работаем дальше.</p></div>
+        <div class="snapshot"><span class="snapshot__dot" aria-hidden="true"></span><div><strong>Снимок состояния</strong><time id="snapshot-time">Подготавливается</time></div><button id="print-board" class="icon-button" type="button" aria-label="Распечатать one-pager"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM16 11h1"/></svg></button></div>
+      </section>
+      <section class="pulse" aria-label="Общий этап проекта">
+        <div class="pulse__main"><span class="pulse__label">СЕЙЧАС</span><h2 id="project-stage">Сверяем подтверждённые статусы</h2><p id="project-summary">Основание — история изменений, роадмап и результаты проверок.</p></div>
+        <div class="pulse__counts" id="status-counts" aria-label="Направления в этом обзоре"></div>
+      </section>
+      <div class="content-grid">
+        <section class="inventory" aria-labelledby="inventory-title">
+          <div class="section-top"><div><h2 id="inventory-title">Карта возможностей</h2><p id="inventory-caption">Группы работ, а не процент готовности проекта</p></div><span class="small-label">СТАТУС + ОСНОВАНИЕ</span></div>
+          <div class="filters" role="group" aria-label="Фильтр направлений">
+            <button type="button" class="filter is-active" data-filter="all" aria-pressed="true">Все <span id="total-count">0</span></button>
+            <button type="button" class="filter" data-filter="live" aria-pressed="false">В продукте</button>
+            <button type="button" class="filter" data-filter="current" aria-pressed="false">Сейчас</button>
+            <button type="button" class="filter" data-filter="future" aria-pressed="false">Дальше</button>
+            <button type="button" class="filter-clear" id="clear-filter" aria-label="Сбросить фильтр" hidden>Сбросить <span aria-hidden="true">×</span></button>
+          </div>
+          <div class="inventory__heading" aria-hidden="true"><span>Возможность / результат для пользователя</span><span>Состояние</span><span>Основание</span></div>
+          <ul class="feature-list" id="feature-list"></ul>
+          <p class="empty-state" id="empty-state" hidden>В этой группе пока нет направлений.</p>
+          <div class="list-foot"><span id="visible-count" role="status" aria-live="polite"></span><span>↗ — ценность, следующий шаг и источники</span></div>
+        </section>
+        <aside class="side-column" aria-label="Дальнейшие действия">
+          <section class="next-panel" aria-labelledby="next-title"><div class="section-top"><h2 id="next-title">Следующий фокус</h2><span class="proposal-label">Предложение</span></div><ol id="next-list"></ol><p class="panel-note">Порядок можно изменить. Сроки выпуска не назначены.</p></section>
+          <section class="attention-panel" aria-labelledby="attention-title"><h2 id="attention-title">Требует внимания</h2><ul id="attention-list"></ul></section>
+          <section class="legend-panel" aria-labelledby="legend-title"><h2 id="legend-title">Как читать статусы</h2><p><strong>В продукте</strong> — есть подтверждение публикации.</p><p><strong>Готово к выпуску</strong> — код и проверки готовы, публикация отдельно.</p><p><strong>Проектирование / бэклог</strong> — ещё не действующая функция.</p></section>
+        </aside>
+      </div>
+      <section class="changes" aria-labelledby="changes-title"><div class="changes__title"><p class="eyebrow">ЗА НЕДЕЛЮ</p><h2 id="changes-title">Что изменилось</h2></div><ol id="timeline"></ol></section>
+    </main>
+    <footer><p>Ручной снимок на указанную дату. Статусы могут меняться после публикации.</p><a id="register-link" href="https://github.com/djd1m/tarelka/blob/main/docs/feature-board/2026-12-09/feature-register.json" target="_blank" rel="noopener noreferrer">Реестр и источники ↗</a></footer>
+  </div>
+  <dialog id="feature-detail" aria-labelledby="detail-title"><div class="detail-heading"><p class="eyebrow">ОСНОВАНИЕ СТАТУСА</p><button id="close-detail" class="icon-button" type="button" aria-label="Закрыть подробности">×</button></div><h2 id="detail-title"></h2><div id="detail-content"></div><button id="detail-done" class="detail-done" type="button">Понятно</button></dialog>
+</body>
+</html>

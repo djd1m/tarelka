@@ -1,0 +1,9 @@
+{
+  "canonical_path": "docs/feature-board/2026-12-09/feature-register.json",
+  "canonical_git_commit": "fe4c6f94d5820f7c384ded90b69478c3b26b5c2d",
+  "canonical_sha256": "f5493a32120ce85a16aa5b938c87842caf649620303f2c86806426f3793832fb",
+  "snapshot_at": "2026-12-09T18:41:35.523909+00:00",
+  "rendered_data": "feature-register.json",
+  "scope": "Manual project-status snapshot. Counts refer to these fourteen grouped workstreams.",
+  "original_author_commit": "70572b6f1315ab371fada84a88e736c02e1ea67a"
+}

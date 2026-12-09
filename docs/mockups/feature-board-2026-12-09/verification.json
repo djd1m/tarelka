@@ -1,0 +1,109 @@
+{
+  "profiles": [
+    {
+      "name": "chromium",
+      "width": 1440,
+      "count": 14,
+      "filters": [
+        9,
+        1,
+        4
+      ],
+      "contrastNodes": 125,
+      "minContrast": 7.712692546865439,
+      "controls44": true,
+      "keyboard": true,
+      "dialogFocus": true,
+      "noOverflow": true,
+      "noExternalRequests": true
+    },
+    {
+      "name": "chromium",
+      "width": 1280,
+      "count": 14,
+      "filters": [
+        9,
+        1,
+        4
+      ],
+      "contrastNodes": 125,
+      "minContrast": 7.712692546865439,
+      "controls44": true,
+      "keyboard": true,
+      "dialogFocus": true,
+      "noOverflow": true,
+      "noExternalRequests": true
+    },
+    {
+      "name": "chromium",
+      "width": 375,
+      "count": 14,
+      "filters": [
+        9,
+        1,
+        4
+      ],
+      "contrastNodes": 138,
+      "minContrast": 7.712692546865439,
+      "controls44": true,
+      "keyboard": true,
+      "dialogFocus": true,
+      "noOverflow": true,
+      "noExternalRequests": true
+    },
+    {
+      "name": "chromium",
+      "width": 320,
+      "count": 14,
+      "filters": [
+        9,
+        1,
+        4
+      ],
+      "contrastNodes": 138,
+      "minContrast": 7.712692546865439,
+      "controls44": true,
+      "keyboard": true,
+      "dialogFocus": true,
+      "noOverflow": true,
+      "noExternalRequests": true
+    },
+    {
+      "name": "webkit",
+      "width": 1440,
+      "count": 14,
+      "filters": [
+        9,
+        1,
+        4
+      ],
+      "contrastNodes": 125,
+      "minContrast": 7.712692546865439,
+      "controls44": true,
+      "keyboard": true,
+      "dialogFocus": true,
+      "noOverflow": true,
+      "noExternalRequests": true
+    },
+    {
+      "name": "webkit",
+      "width": 375,
+      "count": 14,
+      "filters": [
+        9,
+        1,
+        4
+      ],
+      "contrastNodes": 138,
+      "minContrast": 7.712692546865439,
+      "controls44": true,
+      "keyboard": true,
+      "dialogFocus": true,
+      "noOverflow": true,
+      "noExternalRequests": true
+    }
+  ],
+  "status": "passed",
+  "registerSha256": "f5493a32120ce85a16aa5b938c87842caf649620303f2c86806426f3793832fb",
+  "physicalDevice": false
+}
