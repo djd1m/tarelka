@@ -43,15 +43,15 @@ interface AccountLookupRow {
  * в шапке файла) — иначе аккаунт, вставленный шагом 1 ДО обнаружения повтора, коммитился бы
  * вместе с отказом.
  */
-class LoginReplayedError extends Error {}
+export class LoginReplayedError extends Error {}
 
 /**
  * Отказ «аккаунт уже удаляется». Тот же принцип: исключение, не значение — на пути гонки
  * (строка 141 ниже) отказ обнаруживается ПОСЛЕ попытки вставки текущей транзакции.
  */
-class AccountErasingError extends Error {}
+export class AccountErasingError extends Error {}
 
-type LoginOutcome =
+export type LoginOutcome =
   // RV-consent-and-telegram-auth-05 (третий обзор): вход в аккаунт со статусом `erasing`
   // ОТКАЗЫВАЕТСЯ, транзакция откатывается — ни сессия, ни дневник, ни распознавания НЕ
   // присоединяются к аккаунту, который уже удаляется. Без этого отказа `RunErasureJob` мог
@@ -110,6 +110,77 @@ async function claimReplay(client: DbClient, accountId: string, telegramUserId: 
   return claimed.rows.length > 0;
 }
 
+/** Shared transaction body for verified Mini App and browser Telegram identities. */
+export async function finishTelegramLogin(client: DbClient, verified: { telegramUserId: string; hash: string }, presentedToken: string | undefined, ipPrefix: string): Promise<LoginOutcome> {
+  const canonicalHash = verified.hash;
+  // 1. Найти или создать аккаунт — ЕЩЁ НИ ОДНА сессия не тронута.
+  const existingAccount = await findActiveAccountByTelegramId(client, verified.telegramUserId);
+
+  // RV-05 (третий обзор): аккаунт, уже отправленный на удаление, НЕ принимает новые
+  // присоединения — отказ ДО любой мутации, строка `account` уже заблокирована
+  // (`FOR UPDATE` внутри `findActiveAccountByTelegramId`) тем же локом, который держит
+  // `RunErasureJob` на финальном переходе в `erased`.
+  if (existingAccount !== undefined && existingAccount.status === 'erasing') {
+    throw new AccountErasingError();
+  }
+
+  let accountId: string;
+  if (existingAccount !== undefined) {
+    accountId = existingAccount.id;
+  } else {
+    // Частичный уникальный индекс `(telegram_user_id) WHERE status != 'erased'`
+    // (миграция 003) — удалённый аккаунт НЕ переиспользуется (AC-consent-and-telegram-auth-20).
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO account (telegram_user_id, tier, status)
+       VALUES ($1, 'free', 'active')
+       ON CONFLICT (telegram_user_id) WHERE status != 'erased' DO NOTHING
+       RETURNING id`,
+      [verified.telegramUserId],
+    );
+    const insertedRow = inserted.rows[0];
+    if (insertedRow !== undefined) {
+      accountId = insertedRow.id;
+    } else {
+      // Гонка двух параллельных первых входов (VC-03): конкурент уже вставил строку.
+      const retryRow = await findActiveAccountByTelegramId(client, verified.telegramUserId);
+      if (retryRow === undefined) throw new Error('гонка вставки account не разрешена повторным чтением');
+      if (retryRow.status === 'erasing') throw new AccountErasingError();
+      accountId = retryRow.id;
+    }
+  }
+
+  // 2. Заявка на повтор — ПЕРВАЯ и ЕДИНСТВЕННАЯ мутация до этой точки (RV-04 второго
+  // обзора): отказ откатывает транзакцию БЕЗ создания или изменения account (кроме уже
+  // неизбежной вставки на легитимном первом входе — см. комментарий алгоритма) и БЕЗ
+  // касания device_session. Ключ — `telegram_user_id` (RV-04 третьего обзора), не
+  // `accountId`, который заменяется новым после эразуры.
+  if (!(await claimReplay(client, accountId, verified.telegramUserId, canonicalHash))) {
+    // RV-02 (четвёртый обзор): ИСКЛЮЧЕНИЕ, не `return` — на пути «после эразуры» строка
+    // `account` уже могла быть ВСТАВЛЕНА шагом 1 выше (легитимно, до этой проверки); только
+    // исключение откатывает её вместе с отказом (см. `withTransaction`, `security-operation-
+    // order.md`).
+    throw new LoginReplayedError();
+  }
+
+  // 3. ТОЛЬКО теперь — сессия устройства. Захватываем СОСТОЯНИЕ ДО связывания (RV-05):
+  // перенос согласия ниже разрешён ТОЛЬКО если эта КОНКРЕТНАЯ сессия ранее не была связана
+  // ни с одним аккаунтом — иначе withdraw_consent, обнуливший account.consent_at, был бы
+  // молча отменён историческим согласием уже связанной сессии на следующем входе.
+  const sessionOutcome = await createOrReuseDeviceSession(client, {
+    presentedToken,
+    ipPrefix,
+  });
+  const sessionId = sessionOutcome.session.id;
+  const sessionWasUnlinked = sessionOutcome.session.account_id === null;
+  const cookieToken = sessionOutcome.issuedToken ?? presentedToken ?? '';
+
+  // Пять переносов входа — ОДНИМ кодом с входом по почте (`auth/link-session-to-account.ts`,
+  // OWN-012); история причин (RV-01, RV-05, RV-06) — там же.
+  const migrated = await linkSessionToAccount(client, { sessionId, accountId, sessionWasUnlinked });
+
+  return { kind: 'success', accountId, migratedEntries: migrated.diaryMigrated, cookieToken };
+}
+
 export function registerAuthTelegramRoute(app: FastifyInstance, pool: DbPool, config: ApiConfig, logger: Logger): void {
   app.post<{ Body: AuthTelegramBody }>('/api/v1/auth/telegram', async (request, reply) => {
     const verified = verifyTelegramInitData(request.body?.init_data, config.telegramBotToken);
@@ -127,7 +198,6 @@ export function registerAuthTelegramRoute(app: FastifyInstance, pool: DbPool, co
         );
     }
 
-    const canonicalHash = verified.hash;
     const presentedToken = request.cookies[SESSION_COOKIE_NAME];
     // RV-consent-and-telegram-auth-11: тот же нормализатор, что `auth-device.ts`/`consent.ts` —
     // маршрут не изобретает свой разбор `X-Forwarded-For` и своё усечение адреса (IPv4 → /24,
@@ -137,72 +207,7 @@ export function registerAuthTelegramRoute(app: FastifyInstance, pool: DbPool, co
     let outcome: LoginOutcome;
     try {
       outcome = await withTransaction<LoginOutcome>(pool, async (client) => {
-      // 1. Найти или создать аккаунт — ЕЩЁ НИ ОДНА сессия не тронута.
-      const existingAccount = await findActiveAccountByTelegramId(client, verified.telegramUserId);
-
-      // RV-05 (третий обзор): аккаунт, уже отправленный на удаление, НЕ принимает новые
-      // присоединения — отказ ДО любой мутации, строка `account` уже заблокирована
-      // (`FOR UPDATE` внутри `findActiveAccountByTelegramId`) тем же локом, который держит
-      // `RunErasureJob` на финальном переходе в `erased`.
-      if (existingAccount !== undefined && existingAccount.status === 'erasing') {
-        throw new AccountErasingError();
-      }
-
-      let accountId: string;
-      if (existingAccount !== undefined) {
-        accountId = existingAccount.id;
-      } else {
-        // Частичный уникальный индекс `(telegram_user_id) WHERE status != 'erased'`
-        // (миграция 003) — удалённый аккаунт НЕ переиспользуется (AC-consent-and-telegram-auth-20).
-        const inserted = await client.query<{ id: string }>(
-          `INSERT INTO account (telegram_user_id, tier, status)
-           VALUES ($1, 'free', 'active')
-           ON CONFLICT (telegram_user_id) WHERE status != 'erased' DO NOTHING
-           RETURNING id`,
-          [verified.telegramUserId],
-        );
-        const insertedRow = inserted.rows[0];
-        if (insertedRow !== undefined) {
-          accountId = insertedRow.id;
-        } else {
-          // Гонка двух параллельных первых входов (VC-03): конкурент уже вставил строку.
-          const retryRow = await findActiveAccountByTelegramId(client, verified.telegramUserId);
-          if (retryRow === undefined) throw new Error('гонка вставки account не разрешена повторным чтением');
-          if (retryRow.status === 'erasing') throw new AccountErasingError();
-          accountId = retryRow.id;
-        }
-      }
-
-      // 2. Заявка на повтор — ПЕРВАЯ и ЕДИНСТВЕННАЯ мутация до этой точки (RV-04 второго
-      // обзора): отказ откатывает транзакцию БЕЗ создания или изменения account (кроме уже
-      // неизбежной вставки на легитимном первом входе — см. комментарий алгоритма) и БЕЗ
-      // касания device_session. Ключ — `telegram_user_id` (RV-04 третьего обзора), не
-      // `accountId`, который заменяется новым после эразуры.
-      if (!(await claimReplay(client, accountId, verified.telegramUserId, canonicalHash))) {
-        // RV-02 (четвёртый обзор): ИСКЛЮЧЕНИЕ, не `return` — на пути «после эразуры» строка
-        // `account` уже могла быть ВСТАВЛЕНА шагом 1 выше (легитимно, до этой проверки); только
-        // исключение откатывает её вместе с отказом (см. `withTransaction`, `security-operation-
-        // order.md`).
-        throw new LoginReplayedError();
-      }
-
-      // 3. ТОЛЬКО теперь — сессия устройства. Захватываем СОСТОЯНИЕ ДО связывания (RV-05):
-      // перенос согласия ниже разрешён ТОЛЬКО если эта КОНКРЕТНАЯ сессия ранее не была связана
-      // ни с одним аккаунтом — иначе withdraw_consent, обнуливший account.consent_at, был бы
-      // молча отменён историческим согласием уже связанной сессии на следующем входе.
-      const sessionOutcome = await createOrReuseDeviceSession(client, {
-        presentedToken,
-        ipPrefix,
-      });
-      const sessionId = sessionOutcome.session.id;
-      const sessionWasUnlinked = sessionOutcome.session.account_id === null;
-      const cookieToken = sessionOutcome.issuedToken ?? presentedToken ?? '';
-
-      // Пять переносов входа — ОДНИМ кодом с входом по почте (`auth/link-session-to-account.ts`,
-      // OWN-012); история причин (RV-01, RV-05, RV-06) — там же.
-      const migrated = await linkSessionToAccount(client, { sessionId, accountId, sessionWasUnlinked });
-
-      return { kind: 'success', accountId, migratedEntries: migrated.diaryMigrated, cookieToken };
+      return finishTelegramLogin(client, verified, presentedToken, ipPrefix);
       });
     } catch (error) {
       if (error instanceof LoginReplayedError) {

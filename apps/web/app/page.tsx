@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { uploadCapture, type UploadOutcome } from './capture-upload';
 import { LimitScreen } from './limit/screen';
+import { GalleryPicker } from './gallery-picker';
 
 type CameraState = 'idle' | 'live' | 'denied' | 'unsupported';
 
@@ -74,7 +75,6 @@ export default function CameraFirstScreen() {
 
   const handleOutcome = useCallback((outcome: UploadOutcome): void => {
     if (outcome.kind === 'queued') {
-      setSend({ kind: 'idle' });
       // Полная навигация, не `next/navigation`-роутер: этот экран — корневой маршрут,
       // рендерится и напрямую (`renderToStaticMarkup` в `web-shell.test.tsx`) вне контекста
       // приложения Next — `useRouter()` там падает с «app router не смонтирован». Маршрут
@@ -95,8 +95,8 @@ export default function CameraFirstScreen() {
   const sendBlob = useCallback(
     async (blob: Blob): Promise<void> => {
       setSend({ kind: 'sending' });
-      const outcome = await uploadCapture(blob);
-      handleOutcome(outcome);
+      try { handleOutcome(await uploadCapture(blob)); }
+      catch { setSend({ kind: 'notice', message: 'Не удалось отправить фото. Попробуйте выбрать его ещё раз.' }); }
     },
     [handleOutcome],
   );
@@ -136,16 +136,6 @@ export default function CameraFirstScreen() {
     );
   }, [state, send.kind, sendBlob]);
 
-  const onGalleryPick = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>): void => {
-      const file = event.target.files?.[0];
-      event.target.value = ''; // тот же файл можно выбрать повторно
-      if (file === undefined) return;
-      void sendBlob(file);
-    },
-    [sendBlob],
-  );
-
   // Экран лимита ЗАНИМАЕТ место результата (задача N4, п.5): сырые scope/reset_at идут в
   // готовый компонент без форматирования здесь — он форматирует их сам.
   if (limit !== null) return <LimitScreen scope={limit.scope} resetAt={limit.resetAt} />;
@@ -165,32 +155,21 @@ export default function CameraFirstScreen() {
         <video ref={videoRef} className="viewfinder__video" autoPlay playsInline muted />
         <canvas ref={canvasRef} className="viewfinder__canvas" aria-hidden="true" hidden />
         <div className="viewfinder__frame" aria-hidden="true" />
-        {state === 'idle' ? <p className="viewfinder__notice">Запрашиваем доступ к камере… Если окно разрешения не появилось, нажмите круглую кнопку — откроется выбор фото.</p> : null}
-        {state === 'denied' ? <p className="viewfinder__notice">Нет доступа к камере. Нажмите круглую кнопку или «галерея», чтобы выбрать фото.</p> : null}
-        {state === 'unsupported' ? <p className="viewfinder__notice">Камера в этом браузере недоступна. Выберите фото из галереи.</p> : null}
+        {send.kind === 'idle' && state === 'idle' ? <p className="viewfinder__notice">Запрашиваем доступ к камере… Если окно разрешения не появилось, нажмите круглую кнопку — откроется выбор фото.</p> : null}
+        {send.kind === 'idle' && state === 'denied' ? <p className="viewfinder__notice">Нет доступа к камере. Нажмите круглую кнопку или «галерея», чтобы выбрать фото.</p> : null}
+        {send.kind === 'idle' && state === 'unsupported' ? <p className="viewfinder__notice">Камера в этом браузере недоступна. Выберите фото из галереи.</p> : null}
         {send.kind === 'notice' ? (
           <p className="viewfinder__notice" role="alert">
             {send.message}
           </p>
         ) : null}
+        {send.kind === 'sending' ? <p className="viewfinder__notice" role="status">Загружаем выбранное фото…</p> : null}
       </section>
 
       <nav className="modes" aria-label="режимы">
         <span className="modes__item modes__item--active">съёмка</span>
-        <button type="button" onClick={() => galleryInputRef.current?.click()} disabled={send.kind === 'sending'} className="modes__item">
-          галерея
-        </button>
+        <GalleryPicker inputRef={galleryInputRef} className="modes__item" disabled={send.kind === 'sending'} onPick={(file) => { void sendBlob(file); }}>галерея</GalleryPicker>
       </nav>
-
-      <input
-        ref={galleryInputRef}
-        type="file"
-        accept="image/*"
-        hidden
-        aria-label="выбрать фото из галереи"
-        disabled={send.kind === 'sending'}
-        onChange={onGalleryPick}
-      />
 
       <button
         type="button"

@@ -38,6 +38,7 @@ import { useEffect, useState } from 'react';
 declare global {
   interface Window {
     Telegram?: {
+      Login?: import('./auth/telegram-browser').TelegramLoginSDK;
       WebApp?: {
         initData?: string;
         ready?: () => void;

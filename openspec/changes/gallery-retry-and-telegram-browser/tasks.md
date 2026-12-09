@@ -1,0 +1,6 @@
+- [x] Diagnose gallery upload vs recognition refusal and desktop browser login implementation.
+- [x] Add native gallery selection, refusal preview/message and direct gallery retry.
+- [x] Add browser Telegram SDK, signed Widget verification, session-bound one-use nonce and shared login transaction.
+- [x] Verify cryptography, replay, erasure and concurrent lock ordering on isolated PostgreSQL.
+- [x] Verify mobile gallery and desktop popup/retry browser behavior.
+- [ ] Review, publish and check live endpoints; document any remaining BotFather/user-approval step.

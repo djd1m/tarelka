@@ -131,6 +131,7 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // Шаг 1 — удаление строк, идемпотентно (повторный прогон находит уже пустые таблицы,
         // 0 затронутых строк — не ошибка). Порядок: diary_entry, share_card, recognition (RV-01).
         await withTransaction(pool, async (client) => {
+          await client.query(`DELETE FROM telegram_browser_challenge WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)`, [accountId]);
           await client.query(`DELETE FROM diary_entry WHERE owner_key = $1`, [accountId]);
           await client.query(`DELETE FROM share_card WHERE owner_key = $1`, [accountId]);
           await client.query(`DELETE FROM recognition WHERE account_id = $1`, [accountId]);

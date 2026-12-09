@@ -1,0 +1,12 @@
+# Gallery retry and browser Telegram login
+
+Fix the reported gallery journey: a successful upload followed by no_food_detected currently shows an opaque reason and offers only camera capture. Keep native gallery selection available, show the selected image and a useful explanation, and allow another gallery upload without requesting camera permission.
+
+Fix desktop Telegram sign-in: the old control only opened the bot, and mistook an installed WebApp SDK for a real Mini App. Add Telegram's official Login Widget JavaScript API without write access, with server-side HMAC verification using SHA256(bot token). Require a random, five-minute nonce bound to the browser session; consume it once in the same transaction as the existing account/session login logic. Unlike OIDC, the Widget's signature does not cover this nonce: exact Origin checks and the session cookie protect the callback, while the verified Telegram hash is also claimed globally to prevent replay. Preserve Mini App HMAC verification, consent/erasure rules and account migration. Serialize challenge refresh and completion consistently; never persist Telegram profile fields or authentication payloads.
+
+Acceptance: real signed-profile tests reject bad signatures, stale/future auth dates, expired/replayed/wrong-session nonces; concurrent completion creates one account and refresh/completion do not deadlock. Mobile browser tests exercise actual file-choice events, repeated gallery selection after refusal, visible upload progress, and useful failure feedback. Desktop tests include an empty WebApp SDK, blocked/missing popup callbacks and a recoverable retry. Live authorization additionally requires Telegram BotFather Allowed URLs for the site origin and /settings, and user approval in Telegram.
+
+
+Transport decision (2026-12-09): a real Chromium popup using the new telegram-login.js SDK returned `origin required` from Telegram's authorization service. The official telegram-widget.js?22 supplied the origin and opened the correct site's/bot's Russian login form. Use the working documented Widget HMAC protocol, separately from Mini App initData; do not infer end-to-end authorization from mocked SDK callbacks. BotFather origin registration was accepted in the live popup. Actual account approval requires the user's Telegram session.
+
+Official protocol: https://core.telegram.org/widgets/login-legacy . Browser scripts use the existing CSP nonce; no iframe or cross-origin fetch permission is added.

@@ -11,11 +11,13 @@ import { loadWebConfig } from '../../env';
 import { TelegramLoginButton } from './telegram-login-button';
 import { EmailAuth } from './email-auth';
 import { DeleteDataScreen } from './delete-data';
+import { headers } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
   const config = loadWebConfig();
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   // Сам вход выполняется корневым `TelegramAutoLogin` (`layout.tsx`), не здесь
   // (RV-consent-and-telegram-auth-06, третий обзор) — эта кнопка только отображает статус.
   return (
@@ -26,7 +28,7 @@ export default function SettingsPage() {
         <EmailAuth />
       </div>
       <div className="settings__section">
-        <TelegramLoginButton botDeepLink={`https://t.me/${config.telegramBotUsername}`} />
+        <TelegramLoginButton botDeepLink={`https://t.me/${config.telegramBotUsername}`} nonce={nonce} />
       </div>
       <div className="settings__section">
         <a className="btn btn--ghost btn--wide" href="/cabinet">

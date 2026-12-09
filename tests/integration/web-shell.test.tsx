@@ -19,7 +19,7 @@ describe('экран камеры', () => {
     expect(html).toContain('aria-label="видоискатель"');
 
     // РОВНО две подписи режимов, не больше: третий режим — это другой экран.
-    const modes = html.match(/class="modes__item[^"]*">([^<]+)</g) ?? [];
+    const modes = html.match(/class="modes__item[^"]*"[^>]*>([^<]+)</g) ?? [];
     expect(modes).toHaveLength(2);
     expect(html).toContain('>съёмка<');
     expect(html).toContain('>галерея<');

@@ -13,6 +13,7 @@ import { registerHealthRoute } from './routes/health.js';
 import { registerAuthDeviceRoute } from './routes/auth-device.js';
 import { registerScansRoutes } from './routes/scans.js';
 import { registerAuthTelegramRoute } from './routes/auth-telegram.js';
+import { registerTelegramBrowserRoutes } from './routes/auth-telegram-browser.js';
 import { registerConsentRoute } from './routes/consent.js';
 import { registerAccountDeleteRoute } from './routes/account-delete.js';
 import { registerInterestRoute } from './routes/interest.js';
@@ -105,6 +106,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   registerScansRoutes(app, { pool: deps.pool, config: deps.config, storage, logger: deps.logger });
   registerLentaShoppingRoutes(app, { pool: deps.pool, lenta: deps.lenta ?? createLentaMcpClient(), logger: deps.logger });
   registerAuthTelegramRoute(app, deps.pool, deps.config, deps.logger);
+  registerTelegramBrowserRoutes(app, { pool: deps.pool, config: deps.config, logger: deps.logger });
   registerConsentRoute(app, deps.pool, deps.logger);
   registerAccountDeleteRoute(app, deps.pool, deps.logger);
   registerInterestRoute(app, { pool: deps.pool, logger: deps.logger });

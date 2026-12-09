@@ -25,6 +25,7 @@ import { buildCorrectRequest, type CorrectAction } from '../correct-request';
 import { buildDiaryConfirmRequest, parseDiaryConfirmResponse } from '../diary-confirm-request';
 import { buildShareCreateRequest, parseShareCreateResponse, absoluteCardUrl } from '../share-request';
 import { buildConsentUrl } from '../../consent/return-path';
+import { ScanRetryScreen } from '../retry-screen';
 
 type LoadState = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly message: string } | { readonly kind: 'scan'; readonly scan: ScanResultResponse & { readonly status: string; readonly failure_reason: string | null } };
 
@@ -206,16 +207,7 @@ export default function ScanResultPage(): React.JSX.Element {
   if (state.kind === 'error') return <p className="result__status result__status--error">{state.message}</p>;
   if (state.kind === 'scan' && state.scan.status === 'queued') return <p className="result__status">распознаётся…</p>;
   if (state.kind === 'scan' && state.scan.status !== 'done') {
-    // failed/refused (задача N4, пункт 1): причина понятным текстом + возврат к камере —
-    // обычная ссылка, тот же приём, что и «к камере» на самом экране результата.
-    return (
-      <div className="result__status">
-        <p>{state.scan.failure_reason ?? 'блюда нет в базе, уточните ингредиент вручную'}</p>
-        <a href="/" className="btn btn--primary">
-          снять ещё раз
-        </a>
-      </div>
-    );
+    return <ScanRetryScreen scan={state.scan} />;
   }
 
   const scan = state.scan;
