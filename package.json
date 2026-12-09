@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace @n4/shared && npm run build --workspace @n4/db && npm run build --workspace @n4/api && npm run build --workspace @n4/recognizer && npm run build --workspace @n4/web",
+    "build": "npm --prefix packages/shared run build --workspaces=false && npm --prefix packages/db run build --workspaces=false && npm --prefix apps/api run build --workspaces=false && npm --prefix apps/recognizer run build --workspaces=false && npm --prefix apps/web run build --workspaces=false",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
