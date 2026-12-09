@@ -84,6 +84,7 @@ services:
 
   # ─── API: 13 маршрутов канона, приём и нормализация фото, квоты, initData ───
   api:
+    stop_grace_period: 30s
     build:
       context: .
       target: api

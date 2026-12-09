@@ -34,5 +34,6 @@ export function PwaReminderEntryBridge() {
     return()=>{active.current=false;epoch.current++;controller.current?.abort();stop();};
   },[refresh,invalidate]);
   if(!checking&&!message)return null;
-  return <aside className={styles.entry} aria-label="Возврат к Тарелке"><p role="status">{checking?'Обновляем состояние приложения…':message}</p><a href="/settings">Настройки напоминаний</a></aside>;
+  const dismiss=()=>{interested.current=false;epoch.current++;controller.current?.abort();setMessage(null);setChecking(false);};
+  return <aside className={styles.entry} aria-label="Возврат к Тарелке"><button type="button" className={styles.entryClose} aria-label="Скрыть напоминание" onClick={dismiss}>×</button><p role="status">{checking?'Обновляем состояние приложения…':message}</p><a href="/settings">Настройки напоминаний</a></aside>;
 }

@@ -5,6 +5,7 @@ import './globals.css';
 import { TelegramAutoLogin } from './telegram-auto-login';
 import { SiteFooter } from './legal/site-footer';
 import { PwaPublicWorkerBridge } from './pwa/public-worker-bridge';
+import { PwaReminderEntryBridge } from './pwa/reminder-entry';
 
 export const metadata: Metadata = {
   title: 'Тарелка',
@@ -53,6 +54,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             открытый экран Mini App пробует вход, если initData непусто и сессия ещё анонимна. */}
         <TelegramAutoLogin />
         <PwaPublicWorkerBridge />
+        <PwaReminderEntryBridge />
         {children}
         <SiteFooter />
       </body>

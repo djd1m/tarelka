@@ -1,0 +1,4 @@
+ARG BASE_WEB_IMAGE
+FROM ${BASE_WEB_IMAGE}
+# Build context contains only the staged sw.js, based on a reviewed immutable web image.
+COPY --chown=node:node sw.js /app/apps/web/public/sw.js

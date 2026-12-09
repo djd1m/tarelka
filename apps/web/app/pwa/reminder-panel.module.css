@@ -22,6 +22,8 @@
 .panel button:disabled { opacity:.55; cursor:default; }
 .panel :focus-visible { outline:3px solid #aa7600; outline-offset:3px; }
 .error { color:#982f2f; }
-.entry { position:relative; margin:12px auto; max-width:480px; border:1px solid #b9aa89; border-radius:14px; padding:12px 16px; background:#fffdf9; color:#252722; font-size:14px; }
+.entry { position:fixed; z-index:60; inset:12px 12px auto; margin:0 auto; max-width:480px; border:1px solid #b9aa89; border-radius:14px; padding:12px 60px 12px 16px; background:#fffdf9; color:#252722; font-size:14px; box-shadow:0 6px 24px #25272220; }
 .entry p { margin:4px 0; white-space:pre-line; }
+.entry a { display:inline-flex; align-items:center; min-height:44px; text-decoration:none; }
+.entryClose { position:absolute; top:8px; right:8px; min-width:44px; min-height:44px; border:1px solid #b9aa89; border-radius:10px; background:transparent; color:inherit; font:inherit; font-size:24px; cursor:pointer; }
 @media (max-width:350px) { .meal { grid-template-columns:1fr 104px; gap:6px; } .actions button { flex:1 1 100%; } }

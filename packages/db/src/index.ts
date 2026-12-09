@@ -29,3 +29,4 @@ export { revokeSessionEmailTokens } from './email-verification.js';
 export { lockIdentityParticipants, type IdentitySession } from './identity-participants.js';
 export * from './billing/payments-readiness/index.js';
 export * from './pwa/index.js';
+export { createPwaDispatchRepository } from './pwa/dispatch.js';

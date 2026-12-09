@@ -1,11 +1,15 @@
 # PWA runtime — dispatch, gates and operational handoff
 
-**PLAN intent revision only. Not implementation completion.** Historical READY report7a9b3e8
-(main011c49c) applies only to a07971bd… generic-OS scope; a fresh independent VALIDATE must
-cover selected OS meal questions and explicitly opted-in quota snapshot before code. No tests/build/live-delivery results asserted. R0 must freeze actual final main after that fresh validation; observed root checkpoint
-03a3794 contains root-owned dependency patches. Historical ede56e05/dbda23f caller audit and
-later009051d inactive-session recovery must be reconciled, not treated as latest source. Source in this docs worktree was not merged/refactored by planner. The previous design validation
-is preserved with its original scope. Root may validate this plan independently before dispatch.
+**IMPLEMENT candidate R0–R6, independent code REVIEW pending.** Current specification
+SHA256 `ebb2521d3b1ebb95b5f7207cdb6122dbbe8d843d30f35afb076c2996cfbf9579`
+has fresh requirements READYb9672aa (integratedbdc4e9a). Historical validation
+archives preserve their old scope. Accepted implementation receipts were consumed
+before each merge: R1aa2d871, R2source1a309e4/reportda19f64, R4ab5ac48,
+R5source5946aab. Root R3c499963 and R6 wiring integrate actual final identity,
+proof privacy and configuration seams. Unit implementation reports document exact
+commands and limits. Production remains009051d; no PWA subscription/live delivery
+or new migration has been published by this checkpoint. The original dispatch/
+release plan below is retained as operational context, not a fictional completion.
 
 ## Pre-dispatch contract
 
@@ -56,29 +60,41 @@ This PLAN makes no source merge/cherry-pick and creates no subagents.
   latest source and reconcile any collision before writing021, never take022 or edit historical
   migrations or production DB. Use isolated test compose name with existing production guard.
 
-## Required acceptance evidence to fill after IMPLEMENT
+## Criterion coverage
 
-The eventual `## Criterion coverage` table must contain one real test file/title per AC, opened by
-packaged checker. It is intentionally not fabricated in PLAN: future files do not exist yet.
+These are actual regular test files and literal executable titles. The table is a
+trace map, not an author declaration that every semantic AC is met. R7 must inspect
+all companion cases/reports, including direct gesture/fresh identity, actual both
+order HTTP/DB/TLS barriers, DST/caps/retry, strict DNS/body limits, cache lifecycle,
+cleanup and accessibility. Physical iPhone/OS delivery remains separately unverified.
 
-| Criterion | Planned strongest proof (not a test result) |
-|---|---|
-| AC1 | built browser install-context matrix + physical icon/install checklist |
-| AC2 | stubbed browser permission call counter0on mount/denied/disabled + selected preference API |
-| AC3 | actual typed OS payload+Russian formatter for show_remaining off/on,0/known/null/Pro; readonly budget barriers; no health/identity; fresh click |
-| AC4 | actual PostgreSQL both-order admission/revoke/identity+quota barriers; revoke-first0, admit-first consented snapshot; money/FK progress |
-| AC5 | deterministic DST/travel/quiet + two PostgreSQL workers/unique event and caps |
-| AC6 | local TLS fixture202/429/404/410/auth/reset/10s/crash; immutable retry admitted_at/day; real encryption bytes |
-| AC7 | built SW click with hostile URL+stale B window; fresh no-store auth required |
-| AC8 | built SW+CacheStorage inspected after private routes/photos/RSC/offline/user switch/update |
-| AC9 | AC9-N1 env-listed public unknown→0calls, AC9-P1 recognized exact pure control; origin/idempotency/DNS pin/secret logs |
-| AC10 | test clock90d/30d/24h + erasure/check rollback killer; keyboard and320/375/1280px |
+| Criterion | Test file | Test title |
+|---|---|---|
+| AC-pwa-reminders-runtime-1 | tests/unit/pwa-public-shell.test.ts | distinguishes observed standalone, iPhone, touch iPad and Telegram without asserting install from a click |
+| AC-pwa-reminders-runtime-2 | tests/unit/pwa-reminder-ui.test.ts | native permission starts in the direct call before subscription or a network await |
+| AC-pwa-reminders-runtime-3 | tests/integration/pwa-dispatch.test.ts | readonly canonical budget snapshots honor opt-in, exact known zero, partial history and missing refs without allocation |
+| AC-pwa-reminders-runtime-4 | tests/integration/pwa-sender-lifecycle.test.ts | admission first: actual account switch revokes durable state while one consented snapshot reaches the local fixture |
+| AC-pwa-reminders-runtime-5 | tests/integration/pwa-dispatch.test.ts | two workers schedule, claim and admit one event exactly once |
+| AC-pwa-reminders-runtime-6 | tests/integration/pwa-push-transport.test.ts | one actual ten-second deadline covers a stalled response body after successful headers |
+| AC-pwa-reminders-runtime-7 | tests/unit/pwa-public-shell.test.ts | navigates a same-origin stale window to the fixed entry before focus and ignores payload URLs |
+| AC-pwa-reminders-runtime-8 | tests/unit/pwa-public-shell.test.ts | never reads or writes cached private, query, cross-origin, nonGET or RSC requests |
+| AC-pwa-reminders-runtime-9 | tests/integration/pwa-push-transport.test.ts | rejects unknown hosts, header injection, empty/private/mixed DNS before any secret-bearing request |
+| AC-pwa-reminders-runtime-10 | tests/unit/pwa-kill-worker.test.ts | stages a kill worker that removes only owned caches and never intercepts private requests or reloads clients |
+
+Additional measured root evidence:1011 full unit passes+2 existing FDC skips;
+70 integrated real-PG/TLS checks; built Next/CSP Chromium375/1280 and WebKit320/375,
+zero page errors/native permission calls, six exact public cache assets. Explicit
+kill-worker rollback is exercised at the same sw.js URL in Chromium, preserving
+an unrelated cache and the current document. New rollback generator has its own
+focused unit and isolated derived-image/file-owner probe. Reports retain initial
+failed fixture/rollback attempts, corrections and source hashes; none is silently
+counted as a pass. Full semantic review and final source revision are pending R7.
 
 ## Deployment Plan
 
 ### Pre-Deployment checklist — all pending implementation
 
-- [ ] FRESH independent intent validation on exact new spec hash, no blocker; prior7a9b3e8 READY cannot authorize changed OS copy/payload.
+- [x] Fresh independent requirements validation on current ebb2521d spec; prior reports remain historical.
 - [ ] All tests appropriate to integrated diff pass; lint/typecheck/build pass Node22.
 - [ ] Real PostgreSQL concurrency and seeded negative guard trials pass and restore source.
 - [ ] Endpoint policy/keys scoped to api only; security review complete.

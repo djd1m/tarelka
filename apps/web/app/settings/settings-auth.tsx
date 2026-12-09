@@ -12,12 +12,14 @@ import { SettingsDialog } from './settings-dialog';
 import { cabinetLabel, createSettingsAccountLoader, credentialSuccessMessage, logoutSettingsAccount, readSettingsAccount, type AccountState } from './settings-request';
 import styles from './settings.module.css';
 import { PwaInstallPanel } from '../pwa/install-panel';
+import { PwaReminderPanel } from '../pwa/reminder-panel';
 
 type Notice = { readonly kind: 'ok' | 'error'; readonly text: string };
 
 export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: string; readonly nonce?: string }) {
   const [account, setAccount] = useState<AccountState>({ kind: 'loading' });
   const [authOpen, setAuthOpen] = useState(false);
+  const [pwaOpen, setPwaOpen] = useState(false);
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -167,9 +169,9 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
       <a className={styles.row} href="/support"><span className={styles.icon} aria-hidden="true">?</span><span className={styles.rowCopy}><strong>Поддержка</strong><small>Помощь команды Тарелки</small></span><span aria-hidden="true">›</span></a>
       <a className={styles.row} href="/cabinet"><span className={styles.icon} aria-hidden="true">▦</span><span className={styles.rowCopy}><strong>{cabinetLabel(me)}</strong><small>{me?.authenticated && (me.owner || me.partner) ? 'Ваш кабинет и отчёты' : 'Как стать партнёром'}</small></span><span aria-hidden="true">›</span></a>
     </nav>
-    <details className={styles.privacy}>
-      <summary><span className={styles.icon} aria-hidden="true">▣</span><span className={styles.rowCopy}><strong>Приложение на телефоне</strong><small>Установка и обновления</small></span><span className={styles.chevron} aria-hidden="true">›</span></summary>
-      <div className={styles.privacyExplanation}><PwaInstallPanel busy={accountBusy || authOpen} /></div>
+    <details className={styles.privacy} onToggle={event => setPwaOpen(event.currentTarget.open)}>
+      <summary><span className={styles.icon} aria-hidden="true">▣</span><span className={styles.rowCopy}><strong>Приложение и напоминания</strong><small>Установка и уведомления</small></span><span className={styles.chevron} aria-hidden="true">›</span></summary>
+      <div className={styles.privacyExplanation}><PwaInstallPanel busy={accountBusy || authOpen} /><PwaReminderPanel active={pwaOpen} busy={accountBusy || authOpen || recoveryRequired} /></div>
     </details>
     <DeleteDataScreen account={account} accountBusy={accountBusy} erasing={recoveryRequired} onSignIn={openAuth} onRefresh={refresh} onBusyChange={privacyBusyChanged} onErasing={() => { if (active.current) { setErasing(true); void refresh(); } }} />
     <SettingsDialog open={authOpen} title={mode === 'register' ? 'Создать аккаунт' : 'Вход в аккаунт'} onDismiss={closeAuth} fallbackFocus={() => login.current ?? camera.current}>

@@ -8,7 +8,7 @@
 // ровно столько, сколько нужно, чтобы дефект уехал дальше.
 
 import { ConfigValidationError, createLogger, SERVICE_LOG_FIELDS } from '@n4/shared';
-import { createPool } from '@n4/db';
+import { createPool, createPwaDispatchRepository } from '@n4/db';
 import { API_REQUIRED_VARIABLES, loadApiConfig } from './env.js';
 import { startRenewalLoop } from './renewals/loop.js';
 import { selectPaymentProvider } from './payments/select-provider.js';
@@ -16,6 +16,7 @@ import { buildServer } from './server.js';
 import { createPhotoObjectLister } from './photo/storage-object-lister.js';
 import { purgeOrphanObjects } from './photo/purge-orphans.js';
 import { buildPushConfig } from './pwa/config.js';
+import { createPwaPushRuntime, startPwaPushLoop } from './pwa/sender.js';
 
 const PORT = 3000;
 
@@ -72,6 +73,9 @@ async function main(): Promise<void> {
     logger.error('pool_client_error', { message: error.message });
   });
   const app = buildServer({ config, pushConfig, pool, logger });
+  const pushLoop = startPwaPushLoop(createPwaPushRuntime({ config: pushConfig, repository: createPwaDispatchRepository(pool) }), {
+    onError: () => logger.warn('pwa_push_pass_failed', { route: 'pwa_push' }),
+  });
 
   // Цикл продлений живёт ЗДЕСЬ, а не в recognizer: ключи платёжного провайдера принадлежат
   // только `api` (`secrets-management.md`). Раз в 15 минут — продление не срочно с точностью
@@ -108,8 +112,8 @@ async function main(): Promise<void> {
     logger.info('shutdown_started', { signal });
     clearInterval(orphanTimer);
     renewals.stop();
-    void app
-      .close()
+    void pushLoop.stop()
+      .then(() => app.close())
       .then(() => pool.end())
       .then(() => {
         logger.info('shutdown_complete', { signal });
