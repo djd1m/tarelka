@@ -58,10 +58,11 @@ describe('экран Pro честен до нажатия, а не после', 
     }
   });
 
-  it('действующая подписка НЕ показывает кнопку оплаты повторно', () => {
+  it('одна подсказка active не выдаёт непроверенную подписку и не разрешает оплату', () => {
     const html = renderToStaticMarkup(<ProScreen priceMinor={PRICE_MINOR} scanLimitFree={10} scanLimitPro={100} status="active" />);
-    expect(html).not.toContain('<button');
-    expect(html).toContain('Подписка действует');
+    expect(html).not.toContain('Подписка действует');
+    expect(html).toContain('Проверяем аккаунт и режим оплаты');
+    expect(html).toContain('disabled=');
   });
 });
 
@@ -71,9 +72,9 @@ describe('демонстрационный режим виден ДО нажат
       <ProScreen priceMinor={PRICE_MINOR} scanLimitFree={10} scanLimitPro={100} paymentsMode="fake" />,
     );
     // Кнопка «Оформить за 1000 ₽», которая ничего не списывает, — ложь, даже в нашу пользу.
-    expect(html).toContain('НЕ списывая денег');
-    expect(html).toContain('демо, деньги не списываются');
-    expect(html.indexOf('НЕ списывая денег')).toBeLessThan(html.indexOf('<button'));
+    expect(html).toContain('реальные деньги не списываются');
+    expect(html).toContain('Проверить оплату — демо');
+    expect(html.indexOf('реальные деньги не списываются')).toBeLessThan(html.indexOf('<button'));
   });
 
   it('в режиме live никакой пометки о демо нет', () => {

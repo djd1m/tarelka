@@ -1,174 +1,98 @@
 'use client';
 
-// Экран подписки Pro (фича `subscription-and-commission`, OWN-001/002/008).
-//
-// ЧЕСТНОСТЬ ЭКРАНА — не стиль, а требование, заслуженное продуктом-источником: практики,
-// за которые магазин приложений наказал Cal AI, здесь не воспроизводятся. Отсюда четыре
-// свойства, каждое проверяется снимком разметки:
-//   1. цена названа ЧИСЛОМ и периодом до нажатия, а не после;
-//   2. бесплатный разовый пакет назван ТУТ ЖЕ, без обещания его обновления;
-//   3. отмена описана ДО оплаты, а не спрятана в настройках;
-//   4. ничего не обещается сверх того, что есть: никакого «пробного периода», которого нет.
-
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CheckoutResult } from '@n4/db';
+import { watchAccountRefresh } from '../auth/account-refresh';
 import { recordClientEvent } from '../analytics-client';
-import { PromoCode } from './promo-code';
 import { LegalLinks } from '../legal/legal-links';
+import { PromoCode } from './promo-code';
+import { BillingUiError, billingMessage, browserCheckoutKeyStore, formatMoney, loadBillingContext, normalizeReceiptEmail, submitCheckout } from './payment-request';
+import { PaymentModeNote, PurchaseStatus } from './payment-status';
+import styles from './payment.module.css';
 
 export interface ProScreenProps {
-  readonly priceMinor: number;
-  readonly scanLimitFree: number;
-  readonly scanLimitPro: number;
-  readonly status?: 'none' | 'active' | 'past_due' | 'canceled' | 'expired';
-  /** Режим платежей. `fake` — стенд: кнопка выдаёт подписку, НЕ списывая денег, и это
-   * обязано быть написано на экране. Кнопка «оформить за 1000 ₽», которая ничего не
-   * списывает, — ложь, даже если она в нашу пользу (`honest-configuration.md`). */
-  readonly paymentsMode?: 'fake' | 'live';
+  readonly priceMinor: number; readonly scanLimitFree: number; readonly scanLimitPro: number;
+  readonly status?: 'none' | 'active' | 'past_due' | 'canceled' | 'expired'; readonly paymentsMode?: 'fake' | 'live';
 }
-
-/** Копейки → «1000 ₽». Дробная часть показывается, ТОЛЬКО если она есть: «1000,00 ₽»
- * читается как цена с подвохом, а её здесь нет. */
-export function formatPrice(priceMinor: number): string {
-  const major = Math.floor(priceMinor / 100);
-  const minor = priceMinor % 100;
-  const number = minor === 0 ? String(major) : `${major},${String(minor).padStart(2, '0')}`;
-  return `${number} ₽`;
+export const formatPrice = formatMoney;
+function attempts(limit: number): string {
+  const plural = new Intl.PluralRules('ru-RU').select(limit);
+  return `${limit} ${plural === 'one' ? 'попытка' : plural === 'few' ? 'попытки' : 'попыток'} распознавания`;
 }
+type Context = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; value: Awaited<ReturnType<typeof loadBillingContext>> };
 
-function attemptCount(limit: number): string {
-  const form = new Intl.PluralRules('ru-RU').select(limit);
-  const noun = form === 'one' ? 'попытка' : form === 'few' ? 'попытки' : 'попыток';
-  return `${limit} ${noun} распознавания`;
-}
-
-function QuotaExplanation() {
-  return <p className="pro__free">Принятое в обработку фото учитывается и при ошибке или отказе распознавания. Повторная обработка и автоматическое уточнение могут расходовать дополнительные попытки.</p>;
-}
-
-function ProNavigation() {
-  return <nav className="legal-page__navigation" aria-label="разделы"><a href="/">Распознать еду</a><a href="/settings">Настройки</a></nav>;
-}
-
-async function startCheckout(): Promise<{ url: string } | { error: string; needsLogin?: boolean }> {
-  const response = await fetch('/api/v1/subscription/checkout', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ idempotency_key: crypto.randomUUID() }),
-  });
-  if (response.ok) {
-    const body = (await response.json()) as { data?: { redirect_url?: string } };
-    const url = body.data?.redirect_url;
-    if (typeof url === 'string' && url !== '') return { url };
-    return { error: 'Платёжная страница недоступна. Попробуйте позже.' };
-  }
-  const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
-  // OWN-012: вход — по почте в настройках (Telegram — вторая очередь). Подписка привязывается
-  // к аккаунту, а не к браузеру: без входа оплата потерялась бы вместе с cookie.
-  if (body?.error?.code === 'account_required') return { error: 'Чтобы оформить подписку, войдите или зарегистрируйтесь в настройках — подписка привязывается к аккаунту, а не к браузеру.', needsLogin: true };
-  if (body?.error?.code === 'already_subscribed') return { error: 'Подписка уже действует.' };
-  if (body?.error?.code === 'payment_provider_unavailable') return { error: 'Платёжный сервис временно недоступен. Деньги не списаны, попробуйте ещё раз.' };
-  return { error: 'Не удалось начать оплату. Деньги не списаны.' };
-}
-
-export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, status = 'none', paymentsMode = 'live' }: ProScreenProps) {
+export function ProScreen({ priceMinor, scanLimitFree, scanLimitPro, paymentsMode }: ProScreenProps) {
   useEffect(() => { recordClientEvent('pro_view'); }, []);
-  const [access, setAccess] = useState<{ status: ProScreenProps['status']; ends: string | null }>({ status, ends: null });
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch('/api/v1/subscription', { credentials: 'same-origin', signal: controller.signal }).then(async (response) => {
-      if (!response.ok) return;
-      const body = await response.json() as { data?: { status?: ProScreenProps['status']; current_period_end?: unknown } };
-      const current = body.data;
-      if (current && typeof current.current_period_end === 'string' && Number.isFinite(Date.parse(current.current_period_end)) && (current.status === 'active' || current.status === 'canceled' || current.status === 'expired' || current.status === 'past_due')) {
-        if (!controller.signal.aborted) setAccess({ status: current.status, ends: current.current_period_end });
-      }
-    }).catch(() => undefined);
-    return () => controller.abort();
+  const [context, setContext] = useState<Context>({ kind: 'loading' });
+  const [email, setEmail] = useState(''), [confirmed, setConfirmed] = useState(false), [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null), [result, setResult] = useState<CheckoutResult | null>(null), [resuming, setResuming] = useState(false);
+  const active = useRef(false), epoch = useRef(0), controller = useRef<AbortController | null>(null), mutation = useRef(false);
+  const keys = useRef<ReturnType<typeof browserCheckoutKeyStore> | null>(null);
+  const attempt = useRef<{ key: string; email: string } | null>(null);
+  const clearPrivateView = useCallback(() => {
+    epoch.current++; controller.current?.abort(); setContext({ kind: 'loading' }); setEmail(''); setConfirmed(false); setResult(null); setError(null); setPending(false); mutation.current = false; attempt.current = null;
   }, []);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [needsLogin, setNeedsLogin] = useState(false);
+  const refresh = useCallback(async () => {
+    if (mutation.current) return;
+    const request = ++epoch.current; controller.current?.abort(); const abort = new AbortController(); controller.current = abort;
+    setContext({ kind: 'loading' }); setResult(null); setEmail(''); setConfirmed(false);
+    try { const value = await loadBillingContext(abort.signal); if (active.current && request === epoch.current && !abort.signal.aborted) setContext({ kind: 'ready', value }); }
+    catch { if (active.current && request === epoch.current && !abort.signal.aborted) setContext({ kind: 'error' }); }
+  }, []);
+  useEffect(() => {
+    active.current = true; keys.current = browserCheckoutKeyStore(); setResuming(Boolean(keys.current.peek())); void refresh();
+    const stop = watchAccountRefresh(refresh, () => { keys.current?.clear(); setResuming(false); clearPrivateView(); });
+    return () => { active.current = false; epoch.current++; controller.current?.abort(); stop(); };
+  }, [refresh, clearPrivateView]);
 
-  const onSubscribe = (): void => {
-    setPending(true);
-    setError(null);
-    setNeedsLogin(false);
-    startCheckout()
-      .then((outcome) => {
-        if ('url' in outcome) {
-          window.location.href = outcome.url;
-          return;
-        }
-        setError(outcome.error);
-        setNeedsLogin(outcome.needsLogin === true);
-      })
-      .catch(() => setError('Не удалось начать оплату: проверьте соединение. Деньги не списаны.'))
-      .finally(() => setPending(false));
+  const submit = async () => {
+    if (mutation.current || context.kind !== 'ready' || !context.value.actor.authenticated || context.value.actor.resetRequired || context.value.subscription?.paid_access) return;
+    try {
+      const normalized = normalizeReceiptEmail(email); if (!confirmed) throw new BillingUiError(422, 'receipt_confirmation_required');
+      const current = attempt.current ?? { key: keys.current!.get(), email: normalized };
+      if (current.email !== normalized) throw new BillingUiError(409, 'idempotency_conflict');
+      attempt.current = current; mutation.current = true; setPending(true); setError(null); setResuming(true);
+      const request = ++epoch.current; controller.current?.abort(); const abort = new AbortController(); controller.current = abort;
+      try {
+        const value = await submitCheckout({ ...current, confirmed }, abort.signal);
+        if (!active.current || request !== epoch.current || abort.signal.aborted) return;
+        if (value.payment_state === 'pending') { window.location.assign(value.redirect_url); return; }
+        setResult(value);
+        if (value.payment_state === 'paid' || value.payment_state === 'canceled') { keys.current?.clear(); attempt.current = null; setResuming(false); }
+      } catch (reason) { if (active.current && request === epoch.current && !abort.signal.aborted) setError(billingMessage(reason)); }
+      finally { if (active.current && request === epoch.current) { mutation.current = false; setPending(false); } }
+    } catch (reason) { setError(billingMessage(reason)); }
   };
-
-  if ((access.status === 'active' || access.status === 'canceled') && (access.ends === null ? status === 'active' : Date.parse(access.ends) > Date.now())) {
-    return (
-      <main className="page" aria-label="подписка Pro">
-        <ProNavigation />
-        <div className="card">
-          <h1 className="pro__title">Подписка действует</h1>
-          <p className="pro__line">Ваш лимит Pro: {attemptCount(scanLimitPro)} в сутки.</p>
-          <p className="pro__line">Дневной лимит Pro обновляется в 00:00 по Москве.</p>
-          <QuotaExplanation />
-          <p className="pro__cancel">{access.status === 'canceled' && access.ends ? `Продление отменено. Pro действует до ${new Date(access.ends).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })}.` : 'Для продления потребуется новая оплата. Автоматических списаний нет.'}</p>
-        </div>
-      </main>
-    );
-  }
-
-  return (
-    <main className="page" aria-label="подписка Pro">
-      <ProNavigation />
-      <div className="card">
-        <h1 className="pro__title">Pro</h1>
-        {paymentsMode === 'fake' ? (
-          <p className="pro__demo" role="status">
-            Демонстрационный режим: приём платежей ещё не подключён. Кнопка ниже оформит подписку,
-            НЕ списывая денег.
-          </p>
-        ) : null}
-        {/* Цена — ЧИСЛОМ и до нажатия. */}
-        <p className="pro__price">{formatPrice(priceMinor)} в месяц</p>
-        <p className="pro__line">Pro: {attemptCount(scanLimitPro)} в сутки.</p>
-        <p className="pro__line">Дневной лимит Pro обновляется в 00:00 по Москве.</p>
-        {/* Бесплатный пакет назван ЗДЕСЬ ЖЕ, а не спрятан. */}
-        <p className="pro__free">
-          Без подписки продукт продолжает работать: бесплатный пакет — {attemptCount(scanLimitFree)} за всё время. Этот пакет не обновляется.
-
-        </p>
-        <QuotaExplanation />
-        {/* Отмена описана ДО оплаты. */}
-        <p className="pro__cancel">Отменить можно в любой момент — порядок отказа и возврата средств описан в публичной оферте.</p>
-        <div className="legal-notice">
-          <p>Перед оформлением подписки ознакомьтесь с публичной офертой и политикой конфиденциальности.</p>
-          <LegalLinks newTab />
-        </div>
-        <button type="button" className="btn btn--primary btn--wide" style={{ whiteSpace: 'normal', textAlign: 'center' }} onClick={onSubscribe} disabled={pending}>
-          {pending
-            ? 'Открываем оплату…'
-            : paymentsMode === 'fake'
-              ? 'Оформить (демо, деньги не списываются)'
-              : `Оформить за ${formatPrice(priceMinor)}`}
-        </button>
-        {error !== null ? (
-          <p className="pro__error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {needsLogin ? (
-          <a className="btn btn--accent btn--wide" style={{ whiteSpace: 'normal', textAlign: 'center' }} href="/settings">
-            Войти или зарегистрироваться
-          </a>
-        ) : null}
-        {/* Второй вход для партнёрского кода — для тех, кто пришёл без ссылки блогера. */}
-        <PromoCode />
-      </div>
-    </main>
-  );
+  const view = context.kind === 'ready' ? context.value : null;
+  const mode = view?.subscription?.mode ?? (paymentsMode === 'fake' ? 'fake' : null);
+  const paid = view?.subscription?.paid_access === true;
+  const blocked = pending || context.kind !== 'ready' || !view?.actor.authenticated || view.actor.resetRequired || paid;
+  const displayPrice = view?.subscription?.price_minor ?? priceMinor;
+  return <main className={styles.screen} aria-label="подписка Pro">
+    <nav className={styles.nav} aria-label="разделы"><a href="/">К камере</a><a href="/settings">Настройки</a></nav>
+    <div className={styles.card}>
+      <h1>{paid ? 'Подписка действует' : 'Тарелка Pro'}</h1>
+      {!paid ? <p className={styles.price}>{formatPrice(displayPrice)} в месяц</p> : null}
+      <p>Pro: {attempts(scanLimitPro)} в сутки.</p>
+      {paid && view?.subscription?.current_period_end ? <p>Оплачено до {new Date(view.subscription.current_period_end).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })}.</p> : null}
+      <p className={styles.secondary}>Без подписки продукт продолжает работать: бесплатный пакет — {attempts(scanLimitFree)} за всё время. Этот пакет не обновляется.</p>
+      <details className={styles.details}><summary>Как учитываются снимки</summary><p className={styles.secondary}>Дневной лимит Pro обновляется в 00:00 по Москве.</p><p className={styles.secondary}>Принятое в обработку фото учитывается и при ошибке или отказе распознавания. Повторная обработка и автоматическое уточнение могут расходовать дополнительные попытки.</p></details>
+      <p>Для продления потребуется новая оплата. Автоматических списаний нет.</p>
+      <p className={styles.secondary}>Отменить можно в любой момент — порядок отказа и возврата средств описан в публичной оферте.</p>
+      <LegalLinks newTab />
+      {mode ? <PaymentModeNote mode={mode} /> : null}
+      {context.kind === 'loading' ? <p role="status">Проверяем аккаунт и режим оплаты…</p> : null}
+      {context.kind === 'error' ? <div><p role="alert">Не удалось проверить подписку. Оплата пока недоступна.</p><button className={styles.secondaryButton} onClick={() => void refresh()}>Повторить проверку</button></div> : null}
+      {view && (!view.actor.authenticated || view.actor.resetRequired) ? <p><a className={styles.link} href="/settings">{view.actor.resetRequired ? 'Продолжить через настройки' : 'Войти для оплаты'}</a></p> : null}
+      {result ? <><PurchaseStatus value={result} /><div className={styles.actions}><a className={styles.secondaryButton} href={`/pro/return?intent=${encodeURIComponent(result.intent_id)}`}>Проверить эту оплату</a><a className={styles.secondaryButton} href="/support">Поддержка</a></div></> : null}
+      {!paid && (!result || result.payment_state === 'unconfirmed') ? <form className={styles.form} onSubmit={event => { event.preventDefault(); void submit(); }}>
+        {resuming ? <p className={styles.secondary}>Повторяем ту же попытку оплаты. Укажите прежнюю почту для чека и подтвердите адрес.</p> : null}
+        <label className={styles.field}>Почта для чека<input type="email" autoComplete="email" inputMode="email" maxLength={254} value={email} onChange={event => { setEmail(event.target.value); setConfirmed(false); }} disabled={blocked} required /></label>
+        <label className={styles.check}><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={blocked} /><span>Подтверждаю адрес {email ? <strong>{email}</strong> : 'для чека'}. Это контакт для оплаты, он не меняет вход в аккаунт.</span></label>
+        <button type="submit" className={styles.button} disabled={blocked || !confirmed || !email}>{pending ? 'Проверяем оплату…' : resuming ? 'Повторить ту же попытку' : mode === 'fake' ? 'Проверить оплату — демо' : mode === 'test' ? 'Проверить тестовую оплату' : `Оформить за ${formatPrice(displayPrice)}`}</button>
+      </form> : null}
+      {error ? <p className={styles.error} role="alert">{error}</p> : null}
+      {!paid ? <PromoCode /> : null}
+    </div>
+  </main>;
 }

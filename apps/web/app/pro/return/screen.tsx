@@ -1,115 +1,51 @@
 'use client';
 
-// Возврат с формы оплаты (`/pro/return?intent=…`).
-//
-// ТРИ СОСТОЯНИЯ, а не два (`long-running-job.md`): «ждём подтверждения», «подписка
-// действует», «оплата не прошла». Два состояния — это и есть дефект: отказу негде
-// появиться, и он показывается пользователем как вечный прогресс.
-//
-// ПОЧЕМУ ЗДЕСЬ ОПРОС, А НЕ ОТВЕТ ПРОВАЙДЕРА: возврат браузера НЕ является подтверждением
-// оплаты. Подтверждает её вебхук, который приходит НА СЕРВЕР и может отстать от редиректа
-// на секунды. Поверить редиректу значило бы выдать подписку по строке в адресе.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { OwnedPaymentIntentStatus } from '@n4/db';
+import { watchAccountRefresh } from '../../auth/account-refresh';
+import { BillingUiError, billingMessage, browserCheckoutKeyStore, intentId, MAX_POLL_ATTEMPTS, parseOwnedStatus, pollOwnedStatus, POLL_INTERVAL_MS, terminalPurchase } from '../payment-request';
+import { PurchaseStatus } from '../payment-status';
+import styles from '../payment.module.css';
 
-import { useEffect, useState } from 'react';
-
-export type ReturnState =
-  | { readonly kind: 'waiting'; readonly attempts: number }
-  | { readonly kind: 'active'; readonly until: string }
-  | { readonly kind: 'failed'; readonly reason: string };
-
-/** Сколько ждать подтверждения, прежде чем сказать честное «пока не подтвердилось». */
-export const MAX_POLL_ATTEMPTS = 20;
-export const POLL_INTERVAL_MS = 1500;
-
-export interface SubscriptionSnapshot {
-  readonly status?: string;
-  readonly current_period_end?: string | null;
+export { MAX_POLL_ATTEMPTS, POLL_INTERVAL_MS };
+export type ReturnState = { readonly kind: 'waiting'; readonly attempts: number } | { readonly kind: 'confirmed'; readonly value: OwnedPaymentIntentStatus } | { readonly kind: 'unconfirmed'; readonly reason: string };
+/** Global subscription labels and return URL flags cannot prove this purchase. */
+export function decideFromSnapshot(snapshot: unknown, attempts: number): ReturnState {
+  try {
+    const row = snapshot && typeof snapshot === 'object' && 'intent_id' in snapshot ? snapshot : null;
+    if (row && typeof row.intent_id === 'string') {
+      const value = parseOwnedStatus(row, row.intent_id); if (terminalPurchase(value)) return { kind: 'confirmed', value };
+    }
+  } catch { /* Invalid evidence stays unconfirmed. */ }
+  return attempts >= MAX_POLL_ATTEMPTS ? { kind: 'unconfirmed', reason: 'Результат оплаты пока не подтверждён. Это не значит, что оплата не прошла. Проверьте эту попытку позже или обратитесь в поддержку.' } : { kind: 'waiting', attempts };
 }
-
-/**
- * Решение по одному снимку. Вынесено из компонента, чтобы проверяться без браузера и
- * таймеров: правило «что считать успехом» важнее, чем то, как крутится спиннер.
- */
-export function decideFromSnapshot(snapshot: SubscriptionSnapshot, attempts: number): ReturnState {
-  if (snapshot.status === 'active' && typeof snapshot.current_period_end === 'string') {
-    return { kind: 'active', until: snapshot.current_period_end };
-  }
-  // `expired` и `past_due` СРАЗУ после оплаты означают отказ платежа, а не «ещё не дошло».
-  if (snapshot.status === 'expired' || snapshot.status === 'past_due') {
-    return { kind: 'failed', reason: 'Оплата не прошла. Деньги, если списались, вернутся автоматически.' };
-  }
-  if (attempts >= MAX_POLL_ATTEMPTS) {
-    // ЧЕСТНОЕ «не знаем», а не «наверное, получилось»: мы действительно не знаем.
-    return {
-      kind: 'failed',
-      reason: 'Подтверждение от банка ещё не пришло. Это не значит, что оплата не прошла — откройте эту страницу через несколько минут.',
-    };
-  }
-  return { kind: 'waiting', attempts };
-}
-
 export function ReturnScreen() {
   const [state, setState] = useState<ReturnState>({ kind: 'waiting', attempts: 0 });
-
-  useEffect(() => {
-    let attempts = 0;
-    let stopped = false;
-
-    const poll = async (): Promise<void> => {
-      if (stopped) return;
-      attempts += 1;
-      try {
-        const response = await fetch('/api/v1/subscription', { credentials: 'include' });
-        const body = (await response.json()) as { data?: SubscriptionSnapshot };
-        const next = decideFromSnapshot(body.data ?? {}, attempts);
-        if (stopped) return;
-        setState(next);
-        if (next.kind === 'waiting') setTimeout(() => void poll(), POLL_INTERVAL_MS);
-      } catch {
-        if (stopped) return;
-        // Сетевой сбой опроса — НЕ отказ оплаты: продолжаем спрашивать до предела попыток.
-        setState(decideFromSnapshot({}, attempts));
-        if (attempts < MAX_POLL_ATTEMPTS) setTimeout(() => void poll(), POLL_INTERVAL_MS);
-      }
-    };
-
-    void poll();
-    return () => {
-      stopped = true;
-    };
+  const active = useRef(false), epoch = useRef(0), controller = useRef<AbortController | null>(null);
+  const invalidate = useCallback(() => { epoch.current++; controller.current?.abort(); browserCheckoutKeyStore().clear(); setState({ kind: 'waiting', attempts: 0 }); }, []);
+  const refresh = useCallback(async () => {
+    const request = ++epoch.current; controller.current?.abort(); const abort = new AbortController(); controller.current = abort;
+    setState({ kind: 'waiting', attempts: 0 });
+    try {
+      const ids = new URL(window.location.href).searchParams.getAll('intent'); if (ids.length !== 1) throw new BillingUiError(422, 'invalid_intent');
+      const id = intentId(ids[0]);
+      const outcome = await pollOwnedStatus(id, { signal: abort.signal, onStatus: value => {
+        if (!active.current || request !== epoch.current || abort.signal.aborted) return;
+        setState(terminalPurchase(value) ? { kind: 'confirmed', value } : { kind: 'waiting', attempts: 1 });
+        if (value.payment_state === 'paid' || value.payment_state === 'canceled') browserCheckoutKeyStore().clear();
+      } });
+      if (active.current && request === epoch.current && !abort.signal.aborted && outcome === 'unconfirmed') setState(decideFromSnapshot({}, MAX_POLL_ATTEMPTS));
+    } catch (error) {
+      if (active.current && request === epoch.current && !abort.signal.aborted) setState({ kind: 'unconfirmed', reason: error instanceof BillingUiError && error.status === 404 ? 'Эта оплата недоступна в текущем аккаунте. Проверьте вход или обратитесь в поддержку.' : error instanceof BillingUiError && error.code === 'invalid_intent' ? 'В ссылке нет корректного номера оплаты. Откройте сохранённую ссылку магазина или обратитесь в поддержку.' : billingMessage(error) });
+    }
   }, []);
-
-  return (
-    <main className="page" aria-label="результат оплаты">
-      <div className="card">
-        {state.kind === 'waiting' ? (
-          <>
-            <h1 className="pro__title">Ждём подтверждения</h1>
-            <p className="pro__line">Банк подтверждает оплату. Обычно это занимает несколько секунд.</p>
-          </>
-        ) : null}
-        {state.kind === 'active' ? (
-          <>
-            <h1 className="pro__title">Подписка действует</h1>
-            <p className="pro__line">Оплачено до {new Date(state.until).toLocaleDateString('ru-RU')}.</p>
-            <p className="pro__cancel">Отменить можно в любой момент — оплаченный период доработает до конца.</p>
-            <a className="btn btn--primary btn--wide" href="/">
-              К съёмке
-            </a>
-          </>
-        ) : null}
-        {state.kind === 'failed' ? (
-          <>
-            <h1 className="pro__title">Пока без подписки</h1>
-            <p className="pro__line" role="alert">
-              {state.reason}
-            </p>
-            <a className="btn btn--wide" href="/pro">
-              Вернуться к Pro
-            </a>
-          </>
-        ) : null}
-      </div>
-    </main>
-  );
+  useEffect(() => { active.current = true; void refresh(); const stop = watchAccountRefresh(refresh, invalidate); return () => { active.current = false; epoch.current++; controller.current?.abort(); stop(); }; }, [refresh, invalidate]);
+  return <main className={styles.screen} aria-label="результат оплаты"><nav className={styles.nav}><a href="/">К камере</a><a href="/settings">Настройки</a></nav><div className={styles.card}>
+    <h1>Результат оплаты</h1>
+    {state.kind === 'waiting' ? <p role="status">Проверяем эту оплату. Подтверждение может прийти не сразу.</p> : null}
+    {state.kind === 'confirmed' ? <PurchaseStatus value={state.value} /> : null}
+    {state.kind === 'unconfirmed' ? <p role="alert">{state.reason}</p> : null}
+    <div className={styles.actions}><a className={styles.secondaryButton} href="/">К съёмке</a><a className={styles.secondaryButton} href="/support">Поддержка</a></div>
+    {state.kind === 'unconfirmed' ? <button className={styles.secondaryButton} type="button" onClick={() => void refresh()}>Проверить эту оплату ещё раз</button> : null}
+  </div></main>;
 }
