@@ -13,7 +13,8 @@
   "notes": {
     "complexity_field": "Закрытый набор пакетной схемы simple|medium|complex (тиры S|M|L). Тира XL в схеме нет: scan-pipeline записан complex, но по .claude/rules/complexity-router.md он XL (трогает деньги) и требует остановки на плане у владельца. Фактический тир изменения решает bash ../../scripts/complexity-router.sh по реальному диффу.",
     "experiment": "EXP-N4-001 (docs/development/telemetry/experiments/2026-09-12-n4-profile-ab.md): контролируемые пары — diary-and-streak и share-card-and-growth-events (обе medium). Остальные MVP-фичи чередуются по порядковому номеру: нечётный → плечо A (claude-opus-5), чётный → плечо B (claude-sonnet-5).",
-    "state": "Реализация не начиналась: кода, миграций, package.json монорепо не существует. Ни одна фича не done."
+    "state": "Реализация не начиналась: кода, миграций, package.json монорепо не существует. Ни одна фича не done.",
+    "release_20261209": "Новые done подтверждены выпуском; PWA/email остаются planned с явными блокерами. Исторические done не означают, что реальные платежи включены."
   },
   "features": [
     {
@@ -339,6 +340,197 @@
         "DEC-A-059",
         "DEC-A-061",
         "DEC-A-062"
+      ]
+    },
+    {
+      "id": "diary-dark-theme",
+      "number": 12,
+      "name": "Дневник: тёмное оформление и фотографии блюд",
+      "description": "Опубликовано2026-12-09. Защищённые превью, реальные числа, явные действия, стабильные даты. p-replicator/OpenSpec и независимое ревью завершены; production smoke Chromium/WebKit прошёл. Подробности и границы доказанного — docs/operations/diary-dark-theme-release-2026-12-09.md.",
+      "priority": "high",
+      "status": "done",
+      "complexity": "medium",
+      "blockers": [],
+      "depends_on": [
+        "diary-and-streak"
+      ],
+      "source_ids": [
+        "FR-diary-dark-theme-1",
+        "FR-diary-dark-theme-2",
+        "FR-diary-dark-theme-3",
+        "FR-diary-dark-theme-4",
+        "FR-diary-dark-theme-5",
+        "FR-diary-dark-theme-6"
+      ],
+      "expected_files": [
+        "apps/web/app/diary/page.tsx",
+        "apps/web/app/diary/day-view.tsx",
+        "apps/web/app/diary/diary-request.ts",
+        "apps/web/app/globals.css",
+        "apps/api/src/diary/get-diary-day.ts",
+        "apps/api/src/routes/diary.ts",
+        "tests/unit/diary-day-view.test.tsx",
+        "tests/integration/diary-photo-metadata.test.ts",
+        "tests/concurrency/get-diary-day-consistency.test.ts",
+        "scripts/qa/diary-dark-theme.mjs",
+        "scripts/qa/diary-calendar-regression.mjs"
+      ],
+      "files": [
+        "apps/web/app/diary/page.tsx",
+        "apps/web/app/diary/day-view.tsx",
+        "apps/web/app/diary/diary-request.ts",
+        "apps/web/app/globals.css",
+        "apps/api/src/diary/get-diary-day.ts",
+        "apps/api/src/routes/diary.ts",
+        "tests/unit/diary-day-view.test.tsx",
+        "tests/integration/diary-photo-metadata.test.ts",
+        "tests/concurrency/get-diary-day-consistency.test.ts",
+        "scripts/qa/diary-dark-theme.mjs",
+        "scripts/qa/diary-calendar-regression.mjs"
+      ]
+    },
+    {
+      "id": "lifetime-free-trial",
+      "number": 13,
+      "name": "Десять бесплатных попыток за всё время и переход к подписке",
+      "description": "Опубликовано2026-12-09 по указанию владельца: общий бюджет10Free-попыток без суточного пополнения для известных связанных сессий; Pro100/сутки сохранён. Исторический неизвестный остаток остаётся неизвестным; новые личности не fingerprinted. Настройки ведут на /pro. Реальные платежи остаются fake.",
+      "priority": "high",
+      "status": "done",
+      "complexity": "complex",
+      "blockers": [],
+      "depends_on": [
+        "pro-interest-and-limits-ui",
+        "consent-and-telegram-auth"
+      ],
+      "source_ids": [
+        "docs/operations/diary-dark-theme-release-2026-12-09.md"
+      ],
+      "expected_files": [
+        "apps/api/src/auth/link-session-to-account.ts",
+        "apps/api/src/correct/response.ts",
+        "apps/api/src/routes/account-delete.ts",
+        "apps/api/src/routes/auth-email.ts",
+        "apps/api/src/routes/auth-telegram-browser.ts",
+        "apps/api/src/routes/auth-telegram.ts",
+        "apps/api/src/routes/scans.ts",
+        "apps/recognizer/src/consent/erasure-job.ts",
+        "apps/recognizer/src/lease.ts",
+        "apps/recognizer/src/recognize/recognize-scan.ts",
+        "apps/recognizer/src/worker.ts",
+        "packages/db/migrations/017_lifetime_free_trial.sql",
+        "packages/db/src/free-trial.ts",
+        "packages/db/src/index.ts",
+        "packages/db/src/scan-quota.ts",
+        "packages/shared/src/index.ts",
+        "packages/shared/src/scan-quota.ts",
+        "tests/helpers/db.ts",
+        "tests/integration/lifetime-free-trial.test.ts",
+        "tests/integration/migrations.test.ts",
+        "tests/unit/match/composite-parts.test.ts",
+        "tests/unit/recognize/recognize-scan.test.ts",
+        "tests/unit/scans-cleanup.test.ts",
+        "apps/web/app/capture-upload.ts",
+        "apps/web/app/limit/quota-kind.ts",
+        "apps/web/app/limit/screen.tsx",
+        "apps/web/app/page.tsx",
+        "apps/web/app/pro/screen.tsx",
+        "apps/web/app/r/[code]/page.tsx",
+        "apps/web/app/result/result-screen.tsx",
+        "apps/web/app/result/retry-screen.tsx",
+        "apps/web/app/settings/page.tsx",
+        "tests/integration/limit-screen-free-path-first.test.tsx",
+        "tests/integration/pro-screen-honest.test.tsx",
+        "tests/unit/capture-upload.test.ts",
+        "tests/unit/limit-screen.test.tsx",
+        "tests/unit/quota-retry-presentation.test.tsx",
+        "tests/unit/subscription-navigation.test.tsx"
+      ],
+      "files": [
+        "apps/api/src/auth/link-session-to-account.ts",
+        "apps/api/src/correct/response.ts",
+        "apps/api/src/routes/account-delete.ts",
+        "apps/api/src/routes/auth-email.ts",
+        "apps/api/src/routes/auth-telegram-browser.ts",
+        "apps/api/src/routes/auth-telegram.ts",
+        "apps/api/src/routes/scans.ts",
+        "apps/recognizer/src/consent/erasure-job.ts",
+        "apps/recognizer/src/lease.ts",
+        "apps/recognizer/src/recognize/recognize-scan.ts",
+        "apps/recognizer/src/worker.ts",
+        "packages/db/migrations/017_lifetime_free_trial.sql",
+        "packages/db/src/free-trial.ts",
+        "packages/db/src/index.ts",
+        "packages/db/src/scan-quota.ts",
+        "packages/shared/src/index.ts",
+        "packages/shared/src/scan-quota.ts",
+        "tests/helpers/db.ts",
+        "tests/integration/lifetime-free-trial.test.ts",
+        "tests/integration/migrations.test.ts",
+        "tests/unit/match/composite-parts.test.ts",
+        "tests/unit/recognize/recognize-scan.test.ts",
+        "tests/unit/scans-cleanup.test.ts",
+        "apps/web/app/capture-upload.ts",
+        "apps/web/app/limit/quota-kind.ts",
+        "apps/web/app/limit/screen.tsx",
+        "apps/web/app/page.tsx",
+        "apps/web/app/pro/screen.tsx",
+        "apps/web/app/r/[code]/page.tsx",
+        "apps/web/app/result/result-screen.tsx",
+        "apps/web/app/result/retry-screen.tsx",
+        "apps/web/app/settings/page.tsx",
+        "tests/integration/limit-screen-free-path-first.test.tsx",
+        "tests/integration/pro-screen-honest.test.tsx",
+        "tests/unit/capture-upload.test.ts",
+        "tests/unit/limit-screen.test.tsx",
+        "tests/unit/quota-retry-presentation.test.tsx",
+        "tests/unit/subscription-navigation.test.tsx"
+      ]
+    },
+    {
+      "id": "pwa-install-and-reminders",
+      "number": 14,
+      "name": "PWA: иконка, установка и добровольные напоминания",
+      "description": "Запрошены бэклог, CJM и мокапы. Реальные Web Push, service worker и расписание ещё не реализованы. Время/частота — примеры до утверждения. Установка и анонимный путь не требуют регистрации.",
+      "priority": "medium",
+      "status": "planned",
+      "complexity": "complex",
+      "blockers": [
+        "Утвердить CJM, иконку и правила напоминаний; реализация отдельно не заказана",
+        "Проверить реальный iPhone и выбрать/проверить контур отправки"
+      ],
+      "depends_on": [
+        "diary-dark-theme",
+        "lifetime-free-trial"
+      ],
+      "source_ids": [
+        "docs/backlog/pwa-install-and-meal-reminders.md",
+        "docs/features/pwa-install-and-reminders/01_specification.md"
+      ],
+      "expected_files": [
+        "docs/mockups/pwa-2026-12-09/index.html",
+        "docs/features/pwa-install-and-reminders/05_completion.md"
+      ]
+    },
+    {
+      "id": "pwa-email-verification-resend",
+      "number": 15,
+      "name": "Подтверждённая почта в PWA через Resend",
+      "description": "Отдельная задача бэклога от2026-12-09. Email/password уже есть; подтверждение почты, одноразовые токены и Resend ещё не добавлены. Образец Clipmkr исследован. Установка не требует регистрации.",
+      "priority": "medium",
+      "status": "planned",
+      "complexity": "complex",
+      "blockers": [
+        "Согласовать переход подтверждения Safari↔PWA и правила старых неподтверждённых аккаунтов",
+        "Подготовить отправляющий домен и конфигурацию Resend; реальные письма пока не отправляются"
+      ],
+      "depends_on": [
+        "consent-and-telegram-auth"
+      ],
+      "source_ids": [
+        "docs/backlog/pwa-email-verification-resend.md"
+      ],
+      "expected_files": [
+        "docs/backlog/pwa-email-verification-resend.md"
       ]
     }
   ]
