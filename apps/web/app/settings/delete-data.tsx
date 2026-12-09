@@ -1,102 +1,70 @@
 'use client';
 
-// Экран «удалить мои данные» (FR-consent-and-telegram-auth-13, FR-consent-and-telegram-auth-8/9).
-//
-// ДВЕ раздельные кнопки с разным текстом объяснения — разные тексты не дают спутать
-// необратимое действие с обратимым (`RenderConsentAndAuthScreens` шаг 3).
-//
-// Правка по review-report.md RV-consent-and-telegram-auth-09: нажатие «Удалить всё» раньше
-// немедленно отправляло `confirm: true` без отдельного диалога — обязательного по
-// `04_refinement.md` → Security Hardening («UI обязан подтверждать действие отдельным
-// диалогом»). Теперь кнопка ТОЛЬКО открывает подтверждение с явной отменой; запрос уходит
-// исключительно по нажатию «Да, удалить»/«Да, отозвать» второго экрана.
+import { useEffect, useRef, useState } from 'react';
+import { SettingsDialog } from './settings-dialog';
+import { requestPrivacyAction, type AccountState, type PrivacyScope } from './settings-request';
+import styles from './settings.module.css';
 
-import { useState } from 'react';
-
-type Scope = 'withdraw_consent' | 'erase_all';
-
-async function requestAccountDelete(scope: Scope): Promise<boolean> {
-  const response = await fetch('/api/v1/account', {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ confirm: true, scope }),
-  });
-  return response.ok;
-}
-
-const CONFIRM_COPY: Readonly<Record<Scope, { readonly question: string; readonly confirmLabel: string }>> = {
-  withdraw_consent: {
-    question: 'Отозвать согласие? Ваши карточки закроются немедленно, дневник останется.',
-    confirmLabel: 'Да, отозвать согласие',
-  },
-  erase_all: {
-    question: 'Удалить аккаунт и все данные? Действие НЕОБРАТИМО — данные будут стёрты в течение 72 часов.',
-    confirmLabel: 'Да, удалить всё',
-  },
+const COPY: Readonly<Record<PrivacyScope, { readonly title: string; readonly consequence: string; readonly confirm: string }>> = {
+  withdraw_consent: { title: 'Отозвать согласие?', consequence: 'Ваши карточки закроются немедленно, дневник останется.', confirm: 'Да, отозвать согласие' },
+  erase_all: { title: 'Удалить аккаунт и данные?', consequence: 'Аккаунт и все данные будут стёрты в течение 72 часов. Действие необратимо.', confirm: 'Да, удалить всё' },
 };
 
-export function DeleteDataScreen() {
-  // `confirming` — экран подтверждения ОТКРЫТ, но запрос ещё НЕ отправлен (RV-09).
-  const [confirming, setConfirming] = useState<Scope | null>(null);
-  const [pending, setPending] = useState<Scope | null>(null);
-  const [result, setResult] = useState<string | null>(null);
-
-  const confirmed = (scope: Scope): void => {
-    setConfirming(null);
-    setPending(scope);
-    void requestAccountDelete(scope)
-      .then((ok) =>
-        setResult(
-          ok
-            ? scope === 'withdraw_consent'
-              ? 'Согласие отозвано, карточки закрыты.'
-              : 'Удаление запущено, данные будут стёрты в течение 72 часов.'
-            : 'Не удалось выполнить действие. Попробуйте ещё раз.',
-        ),
-      )
-      .catch(() => setResult('Не удалось выполнить действие. Попробуйте ещё раз.'))
-      .finally(() => setPending(null));
+export function DeleteDataScreen({ account, accountBusy, erasing, onSignIn, onRefresh, onErasing, onBusyChange }: {
+  readonly account: AccountState;
+  readonly accountBusy: boolean;
+  readonly erasing: boolean;
+  readonly onSignIn: () => void;
+  readonly onRefresh: () => Promise<void>;
+  readonly onErasing: () => void;
+  readonly onBusyChange: (busy: boolean) => void;
+}) {
+  const [confirming, setConfirming] = useState<PrivacyScope | null>(null);
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<{ readonly error: boolean; readonly text: string } | null>(null);
+  const inFlight = useRef(false);
+  const active = useRef(true);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const disclosure = useRef<HTMLElement>(null);
+  const authenticated = account.kind === 'ready' && account.me.authenticated;
+  const confirm = async (scope: PrivacyScope): Promise<void> => {
+    if (inFlight.current || !authenticated || accountBusy || erasing) return;
+    inFlight.current = true; setConfirming(null); setPending(true); setResult(null); onBusyChange(true);
+    try {
+      const outcome = await requestPrivacyAction(scope);
+      // Closing/navigating cannot cancel a sent DELETE, but its result must not affect a later screen.
+      if (!active.current) return;
+      if (outcome.kind === 'accepted') {
+        setResult({ error: false, text: scope === 'withdraw_consent' ? 'Согласие отозвано, карточки закрыты. Дневник останется.' : 'Удаление запущено, данные будут стёрты в течение 72 часов.' });
+        if (scope === 'erase_all') onErasing();
+      } else if (outcome.kind === 'already_erasing') {
+        setResult({ error: false, text: 'Удаление уже запущено. Данные будут стёрты в течение 72 часов.' }); onErasing();
+      } else {
+        setResult({ error: true, text: outcome.message });
+        if (outcome.kind === 'unauthenticated') void onRefresh();
+      }
+    } finally { inFlight.current = false; if (active.current) { setPending(false); onBusyChange(false); } }
   };
-
-  if (confirming !== null) {
-    const copy = CONFIRM_COPY[confirming];
-    return (
-      <main className="page delete__confirm">
-        <div className="card">
-          <p role="alertdialog">{copy.question}</p>
-        </div>
-        <div className="delete__confirm-actions">
-          <button type="button" className="btn btn--danger btn--wide" onClick={() => confirmed(confirming)}>
-            {copy.confirmLabel}
-          </button>
-          <button type="button" className="btn btn--ghost btn--wide" onClick={() => setConfirming(null)}>
-            Отмена
-          </button>
-        </div>
-      </main>
-    );
-  }
-
-  return (
-    <main className="settings__section">
-      <section className="card delete__section">
-        <p>Отозвать согласие: закроет ваши карточки сейчас, дневник останется.</p>
-        <button type="button" className="btn btn--ghost" disabled={pending !== null} onClick={() => setConfirming('withdraw_consent')}>
-          Отозвать согласие
-        </button>
-      </section>
-      <section className="card delete__section">
-        <p>Удалить всё: удалит аккаунт и все данные в течение 72 часов, действие необратимо.</p>
-        <button type="button" className="btn btn--danger" disabled={pending !== null} onClick={() => setConfirming('erase_all')}>
-          Удалить всё
-        </button>
-      </section>
-      {result !== null ? (
-        <p className="delete__result" role="status">
-          {result}
-        </p>
-      ) : null}
-    </main>
-  );
+  const copy = confirming ? COPY[confirming] : null;
+  return <section aria-label="Данные и приватность">
+    <details className={styles.privacy}>
+      <summary ref={disclosure}><span className={styles.icon} aria-hidden="true">♧</span><span className={styles.rowCopy}><strong>Данные и приватность</strong><small>Согласие и удаление</small></span><span className={styles.chevron} aria-hidden="true">›</span></summary>
+      {authenticated && !erasing ? <div className={styles.privacyActions}>
+        <button className={styles.row} type="button" disabled={pending || accountBusy} onClick={() => setConfirming('withdraw_consent')}><span className={styles.icon} aria-hidden="true">−</span><span className={styles.rowCopy}><strong>Отозвать согласие</strong><small>Карточки закроются немедленно, дневник останется.</small></span><span aria-hidden="true">›</span></button>
+        <button className={`${styles.row} ${styles.dangerText}`} type="button" disabled={pending || accountBusy} onClick={() => setConfirming('erase_all')}><span className={styles.icon} aria-hidden="true">×</span><span className={styles.rowCopy}><strong>Удалить аккаунт и данные</strong><small>Необратимо. Удаление в течение 72 часов.</small></span><span aria-hidden="true">›</span></button>
+      </div> : <div className={styles.privacyExplanation}>
+        <p>{erasing ? 'Удаление уже запущено. Дополнительные действия с аккаунтом недоступны.' : account.kind !== 'ready' ? 'Сначала нужно проверить вход в аккаунт. Действия с данными пока недоступны.' : 'Отзыв согласия и удаление аккаунта доступны после входа. Удаление данных анонимного дневника здесь недоступно.'}</p>
+        {!erasing && account.kind === 'ready' ? <button type="button" className={styles.secondary} disabled={accountBusy} onClick={onSignIn}>Войти в аккаунт</button> : null}
+      </div>}
+    </details>
+    {pending ? <p role="status" className={styles.notice}>Выполняем действие…</p> : null}
+    {result ? <p role={result.error ? 'alert' : 'status'} className={result.error ? styles.error : styles.notice}>{result.text}</p> : null}
+    <SettingsDialog open={confirming !== null} title={copy?.title ?? 'Подтверждение действия'} onDismiss={() => setConfirming(null)} fallbackFocus={() => disclosure.current}>
+      <p>{copy?.consequence}</p>
+      <div className={styles.dialogActions}>
+        <button data-dialog-initial type="button" className={styles.secondary} onClick={() => setConfirming(null)}>Отмена</button>
+        <button type="button" className={styles.danger} onClick={() => { if (confirming) void confirm(confirming); }}>{copy?.confirm}</button>
+      </div>
+    </SettingsDialog>
+  </section>;
 }

@@ -12,10 +12,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-it('settings exposes subscription before account status has loaded, without asking for payment', async () => {
+it('settings keeps subscription available while account status loads, without asking for payment', async () => {
   const html = renderToStaticMarkup(await SettingsPage());
-  expect(html).toContain('href="/pro">Подписка</a>');
-  expect(html.indexOf('href="/pro"')).toBeLessThan(html.indexOf('Проверяем вход…'));
-  expect(html).toContain('Бесплатный лимит и условия Pro.');
+  expect(html.match(/href="\/pro"/g)).toHaveLength(1);
+  expect(html).toMatch(/href="\/pro"[^>]*>[\s\S]*?Подписка/);
+  expect(html).toContain('Проверяем вход…');
+  expect(html).toContain('Бесплатный доступ и Pro');
   expect(html).not.toContain('1000 ₽');
 });

@@ -1,20 +1,142 @@
 'use client';
 
-import { useState } from 'react';
-import type { Me } from '../auth/auth-request';
-import { EmailAuth } from './email-auth';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LOGIN_URL, REGISTER_URL, submitCredentials, type Me } from '../auth/auth-request';
+import { DeleteDataScreen } from './delete-data';
+import { EmailCredentialsForm, type AuthMode } from './email-auth';
 import { TelegramLoginButton } from './telegram-login-button';
+import { SettingsDialog } from './settings-dialog';
+import { cabinetLabel, createSettingsAccountLoader, credentialSuccessMessage, logoutSettingsAccount, type AccountState } from './settings-request';
+import styles from './settings.module.css';
 
-/** Both login methods share the account status already fetched by EmailAuth. */
+type Notice = { readonly kind: 'ok' | 'error'; readonly text: string };
+
 export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: string; readonly nonce?: string }) {
-  const [me, setMe] = useState<Me | null>(null);
-  return <>
-    <div className="settings__section"><EmailAuth onChange={setMe} /></div>
-    {me?.authenticated ? <div className="settings__section">
-      <a className="btn btn--primary btn--wide" href="/">Продолжить в приложении</a>
-      <a className="btn btn--ghost btn--wide" href="/diary">Открыть дневник</a>
-    </div> : me !== null ? <div className="settings__section">
-      <TelegramLoginButton botDeepLink={botDeepLink} nonce={nonce} />
-    </div> : null}
-  </>;
+  const [account, setAccount] = useState<AccountState>({ kind: 'loading' });
+  const [authOpen, setAuthOpen] = useState(false);
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [credentialPhase, setCredentialPhase] = useState<'idle' | 'pending' | 'accepted'>('idle');
+  const [acceptedMessage, setAcceptedMessage] = useState<string | null>(null);
+  const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutAccepted, setLogoutAccepted] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const [privacyPending, setPrivacyPending] = useState(false);
+  const privacyBusy = useRef(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const active = useRef(true);
+  const reader = useRef<ReturnType<typeof createSettingsAccountLoader> | null>(null);
+  if (!reader.current) reader.current = createSettingsAccountLoader(setAccount);
+  const mutation = useRef(false);
+  const focusAfterLogout = useRef(false);
+  const camera = useRef<HTMLAnchorElement>(null);
+  const login = useRef<HTMLButtonElement>(null);
+
+  const invalidateRead = useCallback(() => reader.current?.invalidate(), []);
+  const refresh = useCallback(async (): Promise<void> => { if (active.current) await reader.current?.refresh(); }, []);
+  const privacyBusyChanged = useCallback((busy: boolean): void => { privacyBusy.current = busy; setPrivacyPending(busy); }, []);
+  useEffect(() => {
+    active.current = true; void refresh();
+    return () => { active.current = false; invalidateRead(); };
+  }, [refresh, invalidateRead]);
+
+  const closeAuth = useCallback(() => { setAuthOpen(false); setPassword(''); }, []);
+  useEffect(() => {
+    if (account.kind !== 'ready') return;
+    if (credentialPhase === 'accepted') {
+      setCredentialPhase('idle'); setAcceptedMessage(null);
+      if (account.me.authenticated) {
+        setNotice({ kind: 'ok', text: acceptedMessage ?? 'Вы вошли.' }); closeAuth();
+      } else {
+        // A confirmed guest is different from an unavailable read: allow a fresh explicit login.
+        setMode('login'); setPassword('');
+        setNotice({ kind: 'error', text: 'Вход не подтверждён. Войдите ещё раз.' });
+      }
+    }
+    if (logoutAccepted) {
+      setLogoutAccepted(false);
+      setNotice(account.me.authenticated
+        ? { kind: 'error', text: 'Не удалось подтвердить выход. Попробуйте выйти ещё раз.' }
+        : { kind: 'ok', text: 'Вы вышли на этом устройстве.' });
+      if (!account.me.authenticated) focusAfterLogout.current = true;
+    }
+  }, [account, credentialPhase, acceptedMessage, logoutAccepted, closeAuth]);
+
+  const submit = async (): Promise<void> => {
+    if (mutation.current || privacyBusy.current || credentialPhase !== 'idle') return;
+    mutation.current = true; invalidateRead(); setCredentialPhase('pending'); setNotice(null);
+    try {
+      const outcome = await submitCredentials(mode === 'login' ? LOGIN_URL : REGISTER_URL, email, password);
+      if (!active.current) return;
+      const message = credentialSuccessMessage(outcome, mode);
+      if (message !== null) {
+        setPassword(''); setAcceptedMessage(message); setCredentialPhase('accepted');
+        await refresh();
+      } else {
+        setCredentialPhase('idle');
+        setNotice({ kind: 'error', text: outcome.kind === 'rejected' ? outcome.message : 'Не удалось подтвердить вход. Проверьте аккаунт и попробуйте ещё раз.' });
+      }
+    } catch {
+      if (active.current) { setCredentialPhase('idle'); setNotice({ kind: 'error', text: 'Не удалось завершить вход. Попробуйте ещё раз.' }); }
+    } finally { mutation.current = false; }
+  };
+  const signOut = async (): Promise<void> => {
+    if (mutation.current || privacyBusy.current) return;
+    mutation.current = true; invalidateRead(); setLogoutPending(true); setNotice(null);
+    try {
+      await logoutSettingsAccount();
+      if (!active.current) return;
+      setLogoutAccepted(true); await refresh();
+    } catch {
+      if (active.current) setNotice({ kind: 'error', text: 'Не удалось выйти. Проверьте соединение и попробуйте ещё раз.' });
+    } finally { mutation.current = false; if (active.current) setLogoutPending(false); }
+  };
+  const me: Me | undefined = account.kind === 'ready' ? account.me : undefined;
+  const accountBusy = credentialPhase !== 'idle' || logoutPending || logoutAccepted || privacyPending;
+  useEffect(() => {
+    if (focusAfterLogout.current && !accountBusy && account.kind === 'ready' && !account.me.authenticated) {
+      login.current?.focus(); focusAfterLogout.current = false;
+    }
+  }, [account, accountBusy]);
+  const acceptedNotice: Notice | null = credentialPhase === 'accepted' ? {
+    kind: account.kind === 'loading' ? 'ok' : 'error',
+    text: account.kind === 'loading' ? 'Вход выполнен. Обновляем аккаунт…' : account.kind === 'ready' ? 'Вход не подтверждён. Войдите ещё раз.' : 'Вход выполнен, но не удалось обновить аккаунт. Повторите проверку входа.',
+  } : null;
+  const visibleNotice = acceptedNotice ?? notice;
+  const openAuth = (): void => { if (privacyBusy.current) return; setMode('login'); setAuthOpen(true); setNotice(null); };
+
+  return <main className={styles.screen}>
+    <header className={styles.header}>
+      <a className={styles.brand} href="/" ref={camera}><span className={styles.plate} aria-hidden="true" /><span><strong>Тарелка</strong><small>К камере</small></span></a>
+      <a className={styles.diary} href="/diary">Дневник <span aria-hidden="true">↗</span></a>
+    </header>
+    <div className={styles.heading}><h1>Настройки</h1><p>Аккаунт, подписка и ваши данные.</p></div>
+    <section className={styles.account} aria-label="Аккаунт" aria-busy={account.kind === 'loading'}>
+      <span className={styles.avatar} aria-hidden="true">{me?.authenticated ? me.email ? '@' : '↗' : '◎'}</span>
+      <div className={styles.accountCopy}>
+        <strong>{erasing ? 'Удаление аккаунта запущено' : account.kind === 'loading' ? 'Проверяем вход…' : account.kind === 'error' ? 'Не удалось проверить вход' : me?.authenticated ? me.email ?? 'Вход через Telegram' : 'Войдите в аккаунт'}</strong>
+        <small>{erasing ? 'Данные будут стёрты в течение 72 часов' : me?.authenticated ? `${me.email ? 'Вход по почте' : 'На этом устройстве'}${me.owner ? ' · владелец' : ''}${me.partner ? ' · партнёр' : ''}` : account.kind === 'error' ? account.message : 'Для подписки и кабинета'}</small>
+      </div>
+      {!erasing && account.kind === 'ready' ? me?.authenticated
+        ? <button type="button" className={styles.smallAction} disabled={accountBusy} aria-label="Выйти на этом устройстве" onClick={() => void signOut()}>{logoutPending ? 'Выходим…' : 'Выйти'}</button>
+        : <button type="button" className={styles.primary} ref={login} onClick={openAuth} disabled={accountBusy}>Войти</button>
+        : null}
+    </section>
+    {/* Future verified-email panel belongs here, driven by authoritative account state + refresh. */}
+    {account.kind === 'error' ? <div className={styles.accountError}><p role="alert">{account.message}</p><button className={styles.secondary} type="button" onClick={() => void refresh()}>Повторить</button></div> : null}
+    {!authOpen && visibleNotice ? <p className={visibleNotice.kind === 'error' ? styles.error : styles.notice} role={visibleNotice.kind === 'error' ? 'alert' : 'status'}>{visibleNotice.text}</p> : null}
+    {!authOpen && credentialPhase === 'accepted' && account.kind === 'ready' && !account.me.authenticated ? <button className={styles.secondary} type="button" onClick={() => void refresh()}>Обновить аккаунт</button> : null}
+    <nav className={styles.group} aria-label="Разделы настроек">
+      <a className={styles.row} href="/pro"><span className={styles.icon} aria-hidden="true">◉</span><span className={styles.rowCopy}><strong>Подписка</strong><small>Бесплатный доступ и Pro</small></span><span aria-hidden="true">›</span></a>
+      <a className={styles.row} href="/support"><span className={styles.icon} aria-hidden="true">?</span><span className={styles.rowCopy}><strong>Поддержка</strong><small>Помощь команды Тарелки</small></span><span aria-hidden="true">›</span></a>
+      <a className={styles.row} href="/cabinet"><span className={styles.icon} aria-hidden="true">▦</span><span className={styles.rowCopy}><strong>{cabinetLabel(me)}</strong><small>{me?.authenticated && (me.owner || me.partner) ? 'Ваш кабинет и отчёты' : 'Как стать партнёром'}</small></span><span aria-hidden="true">›</span></a>
+    </nav>
+    <DeleteDataScreen account={account} accountBusy={accountBusy} erasing={erasing} onSignIn={openAuth} onRefresh={refresh} onBusyChange={privacyBusyChanged} onErasing={() => { if (active.current) { setErasing(true); void refresh(); } }} />
+    <SettingsDialog open={authOpen} title={mode === 'register' ? 'Создать аккаунт' : 'Вход в аккаунт'} onDismiss={closeAuth} fallbackFocus={() => login.current ?? camera.current}>
+      <EmailCredentialsForm mode={mode} email={email} password={password} onMode={setMode} onEmail={setEmail} onPassword={setPassword} pending={credentialPhase === 'pending' || (credentialPhase === 'accepted' && account.kind === 'loading')} accepted={credentialPhase === 'accepted'} notice={visibleNotice} onSubmit={() => void submit()} onRefresh={() => void refresh()} />
+      {authOpen && credentialPhase === 'idle' ? <div className={styles.telegram}><p className={styles.separator}>или</p><TelegramLoginButton botDeepLink={botDeepLink} nonce={nonce} /></div> : null}
+      <p className={styles.help}>Аккаунт нужен для подписки и кабинета. Снимать и вести дневник можно и без него.</p>
+    </SettingsDialog>
+  </main>;
 }
