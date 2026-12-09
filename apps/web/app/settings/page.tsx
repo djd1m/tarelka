@@ -18,8 +18,7 @@ export const dynamic = 'force-dynamic';
 export default async function SettingsPage() {
   const config = loadWebConfig();
   const nonce = (await headers()).get('x-nonce') ?? undefined;
-  // Сам вход выполняется корневым `TelegramAutoLogin` (`layout.tsx`), не здесь
-  // (RV-consent-and-telegram-auth-06, третий обзор) — эта кнопка только отображает статус.
+  // Mini App uses TelegramAutoLogin; ordinary browsers use the explicit Widget button.
   return (
     <main className="page">
       <h1>Настройки</h1>

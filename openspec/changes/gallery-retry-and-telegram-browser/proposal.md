@@ -9,4 +9,4 @@ Acceptance: real signed-profile tests reject bad signatures, stale/future auth d
 
 Transport decision (2026-12-09): a real Chromium popup using the new telegram-login.js SDK returned `origin required` from Telegram's authorization service. The official telegram-widget.js?22 supplied the origin and opened the correct site's/bot's Russian login form. Use the working documented Widget HMAC protocol, separately from Mini App initData; do not infer end-to-end authorization from mocked SDK callbacks. BotFather origin registration was accepted in the live popup. Actual account approval requires the user's Telegram session.
 
-Official protocol: https://core.telegram.org/widgets/login-legacy . Browser scripts use the existing CSP nonce; no iframe or cross-origin fetch permission is added.
+Official protocol: https://core.telegram.org/widgets/login-legacy . Browser scripts use the existing CSP nonce; no iframe permission is added. Only /settings allows the fixed https://oauth.telegram.org/auth/get endpoint for the official Widget's popup-close result check; capture/result pages keep same-origin-only connections.

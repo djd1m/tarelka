@@ -3,4 +3,4 @@
 - [x] Add browser Telegram SDK, signed Widget verification, session-bound one-use nonce and shared login transaction.
 - [x] Verify cryptography, replay, erasure and concurrent lock ordering on isolated PostgreSQL.
 - [x] Verify mobile gallery and desktop popup/retry browser behavior.
-- [ ] Review, publish and check live endpoints; document any remaining BotFather/user-approval step.
+- [x] Review, publish and check live endpoints; document any remaining BotFather/user-approval step.

@@ -19,7 +19,10 @@ export function middleware(request: NextRequest): NextResponse {
     "style-src 'self' 'unsafe-inline'", // стили Next инлайновые и nonce не поддерживают
     "img-src 'self' blob: data:",
     "media-src 'self' blob:", // поток камеры отдаётся как blob:
-    "connect-src 'self'", // наружу фронт не ходит: у него нет ни одного чужого адреса
+    // Widget checks the result via this fixed endpoint when its popup closes.
+    request.nextUrl.pathname === '/settings'
+      ? "connect-src 'self' https://oauth.telegram.org/auth/get"
+      : "connect-src 'self'",
     "font-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
