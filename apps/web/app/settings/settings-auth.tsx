@@ -53,6 +53,7 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
   const closeAuth = useCallback(() => { setAuthOpen(false); setPassword(''); }, []);
   useEffect(() => {
     if (account.kind !== 'ready') return;
+    if (account.me.session_reset_required) { closeAuth(); setVerificationPending(false); setRetryAt(0); }
     const previous = lastActor.current;
     if (previous && (previous.authenticated !== account.me.authenticated || previous.email !== account.me.email)
       && !mutation.current && credentialPhase !== 'accepted' && !logoutAccepted) setNotice(null);
@@ -68,11 +69,12 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
       }
     }
     if (logoutAccepted) {
+      const loggedOut = !account.me.authenticated && account.me.session_reset_required !== true;
       setLogoutAccepted(false);
-      setNotice(account.me.authenticated
+      setNotice(!loggedOut
         ? { kind: 'error', text: 'Не удалось подтвердить выход. Попробуйте выйти ещё раз.' }
         : { kind: 'ok', text: afterEraseLogout.current ? 'Вы продолжаете без аккаунта. Удаление прежних данных продолжается в течение 72 часов.' : 'Вы вышли на этом устройстве.' });
-      if (!account.me.authenticated) { setErasing(false); focusAfterLogout.current = true; }
+      if (loggedOut) { setErasing(false); focusAfterLogout.current = true; }
     }
   }, [account, credentialPhase, acceptedMessage, acceptedEmail, logoutAccepted, closeAuth]);
 
@@ -108,12 +110,12 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
     afterEraseLogout.current = erasing;
     mutation.current = true; invalidateRead(); setLogoutPending(true); setNotice(null);
     try {
-      const erasureRecovery = erasing;
+      const erasureRecovery = erasing || (account.kind === 'ready' && account.me.session_reset_required === true);
       if (!erasureRecovery) notifyAuthStateChanged();
       try { await logoutSettingsAccount(); } finally { if (!erasureRecovery) notifyAuthStateChanged(); }
       if (erasureRecovery) {
         const current = await readSettingsAccount();
-        if (current.authenticated) throw new Error('guest state not confirmed');
+        if (current.authenticated || current.session_reset_required) throw new Error('guest state not confirmed');
         notifyAuthStateChanged();
       }
       if (!active.current) return;
@@ -123,9 +125,10 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
     } finally { mutation.current = false; if (active.current) setLogoutPending(false); }
   };
   const me: Me | undefined = account.kind === 'ready' ? account.me : undefined;
+  const recoveryRequired = erasing || me?.session_reset_required === true;
   const accountBusy = credentialPhase !== 'idle' || logoutPending || logoutAccepted || privacyPending;
   useEffect(() => {
-    if (focusAfterLogout.current && !accountBusy && account.kind === 'ready' && !account.me.authenticated) {
+    if (focusAfterLogout.current && !accountBusy && account.kind === 'ready' && !account.me.authenticated && !account.me.session_reset_required) {
       login.current?.focus(); focusAfterLogout.current = false;
     }
   }, [account, accountBusy]);
@@ -134,7 +137,7 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
     text: account.kind === 'loading' ? 'Вход выполнен. Обновляем аккаунт…' : account.kind === 'ready' ? 'Вход не подтверждён. Войдите ещё раз.' : 'Вход выполнен, но не удалось обновить аккаунт. Повторите проверку входа.',
   } : null;
   const visibleNotice = acceptedNotice ?? notice;
-  const openAuth = (): void => { if (privacyBusy.current) return; setMode(verificationPending ? 'register' : 'login'); setAuthOpen(true); setNotice(null); };
+  const openAuth = (): void => { if (privacyBusy.current || recoveryRequired) return; setMode(verificationPending ? 'register' : 'login'); setAuthOpen(true); setNotice(null); };
 
   return <main className={styles.screen}>
     <header className={styles.header}>
@@ -145,16 +148,16 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
     <section className={styles.account} aria-label="Аккаунт" aria-busy={account.kind === 'loading'}>
       <span className={styles.avatar} aria-hidden="true">{me?.authenticated ? me.email ? '@' : '↗' : '◎'}</span>
       <div className={styles.accountCopy}>
-        <strong>{erasing ? 'Удаление аккаунта запущено' : account.kind === 'loading' ? 'Проверяем вход…' : account.kind === 'error' ? 'Не удалось проверить вход' : me?.authenticated ? me.email ?? 'Вход через Telegram' : 'Войдите в аккаунт'}</strong>
-        <small>{erasing ? 'Данные будут стёрты в течение 72 часов' : me?.authenticated ? `${me.email ? 'Вход по почте' : 'На этом устройстве'}${me.owner ? ' · владелец' : ''}${me.partner ? ' · партнёр' : ''}` : account.kind === 'error' ? account.message : 'Для подписки и кабинета'}</small>
+        <strong>{erasing ? 'Удаление аккаунта запущено' : recoveryRequired ? 'Прежний аккаунт недоступен' : account.kind === 'loading' ? 'Проверяем вход…' : account.kind === 'error' ? 'Не удалось проверить вход' : me?.authenticated ? me.email ?? 'Вход через Telegram' : 'Войдите в аккаунт'}</strong>
+        <small>{erasing ? 'Данные будут стёрты в течение 72 часов' : recoveryRequired ? 'Продолжите без прежнего аккаунта' : me?.authenticated ? `${me.email ? 'Вход по почте' : 'На этом устройстве'}${me.owner ? ' · владелец' : ''}${me.partner ? ' · партнёр' : ''}` : account.kind === 'error' ? account.message : 'Для подписки и кабинета'}</small>
       </div>
-      {!erasing && account.kind === 'ready' ? me?.authenticated
+      {!recoveryRequired && account.kind === 'ready' ? me?.authenticated
         ? <button type="button" className={styles.smallAction} disabled={accountBusy} aria-label="Выйти на этом устройстве" onClick={() => void signOut()}>{logoutPending ? 'Выходим…' : 'Выйти'}</button>
         : <button type="button" className={styles.primary} ref={login} onClick={openAuth} disabled={accountBusy}>Войти</button>
         : null}
     </section>
-    {me?.authenticated && !erasing ? <EmailVerification key={me.email ?? 'telegram'} me={me} onRefresh={refresh} disabled={accountBusy} /> : null}
-    {erasing ? <section className={styles.verification}><p>Удаление прежнего аккаунта продолжается в течение 72 часов. Можно выйти на этом устройстве и продолжить анонимно.</p><button className={styles.secondary} type="button" disabled={accountBusy} onClick={() => void signOut()}>{logoutPending ? 'Выходим…' : 'Продолжить без аккаунта'}</button></section> : null}
+    {me?.authenticated && !recoveryRequired ? <EmailVerification key={me.email ?? 'telegram'} me={me} onRefresh={refresh} disabled={accountBusy} /> : null}
+    {recoveryRequired ? <section className={styles.verification}><p>{erasing ? 'Удаление прежнего аккаунта продолжается в течение 72 часов. Можно выйти на этом устройстве и продолжить анонимно.' : 'Можно продолжить без прежнего аккаунта. Это не отменяет удаление его данных.'}</p><button className={styles.secondary} type="button" disabled={accountBusy} onClick={() => void signOut()}>{logoutPending ? 'Выходим…' : 'Продолжить без аккаунта'}</button></section> : null}
     {account.kind === 'error' ? <div className={styles.accountError}><p role="alert">{account.message}</p><button className={styles.secondary} type="button" onClick={() => void refresh()}>Повторить</button></div> : null}
     {!authOpen && visibleNotice ? <p className={visibleNotice.kind === 'error' ? styles.error : styles.notice} role={visibleNotice.kind === 'error' ? 'alert' : 'status'}>{visibleNotice.text}</p> : null}
     {!authOpen && credentialPhase === 'accepted' && account.kind === 'ready' && !account.me.authenticated ? <button className={styles.secondary} type="button" onClick={() => void refresh()}>Обновить аккаунт</button> : null}
@@ -163,7 +166,7 @@ export function SettingsAuth({ botDeepLink, nonce }: { readonly botDeepLink: str
       <a className={styles.row} href="/support"><span className={styles.icon} aria-hidden="true">?</span><span className={styles.rowCopy}><strong>Поддержка</strong><small>Помощь команды Тарелки</small></span><span aria-hidden="true">›</span></a>
       <a className={styles.row} href="/cabinet"><span className={styles.icon} aria-hidden="true">▦</span><span className={styles.rowCopy}><strong>{cabinetLabel(me)}</strong><small>{me?.authenticated && (me.owner || me.partner) ? 'Ваш кабинет и отчёты' : 'Как стать партнёром'}</small></span><span aria-hidden="true">›</span></a>
     </nav>
-    <DeleteDataScreen account={account} accountBusy={accountBusy} erasing={erasing} onSignIn={openAuth} onRefresh={refresh} onBusyChange={privacyBusyChanged} onErasing={() => { if (active.current) { setErasing(true); void refresh(); } }} />
+    <DeleteDataScreen account={account} accountBusy={accountBusy} erasing={recoveryRequired} onSignIn={openAuth} onRefresh={refresh} onBusyChange={privacyBusyChanged} onErasing={() => { if (active.current) { setErasing(true); void refresh(); } }} />
     <SettingsDialog open={authOpen} title={mode === 'register' ? 'Создать аккаунт' : 'Вход в аккаунт'} onDismiss={closeAuth} fallbackFocus={() => login.current ?? camera.current}>
       <EmailCredentialsForm mode={mode} email={email} password={password} onMode={setMode} onEmail={(value) => { setEmail(value); setVerificationPending(false); setRetryAt(0); }} onPassword={setPassword} verificationPending={verificationPending} registrationAvailable={me?.email_verification_available} retryAt={mode === 'register' ? retryAt : 0} pending={credentialPhase === 'pending' || (credentialPhase === 'accepted' && account.kind === 'loading')} accepted={credentialPhase === 'accepted'} notice={visibleNotice} onSubmit={() => void submit()} onRefresh={() => void refresh()} />
       {authOpen && credentialPhase === 'idle' ? <div className={styles.telegram}><p className={styles.separator}>или</p><TelegramLoginButton botDeepLink={botDeepLink} nonce={nonce} /></div> : null}

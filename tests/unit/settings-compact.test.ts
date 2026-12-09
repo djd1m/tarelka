@@ -29,6 +29,16 @@ describe('settings authoritative account reads — SC03 / SC17', () => {
     const controller = new AbortController(); await readSettingsAccount(controller.signal);
     expect(request.mock.calls[0]?.[1].signal).toBe(controller.signal);
   });
+
+  it('distinguishes an inactive bound session from usable anonymous state and rejects forged recovery flags', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(json({ data: { authenticated: false, session_reset_required: true } }))
+      .mockResolvedValueOnce(json({ data: { authenticated: false } }))
+      .mockResolvedValueOnce(json({ data: { authenticated: false, session_reset_required: 'false' } })));
+    expect(await readSettingsAccount()).toEqual({ authenticated: false, session_reset_required: true });
+    expect((await readSettingsAccount()).session_reset_required).toBeUndefined();
+    await expect(readSettingsAccount()).rejects.toThrow();
+  });
 });
 
 describe('one role-aware cabinet path — SC02', () => {

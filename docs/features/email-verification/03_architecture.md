@@ -215,3 +215,19 @@ confirmation-screen, confirmation-path, account-refresh, Pages document/SSR rout
 form/controller. Backend contracts, migrations, token/session authority and frozen spec remain unchanged.
 Full combined review, sending-domain activation, actual mailbox delivery and physical iPhone remain
 separate evidence; HTML/script ordering and browser fixtures are recorded in the FRONTEND receipt.
+
+## EV-FR-1 — persisted inactive-session recovery
+
+Independent final browser review found that reloading Settings after accepted erasure loses its
+local erasing flag. Existing `auth/me` returned guest while the retained session still referenced
+an inactive account, so scans correctly refused `account_erasing` and no logout control appeared.
+The additive optional `session_reset_required: true` is returned only for that inactive binding.
+It reveals no account ID/email/status and neither detaches the session nor grants anonymous access.
+Normal guest responses remain compatible. The shared reader validates the optional boolean.
+
+Settings and invitation show a generic explicit “Продолжить без аккаунта” recovery action for this
+flag. Checked logout plus a fresh successful `me` must establish both `authenticated:false` and no
+reset flag before claiming usable anonymous state. A failed read or still-flagged response keeps
+recovery/retry available. No status is inferred as a new 72-hour promise; only the current accepted
+erasure action retains its existing 72-hour feedback. Logout leaves erasure and lifetime usage intact.
+No migration, registration proof, auth mutation, quota or implicit account merge is added.

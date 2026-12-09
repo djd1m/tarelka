@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LOGIN_URL, REGISTER_URL, submitCredentials, type Me } from '../auth/auth-request';
 import { watchAccountRefresh } from '../auth/account-refresh';
 import { notifyAuthStateChanged } from '../auth/auth-lifecycle';
-import { credentialSuccessMessage, createSettingsAccountLoader, logoutSettingsAccount, type AccountState } from './settings-request';
+import { credentialSuccessMessage, createSettingsAccountLoader, logoutSettingsAccount, readSettingsAccount, type AccountState } from './settings-request';
 import { EmailVerification } from './email-verification';
 import { LegalLinks } from '../legal/legal-links';
 import styles from './settings.module.css';
@@ -91,14 +91,27 @@ export function EmailAuth({ onChange }: { readonly onChange?: (me: Me) => void }
       }else{setPassword('');setNotice({kind:'ok',text:credentialSuccessMessage(outcome,mode)??'Проверяем вход…'});await refresh();}
     }finally{busy.current=false;if(active.current)setPending(false);}
   };
+  const signOut=async()=>{
+    if(busy.current)return;busy.current=true;setPending(true);setNotice(null);notifyAuthStateChanged();
+    try{
+      await logoutSettingsAccount();
+      const current=await readSettingsAccount();
+      if(current.authenticated||current.session_reset_required)throw new Error('guest state not confirmed');
+      await refresh();setNotice({kind:'ok',text:'Вы вышли на этом устройстве.'});
+    }catch{if(active.current)setNotice({kind:'error',text:'Не удалось выйти. Попробуйте ещё раз.'});}
+    finally{notifyAuthStateChanged();busy.current=false;if(active.current)setPending(false);}
+  };
   if(account.kind==='loading')return <p className="muted">Проверяем вход…</p>;
   if(account.kind==='error')return <section className="card"><p role="alert">{account.message}</p><button className="btn btn--ghost" onClick={()=>void refresh()}>Повторить проверку входа</button></section>;
   const me=account.me;
+  if(me.session_reset_required)return <section className="card"><p>Прежний аккаунт недоступен. Можно продолжить без него; это не отменяет удаление его данных.</p>
+    <button className="btn btn--ghost btn--wide" disabled={pending} onClick={()=>void signOut()}>Продолжить без аккаунта</button>
+    {notice?<p role={notice.kind==='error'?'alert':'status'}>{notice.text}</p>:null}</section>;
   if(me.authenticated)return <section className="card">
     <p>Вы вошли как <strong>{me.email??'аккаунт Telegram'}</strong>{me.partner?' · партнёр':''}{me.owner?' · владелец':''}</p>
     <EmailVerification me={me} onRefresh={refresh} disabled={pending}/>
     {me.partner||me.owner?<a className="btn btn--primary btn--wide" href="/cabinet">Открыть кабинет</a>:null}
-    <button className="btn btn--ghost btn--wide" disabled={pending} onClick={()=>{if(busy.current)return;busy.current=true;setPending(true);notifyAuthStateChanged();void logoutSettingsAccount().then(refresh).catch(()=>setNotice({kind:'error',text:'Не удалось выйти. Попробуйте ещё раз.'})).finally(()=>{notifyAuthStateChanged();busy.current=false;setPending(false);});}}>Выйти на этом устройстве</button>
+    <button className="btn btn--ghost btn--wide" disabled={pending} onClick={()=>void signOut()}>Выйти на этом устройстве</button>
     {notice?<p role={notice.kind==='error'?'alert':'status'}>{notice.text}</p>:null}
   </section>;
   return <section className="card"><EmailCredentialsForm mode={mode} email={email} password={password} pending={pending} accepted={false} notice={notice}

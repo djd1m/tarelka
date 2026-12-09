@@ -108,7 +108,8 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
     try {
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(200).send(ok({ authenticated: false, email_verification_available: deps.mailAvailable }));
-    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(200).send(ok({ authenticated: false, email_verification_available: deps.mailAvailable }));
+    // An inactive binding is not a usable anonymous session. Expose recovery, never identity/status.
+    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(200).send(ok({ authenticated: false, session_reset_required: true, email_verification_available: deps.mailAvailable }));
     const freeTrial = await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); return trialView(await ensureTrialBudget(db, session.deviceSessionId)); });
     if (session.accountId === null) return reply.code(200).send(ok({ authenticated: false, free_trial: freeTrial, email_verification_available: deps.mailAvailable }));
     const account = await deps.pool.query<{ email: string | null; telegram_user_id: string | null; email_verified_at: Date | null }>(

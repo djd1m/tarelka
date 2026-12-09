@@ -69,7 +69,11 @@ export function ConfirmationScreen({registration}:{readonly registration:boolean
   };
   const signOut=async()=>{
     if(mutation.current)return;mutation.current=true;setBusy(true);
-    try{await logoutSettingsAccount();notifyAuthStateChanged();await refresh();setNotice('Вы вышли. Если исходная сессия была отозвана, запросите новое письмо.');}
+    try{
+      await logoutSettingsAccount();notifyAuthStateChanged();await refresh();
+      if(!currentMe.current||currentMe.current.authenticated||currentMe.current.session_reset_required){setNotice('Не удалось подтвердить выход. Повторите проверку входа.');return;}
+      setNotice('Вы вышли. Если исходная сессия была отозвана, запросите новое письмо.');
+    }
     catch{setNotice('Не удалось выйти. Попробуйте ещё раз.');}finally{mutation.current=false;setBusy(false);}
   };
   return <main className={styles.screen}>
@@ -77,6 +81,7 @@ export function ConfirmationScreen({registration}:{readonly registration:boolean
     {done?<><p role="status">{registration?'Аккаунт создан после подтверждения почты.':'Адрес подтверждён.'} В другой установленной PWA войдите в этот аккаунт обычным способом.</p><a className="btn btn--primary btn--wide" href="/settings">Продолжить в приложении</a></>
       : missing?<><p role="alert">Ссылка отсутствует или устарела. Снова откройте письмо. После обновления страницы ссылка не сохраняется.</p><a className="btn btn--ghost btn--wide" href="/settings">Войти и запросить новое письмо</a></>
       : me===null?<><p role="status">{notice||'Проверяем вход…'}</p><button className={styles.secondary} onClick={()=>void refresh()}>Повторить проверку</button></>
+      : me.session_reset_required?<><p>Прежний аккаунт недоступен. Можно продолжить без него; это не отменяет удаление его данных.</p><button className={styles.secondary} disabled={busy} onClick={()=>void signOut()}>Продолжить без аккаунта</button>{notice?<p role="alert">{notice}</p>:null}</>
       : !registration&&!me.authenticated?<><p>Войдите в тот же аккаунт, для которого запрашивали письмо. Ссылка сама по себе не выполняет вход.</p>
         <EmailCredentialsForm mode="login" loginOnly email={email} password={password} pending={busy} accepted={false} notice={notice?{kind:'error',text:notice}:null}
           onMode={()=>{}} onEmail={setEmail} onPassword={setPassword} onSubmit={()=>void login()} onRefresh={()=>void refresh()}/></>

@@ -56,3 +56,11 @@ notifications. Privacy callbacks invalidate local actor generations across auth 
 the sent DELETE lock; explicit checked logout after accepted erasure permits anonymous continuation
 and preserves the72-hour deletion notice. These are bounded recoveries of the existing contract;
 physical iPhone and live mailbox/domain activation remain unperformed.
+
+### Final-review inactive-binding recovery
+
+An unauthenticated `me` may include optional boolean `session_reset_required:true` when its cookie
+still binds an inactive account. Settings/invitation then retain explicit checked logout across reload;
+no account identifier/status or automatic detach is exposed. Anonymous recovery requires fresh `me`
+with `authenticated:false` and no reset flag, preserving erasure and lifetime budget. This closes the
+independently reproduced EV-FR-1 reload gap without changing email-proof or migration contracts.

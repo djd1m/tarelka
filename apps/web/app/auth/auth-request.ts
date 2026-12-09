@@ -15,6 +15,7 @@ export interface Me {
   readonly email?: string | null;
   readonly email_verified?: boolean;
   readonly email_verification_available?: boolean;
+  readonly session_reset_required?: boolean;
   readonly telegram_linked?: boolean;
   readonly tier?: string;
   readonly partner?: boolean;
@@ -27,7 +28,7 @@ export function accountEnvelope(body: unknown): Me {
   const row = data as Record<string, unknown>;
   if (row.email !== undefined && row.email !== null && typeof row.email !== 'string'
     || row.tier !== undefined && typeof row.tier !== 'string'
-    || ['owner','partner','telegram_linked','email_verified','email_verification_available'].some(key => row[key] !== undefined && typeof row[key] !== 'boolean')) throw new Error('Не удалось проверить вход.');
+    || ['owner','partner','telegram_linked','email_verified','email_verification_available','session_reset_required'].some(key => row[key] !== undefined && typeof row[key] !== 'boolean')) throw new Error('Не удалось проверить вход.');
   return data as Me;
 }
 export async function fetchMe(signal?: AbortSignal): Promise<Me> {

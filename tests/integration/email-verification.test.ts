@@ -39,6 +39,25 @@ async function counts(){return (await pool.query(`SELECT (SELECT count(*) FROM a
   (SELECT count(*) FROM free_trial_budget)::int AS budgets`)).rows[0];}
 async function cool(){await pool.query("UPDATE email_verification_admission SET created_at=clock_timestamp()-interval '61 seconds'");}
 describe('mandatory registration and existing email API',()=>{
+  it('exposes inactive binding recovery after reload and checked logout preserves erasure and lifetime usage',async()=>{
+    const {c,id}=await legacy();expect(await me(c)).toMatchObject({authenticated:true});
+    const before=(await pool.query<{free_trial_budget_id:string}>('SELECT free_trial_budget_id FROM device_session WHERE cookie_token_hash=$1',[hashSessionToken(c)])).rows[0]!;
+    await pool.query('UPDATE free_trial_budget SET used=7 WHERE id=$1',[before.free_trial_budget_id]);
+    const erased=await app.inject({method:'DELETE',url:'/api/v1/account',cookies:cookies(c),payload:{confirm:true,scope:'erase_all'}});
+    expect(erased.statusCode,erased.body).toBe(200);expect(erased.json().data.accepted).toBe(true);
+    // A reloaded client has no local erasing flag. The API must distinguish this from anonymous use.
+    expect(await me(c)).toEqual({authenticated:false,session_reset_required:true,email_verification_available:true});
+    expect((await app.inject({method:'POST',url:'/api/v1/auth/device',cookies:cookies(c)})).statusCode).toBe(200);
+    expect((await app.inject({method:'POST',url:'/api/v1/scans',cookies:cookies(c),payload:{}})).statusCode).toBe(409);
+    expect((await app.inject({method:'POST',url:'/api/v1/auth/logout',cookies:cookies(c)})).statusCode).toBe(200);
+    const current=await me(c);expect(current.authenticated).toBe(false);expect(current.session_reset_required).not.toBe(true);
+    const session=(await pool.query('SELECT account_id,free_trial_budget_id FROM device_session WHERE cookie_token_hash=$1',[hashSessionToken(c)])).rows[0]!;
+    expect(session).toEqual({account_id:null,free_trial_budget_id:before.free_trial_budget_id});
+    expect((await pool.query('SELECT used FROM free_trial_budget WHERE id=$1',[before.free_trial_budget_id])).rows[0]!.used).toBe(7);
+    expect((await pool.query('SELECT status FROM account WHERE id=$1',[id])).rows[0]!.status).toBe('erasing');
+    const scan=await app.inject({method:'POST',url:'/api/v1/scans',cookies:cookies(c),payload:{}});
+    expect(scan.statusCode).toBe(422);expect(scan.json().error.code).toBe('idempotency_key_required');
+  });
   it('disabled registration refuses before any state change and preserves legacy login',async()=>{
     const {c}=await legacy();await app.close();app=buildServer({pool,config:testApiConfig(),logger:createLogger({service:'disabled-test',sink:()=>{}})});
     const before=await counts();const r=await register('disabled@example.test');expect(r.statusCode).toBe(503);expect(await counts()).toEqual(before);

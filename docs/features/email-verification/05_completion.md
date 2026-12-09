@@ -67,3 +67,15 @@ unavailable/unknown/privacy cases явно перехватываются и н�
   register201 с созданием account без proof. Disabled не выдаётся за доставку или completed registration.
 
 Feature status: implementation ready for independent review; не final done.
+
+## Final-review correction EV-FR-1
+
+Independent real-browser review reproduced a reload-specific recovery gap after accepted erasure.
+The correction exposes only an optional inactive-binding recovery flag from `me` and retains explicit
+checked logout in Settings and invitation after reload. A successful response still marked for reset
+cannot be announced as anonymous recovery. Original account erasure and lifetime usage continue.
+`tests/integration/email-verification.test.ts` names the real-API regression
+“exposes inactive binding recovery after reload and checked logout preserves erasure and lifetime usage”.
+`tests/unit/settings-compact.test.ts` distinguishes flagged anonymous responses and rejects forged flag
+types. Root focused results and the independent original red/repaired browser replay are recorded in
+the final review/release evidence; this paragraph alone is not a passing-test claim.
