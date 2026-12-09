@@ -39,6 +39,7 @@ describe('выбор провайдера: «не настроено» не пр
     const provider = selectPaymentProvider({
       N4_PAYMENTS_MODE: 'live', N4_PAYMENTS_PROVIDER: 'yookassa',
       YOOKASSA_SHOP_ID: '123456', YOOKASSA_SECRET_KEY: 'sk', YOOKASSA_TEST_MODE: 'false',
+      YOOKASSA_RECEIPT_VAT_CODE: '1', YOOKASSA_RECEIPT_PAYMENT_SUBJECT: 'service', YOOKASSA_RECEIPT_PAYMENT_MODE: 'full_payment',
     });
     expect(provider.name).toBe('yookassa');
   });

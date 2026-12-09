@@ -4,6 +4,10 @@
 // Деньги — целое число копеек ВЕЗДЕ. `net` приходит ИЗ СОБЫТИЯ провайдера и нами не
 // вычисляется: вычислить значило бы угадать удержание (ADR-011).
 
+import type { DbPool, DispatchClaim, PaymentIdentity, ReceiptRegistration } from '@n4/db';
+import type { PaymentDispatchToken } from './dispatch.js';
+import type { ReceiptProfile } from './receipt-config.js';
+
 /** Недоступность провайдера — ИСКЛЮЧЕНИЕ, а не возвращаемое значение.
  *
  * Заслужено дефектом N1 (потерянный платёж, коммит `0501766`): штатный возврат из колбэка
@@ -29,6 +33,9 @@ export class PaymentVerificationError extends Error {
 export type RemotePaymentStatus = 'pending' | 'waiting_for_capture' | 'succeeded' | 'canceled';
 
 export interface RemotePayment {
+  /** Present on actual readiness adapters; old test ports are not trusted as known provenance. */
+  readonly identity?: PaymentIdentity;
+  readonly receiptRegistration?: ReceiptRegistration;
   readonly id: string;
   readonly status: RemotePaymentStatus;
   readonly amountMinor: number;
@@ -43,6 +50,8 @@ export interface RemotePayment {
 }
 
 export interface RemoteRefund {
+  readonly identity?: PaymentIdentity;
+  readonly receiptRegistration?: ReceiptRegistration;
   readonly id: string;
   readonly amountMinor: number;
   readonly paymentId: string;
@@ -78,4 +87,14 @@ export interface PaymentProvider {
   /** Полная проверка подлинности. Бросает `PaymentVerificationError` или
    * `PaymentProviderUnavailable`; НИКОГДА не возвращает «наверное, настоящее». */
   verifyNotification(context: NotificationContext): Promise<VerifiedNotification>;
+}
+
+/** Only this capability-aware port may create a new external payment. */
+export interface ReadyPaymentProvider extends PaymentProvider {
+  readonly identity: PaymentIdentity;
+  readonly mode: 'fake' | 'test' | 'live';
+  readonly receiptProfile: ReceiptProfile;
+  prepareDispatch(pool: DbPool, claim: DispatchClaim): Promise<PaymentDispatchToken>;
+  createAdmittedPayment(token: PaymentDispatchToken): Promise<RemotePayment>;
+  getRefund(id: string): Promise<RemoteRefund>;
 }

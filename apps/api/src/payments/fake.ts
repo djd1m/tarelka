@@ -14,11 +14,15 @@ import {
   PaymentVerificationError,
   type CreatePaymentInput,
   type NotificationContext,
-  type PaymentProvider,
+  type ReadyPaymentProvider,
   type RemotePayment,
   type RemoteRefund,
   type VerifiedNotification,
 } from './provider.js';
+import type { PaymentIdentity } from '@n4/db';
+import { createPaymentDispatchGate } from './dispatch.js';
+import { validateFrozenPaymentRequest } from './purchase.js';
+import { FAKE_RECEIPT_PROFILE } from './receipt-config.js';
 
 export interface FakeScript {
   /** Доля удержания провайдера в базисных пунктах: 300 = 3 %. */
@@ -42,7 +46,7 @@ function feeFor(amountMinor: number, feeBp: number): number {
   return Math.ceil((amountMinor * feeBp) / 10_000);
 }
 
-export interface FakePaymentProvider extends PaymentProvider {
+export interface FakePaymentProvider extends ReadyPaymentProvider {
   /** Найти платёж по НАШЕМУ идентификатору намерения — тесту иначе неоткуда взять id платежа. */
   getPaymentByOrder(orderId: string): Promise<RemotePayment>;
   /** Перенять состояние другого фейка: тест подменяет провайдера «сломанным» и обратно,
@@ -51,13 +55,15 @@ export interface FakePaymentProvider extends PaymentProvider {
   /** Внутреннее состояние для `adoptStateFrom`. */
   readonly __state: { readonly payments: Map<string, RemotePayment>; readonly refunds: Map<string, RemoteRefund> };
   /** Сформировать уведомление так, как его прислал бы провайдер. */
-  notificationFor(paymentId: string, kind: 'payment_succeeded' | 'refund_succeeded'): Uint8Array;
+  notificationFor(paymentId: string, kind: 'payment_succeeded' | 'refund_succeeded', refundId?: string): Uint8Array;
   /** Пометить платёж возвращённым (возврат инициируется вне продукта — в кабинете провайдера). */
   refund(paymentId: string, amountMinor?: number): RemoteRefund;
   script: FakeScript;
 }
 
 export function createFakePaymentProvider(script: FakeScript = {}): FakePaymentProvider {
+  const identity: PaymentIdentity = Object.freeze({ provider: 'fake', environment: 'fake', merchantId: null });
+  const gate = createPaymentDispatchGate(identity);
   const state: FakeState = { payments: new Map(), refunds: new Map() };
   let counter = 0;
   const nextId = (prefix: string): string => {
@@ -70,7 +76,19 @@ export function createFakePaymentProvider(script: FakeScript = {}): FakePaymentP
   }
 
   const provider: FakePaymentProvider = {
-    name: 'fake',
+    name: 'fake', identity, mode: 'fake', receiptProfile: FAKE_RECEIPT_PROFILE,
+    prepareDispatch: gate.prepare,
+    async createAdmittedPayment(token) {
+      const admission = gate.consume(token);
+      const frozen = validateFrozenPaymentRequest(admission.providerRequestBytes, admission.claim.intentId);
+      return provider.createPayment({ ...frozen, returnUrl: 'https://fake-provider.invalid/return', description: 'Simulation' });
+    },
+    async getRefund(id) {
+      assertAvailable();
+      const refund = state.refunds.get(id);
+      if (!refund) throw new PaymentVerificationError('возврат не найден у провайдера');
+      return refund;
+    },
     script,
     __state: state,
 
@@ -97,7 +115,7 @@ export function createFakePaymentProvider(script: FakeScript = {}): FakePaymentP
 
       const fee = feeFor(input.amountMinor, script.feeBp ?? 300);
       const payment: RemotePayment = Object.freeze({
-        id: nextId('pay'),
+        id: nextId('pay'), identity, receiptRegistration: 'succeeded',
         status: 'succeeded',
         amountMinor: input.amountMinor,
         feeMinor: fee,
@@ -124,9 +142,11 @@ export function createFakePaymentProvider(script: FakeScript = {}): FakePaymentP
     refund(paymentId: string, amountMinor?: number): RemoteRefund {
       const payment = state.payments.get(paymentId);
       if (payment === undefined) throw new PaymentVerificationError('платёж не найден у провайдера');
+      const amount = amountMinor ?? payment.amountMinor;
+      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > payment.amountMinor) throw new PaymentVerificationError('сумма возврата недействительна');
       const refund: RemoteRefund = Object.freeze({
-        id: nextId('ref'),
-        amountMinor: amountMinor ?? payment.amountMinor,
+        id: nextId('ref'), identity, receiptRegistration: 'succeeded',
+        amountMinor: amount,
         paymentId,
         refundedAt: new Date().toISOString().replace(/\.\d+Z$/, '.000Z'),
       });
@@ -134,12 +154,12 @@ export function createFakePaymentProvider(script: FakeScript = {}): FakePaymentP
       return refund;
     },
 
-    notificationFor(paymentId: string, kind): Uint8Array {
+    notificationFor(paymentId: string, kind, refundId): Uint8Array {
       if (kind === 'payment_succeeded') {
         return Buffer.from(JSON.stringify({ type: 'notification', event: 'payment.succeeded', object: { id: paymentId } }), 'utf8');
       }
-      const refund = [...state.refunds.values()].find((r) => r.paymentId === paymentId);
-      if (refund === undefined) throw new PaymentVerificationError('возврат не создан');
+      const refund = refundId === undefined ? [...state.refunds.values()].find((r) => r.paymentId === paymentId) : state.refunds.get(refundId);
+      if (refund === undefined || refund.paymentId !== paymentId) throw new PaymentVerificationError('возврат не создан');
       return Buffer.from(JSON.stringify({ type: 'notification', event: 'refund.succeeded', object: { id: refund.id } }), 'utf8');
     },
 

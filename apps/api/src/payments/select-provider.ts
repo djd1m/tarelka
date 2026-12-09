@@ -7,9 +7,10 @@
 //   fake                → фейк, и прогон на нём не является проверкой приёма денег.
 
 import { ConfigError } from '@n4/shared';
-import type { PaymentProvider } from './provider.js';
+import type { ReadyPaymentProvider } from './provider.js';
 import { createFakePaymentProvider } from './fake.js';
 import { createYooKassaProvider } from './yookassa.js';
+import { parseReceiptProfile, type ReceiptEnv } from './receipt-config.js';
 
 export type PaymentsMode = 'fake' | 'live';
 
@@ -38,15 +39,19 @@ export function assertPaymentsEnv(env: PaymentsEnv): PaymentsMode {
   if ((env.YOOKASSA_SHOP_ID ?? '').trim() === '' || (env.YOOKASSA_SECRET_KEY ?? '').trim() === '') {
     throw new ConfigError('YOOKASSA_SHOP_ID/YOOKASSA_SECRET_KEY', 'missing', 'оба обязательны при N4_PAYMENTS_MODE=live: без них приём подписки не работает, а тихий фейк принимал бы оплату, которой нет');
   }
+  if (!/^[0-9]{1,64}$/.test(env.YOOKASSA_SHOP_ID!) || !/^[\x21-\x7e]{1,512}$/.test(env.YOOKASSA_SECRET_KEY!)) {
+    throw new ConfigError('YOOKASSA_SHOP_ID/YOOKASSA_SECRET_KEY', 'invalid', 'формат идентификатора магазина или ключа недопустим');
+  }
   if (env.YOOKASSA_TEST_MODE !== 'true' && env.YOOKASSA_TEST_MODE !== 'false') {
     // Режим магазина — часть подлинности платежа (адаптер сверяет поле `test`), поэтому
     // угадывать его нельзя: боевой платёж, принятый как тестовый, — принятые и потерянные деньги.
     throw new ConfigError('YOOKASSA_TEST_MODE', 'invalid', 'он участвует в проверке подлинности платежа и обязан быть явным true или false; боевой платёж, принятый как тестовый, — это принятые и потерянные деньги');
   }
+  parseReceiptProfile(env);
   return 'live';
 }
 
-export interface PaymentsEnv {
+export interface PaymentsEnv extends ReceiptEnv {
   readonly N4_PAYMENTS_MODE?: string;
   readonly N4_PAYMENTS_PROVIDER?: string;
   readonly YOOKASSA_SHOP_ID?: string;
@@ -54,11 +59,12 @@ export interface PaymentsEnv {
   readonly YOOKASSA_TEST_MODE?: string;
 }
 
-export function selectPaymentProvider(env: PaymentsEnv): PaymentProvider {
+export function selectPaymentProvider(env: PaymentsEnv): ReadyPaymentProvider {
   if (assertPaymentsEnv(env) === 'fake') return createFakePaymentProvider();
   return createYooKassaProvider({
     shopId: env.YOOKASSA_SHOP_ID as string,
     secretKey: env.YOOKASSA_SECRET_KEY as string,
     testMode: env.YOOKASSA_TEST_MODE === 'true',
+    receiptProfile: parseReceiptProfile(env),
   });
 }

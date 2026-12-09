@@ -11,21 +11,20 @@
 // «сходи посмотри», а не источник фактов.
 
 import {
-  PaymentProviderUnavailable,
   PaymentVerificationError,
-  type CreatePaymentInput,
   type NotificationContext,
-  type PaymentProvider,
+  type ReadyPaymentProvider,
   type RemotePayment,
   type RemotePaymentStatus,
   type RemoteRefund,
   type VerifiedNotification,
 } from './provider.js';
 import { verifyYooKassaOrigin } from './origin.js';
+import type { PaymentIdentity, ReceiptRegistration } from '@n4/db';
+import { type PaymentDispatchToken } from './dispatch.js';
+import { createAdmittedPaymentTransport, requestPaymentJson } from './transport.js';
+import { type ReceiptProfile } from './receipt-config.js';
 
-const API_BASE = 'https://api.yookassa.ru/v3';
-const REQUEST_TIMEOUT_MS = 5_000;
-const MAX_PROVIDER_BODY_BYTES = 64 * 1024;
 const MAX_NOTIFICATION_BYTES = 64 * 1024;
 
 const PAYMENT_STATUSES: ReadonlySet<string> = new Set(['pending', 'waiting_for_capture', 'succeeded', 'canceled']);
@@ -40,24 +39,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Копейки → строка вида «970.00». Провайдер принимает ТОЧНУЮ десятичную строку, не число:
- * число с плавающей точкой дало бы «969.9999999999999». */
-function formatMinor(amountMinor: number): string {
-  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
-    throw new PaymentVerificationError('сумма обязана быть положительным целым числом копеек');
-  }
-  return `${Math.floor(amountMinor / 100)}.${String(amountMinor % 100).padStart(2, '0')}`;
-}
-
 /** Строка провайдера → копейки. Разбор через `Number` целиком запрещён: «970.10» в double
  * не равно 97010 копейкам после умножения. */
-function parseRubAmount(amount: unknown, label: string): number {
+function parseRubAmount(amount: unknown, label: string, allowZero = false): number {
   verify(isRecord(amount), `${label} отсутствует`);
   verify(amount.currency === 'RUB', `${label}.currency обязан быть RUB`);
   verify(typeof amount.value === 'string' && /^(?:0|[1-9]\d*)\.\d{2}$/.test(amount.value), `${label}.value не точная десятичная строка`);
   const [major, minor] = (amount.value as string).split('.');
   const value = Number(major) * 100 + Number(minor);
-  verify(Number.isSafeInteger(value) && value > 0, `${label}.value вне диапазона`);
+  verify(Number.isSafeInteger(value) && value >= (allowZero ? 0 : 1) && value <= 2_147_483_647, `${label}.value вне диапазона`);
   return value;
 }
 
@@ -65,7 +55,8 @@ function providerTimestamp(value: unknown, label: string, optional = false): str
   if (optional && value === undefined) return null;
   const ok = typeof value === 'string' && value.length <= 64
     && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)
-    && Number.isFinite(Date.parse(value));
+    && Number.isFinite(Date.parse(value))
+    && new Date(Date.parse(value)).toISOString().slice(0, 19) === value.slice(0, 19);
   verify(ok, `${label} не является меткой времени провайдера`);
   return value as string;
 }
@@ -88,52 +79,27 @@ export interface YooKassaOptions {
   readonly secretKey: string;
   readonly testMode: boolean;
   readonly fetchImpl?: typeof globalThis.fetch;
+  readonly receiptProfile: ReceiptProfile;
+  /** Optional tighter server-owned budget; values over5000 are refused. */
+  readonly requestBudgetMs?: number;
 }
 
-export function createYooKassaProvider(options: YooKassaOptions): PaymentProvider {
+export function createYooKassaProvider(options: YooKassaOptions): ReadyPaymentProvider {
   const { shopId, secretKey, testMode, fetchImpl = globalThis.fetch } = options;
   if (!/^[0-9]{1,64}$/.test(shopId)) throw new Error('YOOKASSA_SHOP_ID обязан быть десятичным идентификатором магазина');
-  if (secretKey.length === 0 || secretKey.length > 512) throw new Error('YOOKASSA_SECRET_KEY не задан или неправдоподобно длинный');
+  if (!/^[\x21-\x7e]{1,512}$/.test(secretKey)) throw new Error('YOOKASSA_SECRET_KEY не задан или имеет недопустимый формат');
+  if (typeof testMode !== 'boolean') throw new Error('YOOKASSA_TEST_MODE обязан быть явно boolean');
   const authorization = `Basic ${Buffer.from(`${shopId}:${secretKey}`, 'utf8').toString('base64')}`;
 
-  async function request(path: string, init: { method?: string; body?: unknown; idempotenceKey?: string } = {}): Promise<Record<string, unknown>> {
-    const headers: Record<string, string> = { accept: 'application/json', authorization };
-    if (init.body !== undefined) headers['content-type'] = 'application/json';
-    if (init.idempotenceKey !== undefined) headers['idempotence-key'] = init.idempotenceKey;
-    let response: Response;
-    try {
-      response = await fetchImpl(`${API_BASE}${path}`, {
-        method: init.method ?? 'GET',
-        headers,
-        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-        // Редирект от платёжного API — либо подмена, либо сбой; следовать ему нельзя.
-        redirect: 'error',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-    } catch (error) {
-      const name = (error as Error).name;
-      // Таймаут и сетевой сбой — НЕДОСТУПНОСТЬ, то есть исключение, откатывающее транзакцию.
-      throw new PaymentProviderUnavailable(name === 'TimeoutError' || name === 'AbortError' ? 'таймаут' : 'сетевой сбой');
-    }
-    if (response.redirected) throw new PaymentProviderUnavailable('ответ перенаправлен');
-    if (!response.ok) throw new PaymentProviderUnavailable(`http ${response.status}`);
-    const contentType = response.headers.get('content-type') ?? '';
-    if (!/^application\/json(?:\s*;|$)/i.test(contentType)) throw new PaymentProviderUnavailable('ответ не JSON');
-    const declared = response.headers.get('content-length');
-    if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_PROVIDER_BODY_BYTES)) {
-      throw new PaymentProviderUnavailable('тело ответа превышает предел');
-    }
-    const text = await response.text();
-    if (text.length > MAX_PROVIDER_BODY_BYTES) throw new PaymentProviderUnavailable('тело ответа превышает предел');
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new PaymentProviderUnavailable('ответ не разбирается как JSON');
-    }
-    if (!isRecord(parsed)) throw new PaymentProviderUnavailable('ответ не объект');
-    return parsed;
-  }
+  const identity: PaymentIdentity = Object.freeze({ provider: 'yookassa', environment: testMode ? 'test' : 'live', merchantId: shopId });
+  const transport = createAdmittedPaymentTransport({ identity, authorization, fetchImpl, budgetMs: options.requestBudgetMs });
+  const receiptProfile = options.receiptProfile && Object.freeze({ ...options.receiptProfile });
+  verify(receiptProfile?.version === 1 && receiptProfile.solution === 'yoo_receipt' && receiptProfile.vatCode === 1
+    && receiptProfile.paymentSubject === 'service' && receiptProfile.paymentMode === 'full_payment' && receiptProfile.internet === true
+    && Object.keys(receiptProfile).sort().join(',') === 'internet,paymentMode,paymentSubject,solution,vatCode,version', 'fiscal_configuration_unavailable');
+  const request = (path: string) => requestPaymentJson({ path, authorization, fetchImpl });
+  const receiptRegistration = (value: unknown): ReceiptRegistration =>
+    value === 'pending' || value === 'succeeded' || value === 'canceled' ? value : 'unknown';
 
   function normalizePayment(raw: unknown, expectedId: string | null): RemotePayment {
     verify(isRecord(raw), 'платёж не объект');
@@ -147,6 +113,7 @@ export function createYooKassaProvider(options: YooKassaOptions): PaymentProvide
     // Боевое уведомление в тестовом режиме (и наоборот) — отказ, а не «наверное, сойдёт».
     verify(raw.test === testMode, 'payment.test не совпадает с настроенным режимом');
     verify(typeof raw.paid === 'boolean', 'payment.paid недействителен');
+    verify(raw.status === 'succeeded' ? raw.paid === true : raw.status === 'pending' || raw.status === 'canceled' ? raw.paid === false : true, 'payment.status/paid несовместимы');
 
     const metadata = isRecord(raw.metadata) ? raw.metadata : {};
     let orderId: string | null = null;
@@ -161,10 +128,13 @@ export function createYooKassaProvider(options: YooKassaOptions): PaymentProvide
 
     // Удержание провайдера: ЮKassa отдаёт его в income_amount (сколько РЕАЛЬНО зачислено).
     // Нет поля — `null`, и вызывающий обязан отказаться начислять, а не вычислять сам (ADR-011).
-    const incomeMinor = raw.income_amount === undefined ? null : parseRubAmount(raw.income_amount, 'payment.income_amount');
+    const incomeMinor = raw.income_amount === undefined ? null : parseRubAmount(raw.income_amount, 'payment.income_amount', true);
+    verify(incomeMinor === null || incomeMinor <= amountMinor, 'payment.income_amount превышает платёж');
+    const paidAt = providerTimestamp(raw.captured_at, 'payment.captured_at', true);
+    verify(raw.status !== 'succeeded' || paidAt !== null, 'payment.captured_at отсутствует');
 
     return Object.freeze({
-      id,
+      id, identity, receiptRegistration: receiptRegistration(raw.receipt_registration),
       status: raw.status as RemotePaymentStatus,
       amountMinor,
       feeMinor: incomeMinor === null ? null : amountMinor - incomeMinor,
@@ -172,7 +142,7 @@ export function createYooKassaProvider(options: YooKassaOptions): PaymentProvide
       orderId,
       paid: raw.paid,
       confirmationUrl,
-      paidAt: providerTimestamp(raw.captured_at, 'payment.captured_at', true),
+      paidAt,
     });
   }
 
@@ -185,7 +155,7 @@ export function createYooKassaProvider(options: YooKassaOptions): PaymentProvide
     const paymentId = raw.payment_id;
     verify(typeof paymentId === 'string' && PROVIDER_ID.test(paymentId), 'refund.payment_id недействителен');
     return Object.freeze({
-      id,
+      id, identity, receiptRegistration: receiptRegistration(raw.receipt_registration),
       amountMinor: parseRubAmount(raw.amount, 'refund.amount'),
       paymentId,
       refundedAt: providerTimestamp(raw.created_at, 'refund.created_at') as string,
@@ -209,28 +179,23 @@ export function createYooKassaProvider(options: YooKassaOptions): PaymentProvide
   return Object.freeze({
     name: 'yookassa',
 
-    async createPayment(input: CreatePaymentInput): Promise<RemotePayment> {
-      verify(UUID_V4.test(input.orderId), 'orderId обязан быть каноническим UUID');
-      const value = formatMinor(input.amountMinor);
-      const returnUrl = httpsUrl(input.returnUrl, 'returnUrl');
-      verify(input.description.length > 0 && Array.from(input.description).length <= 128, 'описание обязано быть 1–128 символов');
-      const raw = await request('/payments', {
-        method: 'POST',
-        // Ключ идемпотентности — НАШ orderId: повтор запроса не создаёт второй платёж.
-        idempotenceKey: input.orderId,
-        body: {
-          amount: { value, currency: 'RUB' },
-          capture: true,
-          confirmation: { type: 'redirect', return_url: returnUrl },
-          description: input.description,
-          metadata: { order_id: input.orderId },
-        },
-      });
+    identity, mode: testMode ? 'test' : 'live', receiptProfile,
+    prepareDispatch: transport.prepareDispatch,
+    async createPayment(): Promise<RemotePayment> {
+      // Legacy checkout/renewal callers have no sender admission authority.
+      throw new PaymentVerificationError('fresh_dispatch_admission_required');
+    },
+    async createAdmittedPayment(token: PaymentDispatchToken): Promise<RemotePayment> {
+      const { raw, expected } = await transport.create(token);
       const payment = normalizePayment(raw, null);
-      verify(payment.orderId === input.orderId, 'созданный платёж не привязан к нашему заказу');
-      verify(payment.amountMinor === input.amountMinor, 'сумма созданного платежа не совпадает');
-      verify(payment.confirmationUrl !== null, 'созданный платёж без адреса формы оплаты');
+      verify(payment.orderId === expected.orderId, 'созданный платёж не привязан к нашему заказу');
+      verify(payment.amountMinor === expected.amountMinor, 'сумма созданного платежа не совпадает');
+      // Succeeded/canceled responses need no redirect URL. Pending without it stays unconfirmed in P3.
       return payment;
+    },
+    async getRefund(id: string): Promise<RemoteRefund> {
+      verify(PROVIDER_ID.test(id), 'идентификатор возврата недействителен');
+      return normalizeRefund(await request(`/refunds/${encodeURIComponent(id)}`), id);
     },
 
     getPayment,
@@ -245,7 +210,7 @@ export function createYooKassaProvider(options: YooKassaOptions): PaymentProvide
       verify(context.rawBody.byteLength > 0 && context.rawBody.byteLength <= MAX_NOTIFICATION_BYTES, 'тело уведомления пусто или превышает предел');
       let parsed: unknown;
       try {
-        parsed = JSON.parse(Buffer.from(context.rawBody).toString('utf8'));
+        parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(context.rawBody));
       } catch {
         throw new PaymentVerificationError('тело уведомления не разбирается как JSON');
       }
@@ -275,7 +240,7 @@ export function createYooKassaProvider(options: YooKassaOptions): PaymentProvide
       const refundRaw = await request(`/refunds/${encodeURIComponent(objectId)}`);
       const refund = normalizeRefund(refundRaw, objectId);
       const claimedRefund = normalizeRefund(parsed.object, objectId);
-      verify(claimedRefund.amountMinor === refund.amountMinor && claimedRefund.paymentId === refund.paymentId, 'уведомление о возврате не совпадает с данными провайдера');
+      verify(claimedRefund.amountMinor === refund.amountMinor && claimedRefund.paymentId === refund.paymentId && claimedRefund.refundedAt === refund.refundedAt, 'уведомление о возврате не совпадает с данными провайдера');
       const payment = await getPayment(refund.paymentId);
       verify(payment.status === 'succeeded' && payment.paid, 'исходный платёж не успешен');
       verify(refund.amountMinor <= payment.amountMinor, 'сумма возврата превышает исходный платёж');

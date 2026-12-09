@@ -4,6 +4,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { createYooKassaProvider } from '../../apps/api/src/payments/yookassa.js';
+import { FAKE_RECEIPT_PROFILE } from '../../apps/api/src/payments/receipt-config.js';
+import { serializePaymentPurchase } from '../../apps/api/src/payments/purchase.js';
 import { PaymentProviderUnavailable, PaymentVerificationError } from '../../apps/api/src/payments/provider.js';
 
 const SHOP = '123456';
@@ -33,7 +35,7 @@ function jsonResponse(body: unknown): Response {
 function providerWith(remote: Record<string, unknown>, options: { testMode?: boolean } = {}) {
   const fetchImpl = vi.fn(async () => jsonResponse(remote)) as unknown as typeof globalThis.fetch;
   return {
-    provider: createYooKassaProvider({ shopId: SHOP, secretKey: 'sk', testMode: options.testMode ?? false, fetchImpl }),
+    provider: createYooKassaProvider({ receiptProfile: FAKE_RECEIPT_PROFILE, shopId: SHOP, secretKey: 'sk', testMode: options.testMode ?? false, fetchImpl }),
     fetchImpl,
   };
 }
@@ -107,35 +109,36 @@ describe('ЮKassa: недоступность — ИСКЛЮЧЕНИЕ, а не 
       error.name = 'TimeoutError';
       throw error;
     }) as unknown as typeof globalThis.fetch;
-    const provider = createYooKassaProvider({ shopId: SHOP, secretKey: 'sk', testMode: false, fetchImpl });
+    const provider = createYooKassaProvider({ receiptProfile: FAKE_RECEIPT_PROFILE, shopId: SHOP, secretKey: 'sk', testMode: false, fetchImpl });
     await expect(provider.verifyNotification(context(notification(paymentObject())))).rejects.toThrow(PaymentProviderUnavailable);
   });
 
   it('5xx провайдера — тоже недоступность: повтор обязан пройти по полному пути', async () => {
     const fetchImpl = vi.fn(async () => new Response('', { status: 503 })) as unknown as typeof globalThis.fetch;
-    const provider = createYooKassaProvider({ shopId: SHOP, secretKey: 'sk', testMode: false, fetchImpl });
+    const provider = createYooKassaProvider({ receiptProfile: FAKE_RECEIPT_PROFILE, shopId: SHOP, secretKey: 'sk', testMode: false, fetchImpl });
     await expect(provider.verifyNotification(context(notification(paymentObject())))).rejects.toThrow(PaymentProviderUnavailable);
   });
 
   it('ответ не-JSON не превращается в «платёж подтверждён»', async () => {
     const fetchImpl = vi.fn(async () => new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } })) as unknown as typeof globalThis.fetch;
-    const provider = createYooKassaProvider({ shopId: SHOP, secretKey: 'sk', testMode: false, fetchImpl });
+    const provider = createYooKassaProvider({ receiptProfile: FAKE_RECEIPT_PROFILE, shopId: SHOP, secretKey: 'sk', testMode: false, fetchImpl });
     await expect(provider.verifyNotification(context(notification(paymentObject())))).rejects.toThrow(PaymentProviderUnavailable);
   });
 });
 
-describe('ЮKassa: создание платежа', () => {
-  it('ключ идемпотентности — наш orderId: повтор не создаёт второй платёж', async () => {
-    const { provider, fetchImpl } = providerWith(paymentObject({ confirmation: { confirmation_url: 'https://yoomoney.ru/checkout/x' } }));
-    await provider.createPayment({ orderId: ORDER_ID, amountMinor: 100_000, returnUrl: 'https://tarelka.example/ok', description: 'Подписка Pro' });
-    const init = (fetchImpl as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]![1];
-    expect((init.headers as Record<string, string>)['idempotence-key']).toBe(ORDER_ID);
-    expect(JSON.parse(init.body as string).amount).toEqual({ value: '1000.00', currency: 'RUB' });
+describe('ЮKassa: создание требует нового допуска отправки', () => {
+  it('старый createPayment отказывает до сети', async () => {
+    const { provider, fetchImpl } = providerWith(paymentObject());
+    await expect(provider.createPayment({ orderId: ORDER_ID, amountMinor: 100_000,
+      returnUrl: 'https://tarelka.example/ok', description: 'Подписка Pro' })).rejects.toThrow('fresh_dispatch_admission_required');
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('адрес возврата обязан быть HTTPS без учётных данных', async () => {
-    const { provider } = providerWith(paymentObject());
-    await expect(provider.createPayment({ orderId: ORDER_ID, amountMinor: 100_000, returnUrl: 'http://tarelka.example/ok', description: 'x' })).rejects.toThrow(/HTTPS/);
-    await expect(provider.createPayment({ orderId: ORDER_ID, amountMinor: 100_000, returnUrl: 'https://user:pass@tarelka.example/ok', description: 'x' })).rejects.toThrow(/HTTPS/);
+  it('сериализатор нового намерения отвергает небезопасный HTTPS origin', () => {
+    const base = { orderId: ORDER_ID, amountMinor: 100_000, periodDays: 30, description: 'Pro',
+      receiptEmail: 'billing@example.test', profile: FAKE_RECEIPT_PROFILE };
+    for (const appOrigin of ['http://tarelka.example', 'https://user:pass@tarelka.example', 'https://tarelka.example/path']) {
+      expect(() => serializePaymentPurchase({ ...base, appOrigin })).toThrow();
+    }
   });
 });
