@@ -1,140 +1,153 @@
-# Requirements Testability Analysis — PWA runtime revalidation
-Spec revision: sha256:a07971bd08cd7e7018ef220f551c772e5d32736d11b7240c232fb5b936a7ae63
+# Requirements Testability Analysis — requested OS meal and quota intent
+Spec revision: sha256:f6afee6923f5d46c2cbef5c28bb6d7c81a6270e9b44ed34d156e4b840e28c5f6
 
-Date: 2026-12-09. Independent Codex revalidation of author correction
-`777cca08242a91331044f3acb127d26f0bc79e24`, cherry-picked here as `d643e15` on initial validator
-commit `b4dcf26078e7f8a330b06606908da346c9ae5d8f`. This worktree's product source remains
-`312544a`; the plan's author additionally audited email-integrated `ede56e05`. I read the relevant
-later source snapshots with git show, including `009051d`'s auth/me recovery change, without
-merging product source. R0 must freeze actual final main after the four-feature release and its
-pending final review; neither ede56e05 nor 009051d is asserted to be the eventual latest source.
+Date: 2026-12-09. Independent Codex intent validation of author commit
+`c0895cf0af897f1dd7615f6eee740d74b8367834`, exact local cherry-pick `c0c826f`, after validator
+commit `7a9b3e86c7719c5d2cb16ed3b59838173941a7f6`. The five SPARC roles, README, new
+cjm-runtime-handoff and runtime OpenSpec were read together with actual budget/tier/pool helpers.
+Product source in this worktree remains `312544a`; selected later source was inspected using
+`git show 6f8aca9`, not merged. Actual latest reviewed main is an R0 freeze gate, not inferred from
+historical ede56e05/009051d or dependency checkpoint03a3794/6f8aca9.
 
-## Verdict
+## Verdict and scope
 
-**READY for implementation planning/dispatch after R0's stated freeze gates; zero blocking
-requirements findings.** The one prior blocker is resolved at requirements level. Four stories,
-ten AC and ten named scenarios have no Testable/Completeness/Traceability zero. Weighted base
-average 85.75/100; this score does not establish any running behavior or waive implementation checks.
-R1–R7, integration review, deployment and A1 actual delivery are still unperformed gates.
+**READY for implementation subject to the stated R0 source/dependency freeze; zero blocking
+requirements findings.** Four stories and ten AC have no Testable/Completeness/Traceability zero.
+Weighted base average85.75/100 does not establish runtime correctness or replace implementation
+review. R1–R7, production deployment and A1 actual permission/provider/device evidence are separate.
+No code, secrets, database, DNS configuration, messages, permission, provider request or deployment
+was changed/performed by this requirements-only validation.
 
-The first NEEDS WORK report is archived byte-for-byte as
-[initial-validation-report.md](initial-validation-report.md), SHA-256
-`4583ff469849ee18c3eebfe4bbcad6c7c67325c5d02b240cf9f5ecc3ea737e03`.
-It remains correct for old spec `146227577bfa66e88fbebda8f0df3feed8bd19de965c24e20b8a9544ebc5a60c`;
-this report supersedes its verdict only for the new specification hash above. The old design-stage
-specification/report also remain unchanged and do not supply runtime evidence.
+The original request explicitly calls for meal questions and remaining Free photos in OS push.
+The earlier generic-only OS restriction was imposed in the runtime plan, not requested by the user.
+This revision restores the requested behavior: selected lunch/dinner question in OS and a factual
+optional Free snapshot after visible default-off opt-in and truthful preview. No confirmation to
+restore the already requested function is needed. Native permission and each end user's choices
+remain real actions, not inferred authorization from the owner's development request.
 
-## Independent finding closure
+Historical reports are preserved, not regraded against this new intent:
 
-| Finding | Disposition | Actual corrected requirement evidence |
+- initial-validation-report.md remains SHA-256
+  `4583ff469849ee18c3eebfe4bbcad6c7c67325c5d02b240cf9f5ecc3ea737e03`, initial NEEDS WORK.
+- prior-intent-validation-report.md is the byte-identical prior READY report from7a9b3e8,
+  SHA-256 `f85444bfefd75bffa3fc273531cff4ed1508007a76a86ad398148f896ba20c35`, scoped to old
+  spec a07971bd08cd7e7018ef220f551c772e5d32736d11b7240c232fb5b936a7ae63.
+- Frozen design specification/validation are also unchanged. Their READY and the prior runtime
+  READY do not by themselves authorize changed payload/copy or prove complete original intent.
+
+## Intent conformance and genuine implementation constraints
+
+| Boundary | Current normative evidence | Assessment |
 |---|---|---|
-| RV-PWAR-01, env-defined endpoint universe | CLOSED for requirements | FR6 explicitly names code-owned version webpush-providers-20261209-v1 with exactly web.push.apple.com, fcm.googleapis.com and updates.push.services.mozilla.com. N4_PUSH_ALLOWED_HOSTS selects only a nonempty subset. Unknown/missing/empty/unmapped/wildcard/env expansion refuses live startup/capability. 02 registration/send applies both memberships before DNS; 03 registry, 04 invalid-state matrix and OpenSpec agree. AC9-N1/P1 define pure negative/positive controls. |
-| RV-PWAR-02, cooldown/admission ambiguity | CLOSED for requirements | FR5, AC5, 02 ScheduleAndClaim and AdmitAndSend, 03 model, 04 fixtures and OpenSpec now agree: 20h per installation+category; two distinct first admissions per installation+UTC day. Original admitted_at/day and category.last_admitted_at survive retry, including midnight. Network attempts remain a separate counter. |
-| RV-PWAR-03, hook cannot reorder caller-held locks | CLOSED as a planning clarification; implementation proof pending | 03 actual-caller table lists email store issuing/consumer sessions, login/logout, both Telegram callers/challenge/replay and erasure. It documents proof-before-new-account creation exception and requires R3 caller refactor before hook. 05 gives R3 all affected files and 04 requires explicit/implicit FK lock inspection and rollback/barrier tests. No current lock order or deadlock freedom is claimed as already implemented. |
+| OS meal question | FR3, 02 formatter, AC3/AC7, CJM steps4/7 and OpenSpec specify lunch/dinner questions in OS | Directly satisfies requested questions; category is selected, never inferred from diary. |
+| Optional actual remainder | show_remaining defaultfalse, visible checkbox and actual fresh auth/me preview before enable; payload integer0..10 only from authorized canonical Free snapshot | No unmarked demo3/10, implicit checkbox or extra quota-only campaign. Ordinary in-app Free indicator unchanged. |
+| Unknown/paid/exhausted | Pro, nullable/partial-unknown, missing/mismatched refs omit number; inactive/reset binding blocks admission; proven0 has exhausted wording | No invented10, daily refill, Free upsell for Pro or free-analysis promise at0. |
+| Quota purity | Admission reads existing canonical refs/row and subscription predicate; explicit prohibition on ensureTrialBudget/allocation/merge/reset/debit/diary reads | Feasible with current schema and pure trialView; adding a sender must never create budget solely to produce a number. |
+| Snapshot and races | Fixed scheduled_at+15min expiry, as-of-preparation helper, read again on allowed retry, fresh auth/me after click | Does not promise live OS count or OS retraction. Revoke-first0network; admit-first can finish one bounded previously consented meal/count payload. |
+| Typed payload | Closed v/event_id/expires_at/category and optional integer count, ≤512UTF8bytes; SW code-owned Russian copy | Extra strings, title/body/HTML/URL/actions/actor/health/provider text rejected. Category and quota are service-selected question/snapshot, not evidence about eating. |
 
-Provider acceptance has two distinct controls. AC9-N1 quotes a syntactically valid public
-`https://example.com/push/synthetic` outside the code universe, even when env-listed: “live
-startup/capability refusal и0 DNS/HTTP requests”. AC9-P1 quotes recognized exact
-`updates.push.services.mozilla.com`: “subset проходит pure policy validation с синтетическим
-subscription, без обращения к Mozilla.” Both now exist in the spec itself and are carried through
-algorithms/refinement/OpenSpec. They are required future controls, not tests run by this validator.
-The injected local fixture constructor additionally requires NODE_ENV=test; the live factory cannot
-receive a bypass and NODE_ENV/env hostname alone cannot authorize one.
+### RV-PWAR-05 — required implementation discipline, not an existing sender defect
 
-Nonblocking source-scope note RV-PWAR-04: 03's FCM table says preprod is excluded, but the cited
-Chromium constant also puts /preprod/wp/ on the same recognized fcm.googleapis.com host. Exact-host
-membership alone does not exclude that path. R0 should correct the exclusion wording unless it
-deliberately defines a separate reviewed path rule; keep opaque production subscription URLs intact.
-This does not reopen RV-PWAR-01: no outside hostname enters the code-owned universe, and staging
-support is neither required nor claimed as tested. Do not claim host policy proves path validity.
+02 AdmitAndSend already requires its snapshot read inside the admission transaction under current
+locks, as one consistent query, and a fresh DB clock after lock waits. Implement this literally:
+**all snapshot/actor/budget/subscription reads must use the SAME DbClient returned by the existing
+withTransaction callback**. Do not pass the pool, borrow another client, call HTTP auth/me, or start
+another transaction while holding the global budget lock. This is the meaning of the existing
+transaction boundary, now made explicit for R2/R4/R7; it does not require broadening feature scope.
 
-## Source audit and implementation obligations
+Actual sources at6f8aca9 support the boundary and reveal the traps:
 
-**R3 must audit money writers as well as identity writers.** This is a bounded implementation
-obligation under the existing 03 explicit/implicit-lock audit, 04 partner webhook/erasure interaction
-and PostgreSQL barrier contract. It is not a newly reproduced production defect or a reason to add
-a broad new feature. The revised plan already requires the relevant audit and tests; no further
-specification revision is needed merely to name the following concrete case in the handoff.
+- `packages/db/src/free-trial.ts`: trialView is pure; FREE_TRIAL_LIMIT=10. Complete history yields
+  max(0,10-used); partial history yields proven0 when used≥10 and otherwise null. Validate source
+  values and accept only integer remaining0..10. ensureTrialBudget allocates/updates/merges refs
+  and budgets, so it is forbidden in sender. Missing canonical rows/refs stay missing.
+- `subscription-access.ts`: canonical paid predicate includes active **and canceled** subscriptions
+  while current_period_end is later than the snapshot time. `hasActiveSubscription` accepts a
+  DbClient, but `quotaLimitsForSession(pool,...)` is pool-based and unsuitable for admission.
+  `resolveTier` also accepts pool or client: a permissive type is not proof of correct call-site use.
+- The current helpers use SQL now(), which is transaction-start time. Reusing them verbatim after
+  a lock wait would not satisfy 02's explicitly post-lock clock. Capture one clock_timestamp after
+  locks on that same client and use its value consistently for entitlement, expiry, snapshot_at,
+  first-admission UTC date and cooldown. Keep retries' original admitted_at/day/cooldown immutable.
+  A single query/CTE with the captured timestamp and canonical predicate is feasible; do not infer
+  paid state from account.tier or assume independently queried pool state is the same snapshot.
+- `packages/db/src/pool.ts` holds one checked-out connection through work(client)/commit/release.
+  With a small saturated pool, another claim may occupy the remaining connection waiting for the
+  global lock; a nested pool query by the lock holder can then starve progress. Require a real
+  PostgreSQL small-pool/barrier test proving admission progresses without a second borrowed client,
+  alongside the actual same-client code review/guard. A mocked query count cannot prove this.
 
-- Opened payments-webhook applyPayment/applyRefund: money writers take account FOR NO KEY UPDATE
-  and do not take the global scan-budget advisory lock. Notification insertion can reference a
-  different partner account through its foreign key. Migration019 and the first-paid attribution
-  flow add further account/financial FK participants. “Budget gate serializes identity paths” is
-  correct; extending that statement to money writers would be false.
-- R3 must inventory actual account/session FK lock modes and write conflicts on final source. Prefer
-  the weakest sufficient mode where keys are unchanged; avoid gratuitous FOR UPDATE strength that
-  blocks foreign KEY SHARE while another transaction holds a different account. Preserve status,
-  consent, actor and budget serialization, row-write exclusion and true delete/key-change needs.
-  Do not weaken locks blindly or add the budget lock to money writers as an unreviewed shortcut.
-- Required new cross-actor barrier: a PWA/link/erase transaction locks account A then needs B/session
-  participants while a payment for B reaches a notification FK to A. Force both interleavings on
-  real isolated PostgreSQL, assert both complete or intentionally serialize without deadlock, with
-  correct notification/entitlement/revocation state and full rollback on refusal. A global-lock-only
-  progress test and two sequential happy paths cannot prove this interaction.
-- Existing tests were **read, not run**: partner-cabinet-fixes contains “AC10 crossed partner payments
-  do not deadlock notification account foreign keys” and “AC10 payment progresses while auth
-  erasure holds global scan budget lock”. They explain the seam and must continue passing, but
-  neither alone exercises new PWA account/session locks. R3/R7 must add the new barrier scenario.
+Node-postgres documents per-client transactions; PostgreSQL distinguishes transaction-start now()
+from wall-clock clock_timestamp(). These support the interpretation above, not evidence the future
+sender passed it. [node-postgres transactions](https://node-postgres.com/features/transactions),
+[PostgreSQL16 date/time](https://www.postgresql.org/docs/16/functions-datetime.html)
 
-This interpretation follows the conflict table: FOR UPDATE conflicts with KEY SHARE; NO KEY UPDATE
-permits KEY SHARE while still conflicting with competing row updates. Actual implicit locks must be
-checked alongside explicit SQL. [PostgreSQL16 locking documentation](https://www.postgresql.org/docs/16/explicit-locking.html)
+### Races, consent and freshness to retain in R3/R4/R7
 
-Further source boundaries rechecked: central link changes session.account_id inside the caller
-transaction; logout retains the cookie, so server actor+account snapshot+generation remain mandatory.
-Email completeRegistration still consumes proof before account/link; issuing and consuming sessions
-must both be locked/rechecked. Telegram browser challenge/replay stays atomic before identity mutation.
-Account-delete/recognizer erasure retain global-first/status/photo-purge guarantees. API limiter is
-onRequest before parse; PWA privacy/boundary hooks still need wiring. Public shell still cannot cache
-nonce SSR HTML, RSC, API/auth/diary/settings/result/photos or queries before lookup/write. Current
-budget is lifetime Free10 with partial-history unknowns, supplied by auth/me rather than the worker.
+Account actor uses non-null account canonical budget ref only when it agrees with the current
+session ref; anonymous actor uses its existing session ref. A safely resolved actor with missing/
+invalid/unknown budget can receive the chosen question without a number. An unavailable authority
+or failed transaction cannot establish actor/admission and must not emit a cached prior payload.
+Active/canceled paid period omits count even when an old trial budget remains. Check inactive
+session_reset_required recovery as a failed binding, not a fresh anonymous actor.
 
-`009051d` changes auth/me's inactive-binding reply to authenticated=false plus
-session_reset_required=true; it does not change the audited auth transaction/lock bodies. R0/R5/R6
-must preserve that later recovery state and shared email UI: an inactive binding is not evidence of
-a usable anonymous session or permission to show a cached budget. The final review of that fix is
-outside this revalidation. R0 explicitly reconciles all later main diffs before freezing source.
+On an explicit permitted retry, revalidate current generation/version, category choice, consent,
+entitlement and canonical remaining before preparing a replacement payload. Stale preference version
+may cancel the job under the existing policy; it cannot justify reusing an old consented count.
+Unknown delivery is terminal; no retry of ambiguous sending. Refreshing a snapshot never refreshes
+scheduled_at+15min, counts a second admission, changes the original admission day or restarts its
+20h category cooldown. Another scan/payment after commit may still change reality before OS display.
+
+R3 retains the full actual email proof/token/issuing+consumer session/Telegram challenge/replay/
+erasure caller audit, creation exception and no-network-under-lock rule. Money writers do not take
+the global budget lock. Their account FOR NO KEY UPDATE and cross-partner notification FK KEY SHARE
+interaction requires the explicit both-order A/B PWA/link/erase versus payment B→notification A
+barrier in03/04. Preserve write/status/consent exclusion and appropriate true-delete/key locks;
+do not blindly weaken locks or add budget locking to money as a shortcut. No current deadlock is
+asserted or reproduced by this document review.
+
+Prior findings retained/closed at requirements level: RV01 finite three-host code universe and env
+subset-only/AC9-N1/P1/DNS pin; RV02 immutable category/day/admission accounting; RV03 actual caller
+and money/FK contract; RV04 corrected FCM wording (host-only does not exclude same-host /preprod).
+Apple exact host remains a narrower reviewed subset of an official namespace, with A1 compatibility
+unconfirmed. No missing key/device is promoted into a blocker on local implementation/test planning.
 
 ## Weighted rubric
 
-Same prescribed INVEST50 + SMART30 + Quality20 rubric as the initial independent report, reapplied
-to this revision. INVEST order: Independent/Negotiable/Valuable/Estimable/Small/Testable. SMART:
-Specific/Measurable/Achievable/Relevant/Time-bound. Quality: Traceability/Completeness. Specific
-security +5 and existing growth-trace +5 are outside the base, not shifted weights.
+INVEST50 + SMART30 + Quality20; security+5 and root growth-trace+5 remain outside the100-point base.
+INVEST order: Independent/Negotiable/Valuable/Estimable/Small/Testable. SMART order:
+Specific/Measurable/Achievable/Relevant/Time-bound. Quality: Traceability/Completeness.
 
-| Story | AC assessed | INVEST /50 | SMART /30 | Quality /20 | Base /100 | Security | Growth | Adjusted points | Status |
+| Story | Current AC scored | INVEST /50 | SMART /30 | Quality /20 | Base /100 | Security | Growth | Adjusted points | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | US-PWAR-1 anonymous install | AC1, AC8 | 8/8/10/8/8/8 = 50 | 6/8/6/5/0 = 25 | 10/10 = 20 | 95 | +5 | +5 | 105 | READY |
-| US-PWAR-2 explicit choices | AC2, AC3, AC5 | 0/8/10/8/0/8 = 34 | 6/8/6/5/5 = 30 | 10/10 = 20 | 84 | +5 | +5 | 94 | READY |
-| US-PWAR-3 shared-device privacy | AC3, AC4, AC7, AC8, AC9 | 0/8/10/8/0/8 = 34 | 6/8/6/5/5 = 30 | 10/10 = 20 | 84 | +5 | +5 | 94 | READY |
+| US-PWAR-2 selected reminders | AC2, AC3, AC5 | 0/8/10/8/0/8 = 34 | 6/8/6/5/5 = 30 | 10/10 = 20 | 84 | +5 | +5 | 94 | READY |
+| US-PWAR-3 explicit OS visibility and shared-device boundary | AC3, AC4, AC7, AC8, AC9 | 0/8/10/8/0/8 = 34 | 6/8/6/5/5 = 30 | 10/10 = 20 | 84 | +5 | +5 | 94 | READY |
 | US-PWAR-4 bounded sender/cleanup | AC5, AC6, AC9, AC10 | 0/8/10/4/0/8 = 30 | 6/8/6/5/5 = 30 | 10/10 = 20 | 80 | +5 | +5 | 90 | READY |
 
-Base average85.75; adjusted average95.75. Adjusted points can exceed100 because the two bonuses
-are explicitly outside the100-point base. Dependencies still cost Independent=0 for stories2–4;
-separate receipts do not make integration independent. Small=0 there means sprint fit is not
-established by supplied capacity, not an invented duration or a veto. Sender estimation remains4
-until R0 dependency pin/audit/interface freeze. Story1 lacks a response-duration criterion, so
-Time-bound=0 without being untestable. Other timing scores follow explicit ordering/expiry/deadline/
-retention windows. Safety rules coexist with negotiable user choices. Security bonus is supported
-by origin/cookies/schema/ownership/encryption/generation/cache/network boundaries; growth bonus by
-all seven discovery seed requirements traced in root Specification. No performance/product result
-is inferred from a requirement score.
+Base average85.75, adjusted95.75; adjusted points may exceed100 because the two skill bonuses are
+outside the base. No average can override a zero floor/blocker. Dependencies still cost Independent=0
+for stories2–4; several units have no supplied sprint-capacity proof, so Small=0 rather than invented
+duration. Sender Estimable=4 reflects R0 source/dependency/admission integration uncertainty. Story1
+has event conditions but no response duration, hence Time-bound=0 without a testability veto. Other
+stories have explicit order/15min/10s/retention bounds. Security is specific and present, with new
+quota consent/payload/read-only boundaries; root growth seeds remain seven traced obligations.
 
 ## Acceptance evidence for the blocking floor
 
-Actual quotes from current `01_specification.md` → Acceptance Criteria follow. These support
-Testable=8 and Completeness=10 for the associated story sets: happy paths, errors and edges all
-exist. Traceability=10 depends on the complete next table. No quote is replaced by a score alone.
+These are actual quotes from current01_specification.md → Acceptance Criteria, not implementation
+results. They support Testable8/Completeness10 for the associated story sets; each has happy path,
+errors and boundaries. Traceability10 is bound to the complete current Criterion scenarios table.
 
 | Criterion | Quoted current acceptance text |
 |---|---|
 | AC-pwa-reminders-runtime-1 | “Then показана честная инструкция/реальный prompt, иконка проверяема и анонимный путь доступен; нажатие CTA не доказывает установленность и не создаёт аккаунт.” |
 | AC-pwa-reminders-runtime-2 | “Then permission не запрашивается на mount, denied/disabled не дают enabled, granted требует подтверждённой сервером текущей привязки и выбранных настроек.” |
-| AC-pwa-reminders-runtime-3 | “Then показан свежий допустимый остаток/неизвестно и локальный вопрос; OS payload/copy не содержат бюджета/здоровья/личности, квота и тарифы не меняются и при нуле нет free обещания.” |
-| AC-pwa-reminders-runtime-4 | “Then возможен только текущий generation; чужая мутация404, старые queued отменены, secret стёрт; старый допуск может завершить только нейтральный push, его клик не показывает A пользователю B.” |
+| AC-pwa-reminders-runtime-3 | “Then OS задаёт выбранный вопрос; число есть только при show_remaining=true+достоверном Free snapshot из read-only canonical budget, неизвестное/Pro число опущено;0не обещает free анализ. Preview использует реальное свежее число либо без числа, явно объясняет snapshot и OS видимость; нет native prompt на preview. Health/identity/provider text никогда не payload; sender не вызывает ensureTrialBudget/не пишет quota. На клике auth/me даёт новое число; обычный Free индикатор сохранён.” |
+| AC-pwa-reminders-runtime-4 | “Then возможен только текущий generation; чужая мутация404, старые queued отменены, secret стёрт; revoked-first даёт0network. Допуск-first может завершить ранее разрешённый meal+optional quota snapshot в пределах15мин, без health/identity; это явно объяснённая граница consent. Клик всегда проверяет текущую личность и не показывает данные A пользователю B.” |
 | AC-pwa-reminders-runtime-5 | “Then выполняются правила DST, актуальная версия, dedup вне версии/поколения,20h cooldown per installation+category и2 distinct admissions per installation+UTC-day; retry сохраняет original admitted_at/его день, не добавляет второй admission. Нет catch-up; день дневника не меняется.” |
 | AC-pwa-reminders-runtime-6 | “Then disabled даёт0 запросов, live-invalid отказывает при старте, retry ограничен условиями, expired subscription очищена и ambiguous sending не переотправляется; accepted≠delivered.” |
-| AC-pwa-reminders-runtime-7 | “Then content code-owned, цель только APP_ORIGIN/?reminder=1, stale скрыт, focus не доказывает личность, UI очищается и no-store auth/me предшествует вопросу/остатку.” |
+| AC-pwa-reminders-runtime-7 | “Then только валидный closed payload category/optional0..10 строит code-owned meal/quantity text; произвольные поля/типы/строки/URL/actions reject, stale скрыт. Цель только APP_ORIGIN/?reminder=1, focus не доказывает личность; UI очищается и no-store auth/me предшествует текущему вопросу/остатку.” |
 | AC-pwa-reminders-runtime-8 | “Then ни один private response/URL/токен не записан; только точный public allowlist и нейтральный offline fallback, private deny действует до чтения/записи; update не обслуживает старый shell A.” |
 | AC-pwa-reminders-runtime-9 | “Then rate до parse, origin/actor/ownership до записи, лишние поля/URL отклонены, idempotency не раскрывает другой generation, endpoint не переезжает между чужими установками и сетевой вызов не достигает localhost/private IP/redirect; логи не содержат секретов.” |
 | AC-pwa-reminders-runtime-10 | “Then secrets/tombstones очищены по срокам, erasure не ждёт30д, disabled не копит due, rollback оставляет kill worker и public caches очищаются; есть labels/focus/44px и честный fallback.” |
@@ -145,7 +158,7 @@ exist. Traceability=10 depends on the complete next table. No quote is replaced 
 |---|---|
 | AC-pwa-reminders-runtime-1 | SC-PWAR-1 Install without registration |
 | AC-pwa-reminders-runtime-2 | SC-PWAR-2 Optional permission and explicit choices |
-| AC-pwa-reminders-runtime-3 | SC-PWAR-3 Budget inside and neutral outside |
+| AC-pwa-reminders-runtime-3 | SC-PWAR-3 Meal push with explicitly selected quota snapshot |
 | AC-pwa-reminders-runtime-4 | SC-PWAR-4 Shared device and atomic identity revocation |
 | AC-pwa-reminders-runtime-5 | SC-PWAR-5 DST, quiet, edit and duplicate worker |
 | AC-pwa-reminders-runtime-6 | SC-PWAR-6 Sender and bounded failures |
@@ -154,80 +167,65 @@ exist. Traceability=10 depends on the complete next table. No quote is replaced 
 | AC-pwa-reminders-runtime-9 | SC-PWAR-9 Malformed, forged and repeated mutations |
 | AC-pwa-reminders-runtime-10 | SC-PWAR-10 Cleanup, rollback and accessible fallback |
 
-## Generated scenario refinements — required future tests
+## Generated BDD refinements — future implementation evidence
 
-Each row states Given → When → Then, with the canonical scenario retained above. These are test
-designs, not executed results. The archived full Gherkin refinements also remain available.
+Canonical scenarios above remain unchanged except the intentional SC3 intent update. Required
+Given→When→Then expansions follow, including every applicable mandatory security class.
 
-| Story / case | Named scenario and required observable result |
+| Story / case | Named scenario with observable Given→When→Then |
 |---|---|
-| US1 happy | Anonymous observed-context install: given no account in Safari/Home Screen/Android/WebView, when install is selected, then actual guidance/prompt and anonymous continuation, no account creation. |
-| US1 error | Dismissed/unsupported install: given no install event or dismissed prompt, when returning, then no installed=true assertion, capture remains available. |
-| US1 error/edge | Public offline shell after A/B/update: given private routes/API/RSC/photo visited and stale private entries seeded, when offline or updating, then deny precedes reads/writes, only exact public assets and neutral fallback. |
-| US2 happy | Explicit lunch and dinner: given confirmed independent categories/times/IANA zone/quiet values, when direct stubbed granted gesture and server commit succeed, then only selected current-generation settings are enabled. |
-| US2 errors | Denied/default/unsupported/disabled and save failure: given each capability state, when mount or failed enable occurs, then no mount prompt or enabled state, failed newly created local subscription unsubscribes best effort. |
-| US2 edge | Fresh budget matrix: given 3/null/0/Pro or auth failure, when fixed entry opens, then no-store auth clears prior state before optional remaining/question; unknown/exhausted/Pro never become free10 or daily refill. |
-| US2 edge | Category cooldown and midnight retry: given lunch then dinner and an explicit429 retry crossing midnight, when admission retries, then category cooldowns are independent, original admitted_at/day immutable, daily distinct cap remains2. |
-| US3 happy/edge | Identity race both orders: given leased/sending A and logout/loginB/confirm/Telegram/erase/withdraw at DB barriers, when each winner commits, then revoked-first sends0; admitted-first may finish neutral, fresh click never shows A to B. |
-| US3 auth bypass | Forged actor/install proof: given missing/foreign cookies or a known UUID, when mutation/read runs, then401/404 before writes and no endpoint owner disclosure. |
-| US3 cross-tenant | Endpoint collision and stale replay: given B claims A's endpoint or an old-generation receipt, when saving/replaying, then generic409/no transfer/no old response, no rebind from UUID. |
-| US3 injection | SQL/HTML/URL or unknown owner fields and cross-site Origin: when strict mutation/payload handling runs, then rejection or code-owned text/target only; no raw endpoint/key/cookie/Error.message in logs. |
-| US3 rate | Five install or twenty IP mutations consumed within minute: when next malformed body arrives, then429 before parse and receipt write; existing auth rates unchanged. |
-| US3 click error | Hostile URL/stale event/open B window: when click handles payload, then fixed APP_ORIGIN entry navigated before focus/open fallback and fresh auth/me precedes UI. |
-| US4 happy | Real encrypted builder/local TLS: given synthetic keys/injected test constructor, when documented2xx returns, then bounded VAPID/aes128gcm/TTL request bytes verified locally; accepted never called delivered. |
-| US4 errors | Disabled/live-invalid/unsupported public host: when configuration/policy runs, then unavailable/refusal and0requests; AC9-N1 env-listed public unknown gives0DNS/HTTP; AC9-P1 recognized selected exact host passes pure policy with0provider calls. |
-| US4 errors | Provider401/403/404/410/429/reset/5xx/timeout/crash: when fixture runs, then circuit/retire/bounded explicit retry or terminal unknown; ambiguous sending never reclaimed. |
-| US4 edge | DST/travel/quiet/pause/edit/two workers: when due/gap/fold/expiry occurs, then selected future local occurrence, unique category/date, no catch-up and no duplicate admission. |
-| US4 edge | Erasure/retention/kill rollback/accessibility: given90d idle/null expiry/30d tombstone/24h receipt and disabled restart, when cleanup/rollback or UI runs, then bounded expiry, immediate erasure, same-URL kill worker and labels/focus/44px at320/375/1280. |
-| US3/4 integration | Cross-actor payment notification FK barrier: given PWA account A/B participants and money writer B→notification A, when both actual transactions interleave, then no deadlock/partial financial or identity state; prove real row/FK interactions beyond budget-only exclusion. |
+| US1 happy | Anonymous context install: given no account in Safari/Home Screen/Android/WebView, when install selected, then actual guidance/event only and anonymous continuation, no account/permission creation. |
+| US1 errors/edge | Dismissed/unsupported install and A/B offline/update: given absent event or private seeded cache entries, when dismissed/offline/updating, then no installed assertion, private deny before lookup/write, neutral fallback and normal capture available. |
+| US2 happy | Explicit meal and quota choices: given default-off categories and checkbox, when chosen times/zone/quiet confirmed and direct enable stub grants permission/server commit, then only current chosen settings become enabled. |
+| US2 errors | Denied/default/unsupported/disabled/save failure: when mount/preview/save failure occurs, then native counter0 except direct gesture, no enabled state, failed new browser subscription unsubscribed best effort. |
+| US2/3 preview | Truthful OS preview: given selected lunch/dinner and off/on with actual Free3/null/0/Pro/reset/error, when preview updates, then exact shared formatter question and number only when selected+known, no demo10, explicit snapshot/lock-screen helper, no native call and ordinary Free indicator remains. |
+| US3 happy/boundaries | Actual encrypted meal/count payload: given valid canonical Free and show_remaining on/off, when local encrypted request generated, then exactly chosen question and allowed integer0/1/2/4/5/10 Russian forms or omission, no health/identity/arbitrary text, ≤512UTF8 typed payload. |
+| US3 read-only error | Missing/mismatched canonical references: given safely resolved active actor and absent/partial/malformed budget, when admitted, then question without count and budget/ref/charge/receipt bytes remain unchanged; no ensureTrialBudget allocation/merge/debit/reset. |
+| US3 snapshot race | Charge/payment before versus after admission: given real DB barriers, when mutation commits before snapshot then new value/Pro omission; when after then bounded as-of snapshot allowed, fresh click reads current value and no live-count promise. |
+| US3 revoke race | Both admission/revoke orders: given A and leased/sending jobs, when logout/loginB/confirm/Telegram/erase/withdraw races, then revoke-first0calls; admit-first at most its previously consented snapshot within fixed expiry; click never treats A payload as B identity. |
+| US3 auth bypass | Forged/missing install/session cookie or known UUID: when current mutation/read requested, then401/foreign404 before writes and no endpoint-owner disclosure. |
+| US3 cross-tenant/replay | B claims A endpoint or old generation receipt: when saving/replaying, then generic409/no transfer/no old response and no inherited quota consent. |
+| US3 injection | SQL/HTML/title/body/URL/actions/extra or duplicate JSON keys, invalid category/count/version/date: when schema/payload parsed, then refusal before write/send/display and no provider/client text rendering or secret/quota logs. |
+| US3 rate | Five install/twenty IP mutations consumed within minute: when next malformed body sent, then429 before parse/receipt; existing authentication rates unchanged. |
+| US3 click/cache | Hostile URL, expired event, stale B window and private RSC/API/photo responses: when click/offline/update occurs, then fixed navigate-before-focus, fresh no-store auth/me, public-only cache and cleared old identity/count. |
+| US4 happy | Real webpush builder/local TLS: given synthetic keys/injected test constructor, when documented2xx arrives, then VAPID/aes128gcm/TTL/count bytes inspectable only on local fixture; accepted not delivered. |
+| US4 errors | Disabled/live-invalid/unknown env-listed public host/recognized pure control/private DNS/redirect: when config/policy/transport runs, then AC9-N1 zero DNS/HTTP, AC9-P1 pure pass no provider; known hostname never bypasses separate network guards. |
+| US4 retry edge | Explicit429 across midnight and now-Pro/off choices: when allowed retry authorizes latest state, then refreshed/omitted count or stale-version cancel, same original admission day/cooldown/count and expiry; unknown/reset/5xx/crash terminal, never resend. |
+| US4 scheduling/cleanup | DST gap/fold/travel/quiet/pause/edit/two workers and90d/30d/24h/erase: when due/cleanup/rollback runs, then selected future time, unique category/date,20h category/2UTC-day, no catch-up, immediate erasure, same-URL killSW and bounded state. |
+| US3/4 transaction progress | Same-client small-pool/post-lock clock and cross-actor money/FK barriers: when actual concurrent statements interleave, then no extra pool borrow/starvation, post-lock entitlement/day, correct rollback/write exclusion and no deadlock/partial financial/identity state. |
+| US1–4 accessible fallback | Given320/375/1280px/keyboard/offline/denied/unsupported, when navigating/saving, then labels/focus/44px targets, honest unavailable status and usable application. |
 
-Mandatory applicable security classes are explicit: auth bypass, injection, cross-tenant access and
-rate limiting. No new PWA login endpoint is invented. Actual tests must use the layers in04:
-isolated PostgreSQL for shared state, local encrypted transport, and a built HTTPS browser with
-stubbed native APIs plus CacheStorage inspection. Physical native/device behavior is A1.
+These refinements require real PostgreSQL barriers for shared resources, local encrypted transport
+for outbound proof, built HTTPS browser/cache inspection and stubbed native APIs. They do not claim
+those tests exist or ran. No OS permission/provider call is needed for local code acceptance; A1
+is the separate controlled-device/native-delivery evidence gate.
 
-## Independent current primary-source checks
+## Dispatch, checks and limits
 
-Opened on2026-12-09. No provider push request, subscription or DNS probe was performed.
+R0 freezes **actual latest reviewed main** after this intent validation and dependency compatibility
+acceptance, reconciling historical auth sources and later recovery/proxy/dependency/build changes.
+At inspected6f8aca9, build uses five ordered npm --prefix ... --workspaces=false calls, root dev
+Fastify5.12.8 is explicit, and the PostCSS8.5.28 override exists. Root supplied web-push3.6.7 and
+@types3.6.4 pin/audit/builder work; this validator did not execute or attest its clean compatibility
+runs. Do not restore stale manifests or infer deploy success from root evidence pointers. Recheck
+migration index:021 reserved PWA,022 payments; conflicts return to coordinator.
 
-| Provider/policy | Independently verified evidence | What remains unknown |
-|---|---|---|
-| Apple exact member | [Apple server preparation](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers.md) documents the provider-controlled *.push.apple.com namespace. The plan selects only web.push.apple.com and explicitly disclaims an exhaustive source-proven exact list. | This narrower code policy does not prove a controlled iPhone subscription uses that hostname, works from this host or delivers. Other family hosts remain unsupported until reviewed code-policy revision; A1 compatibility unconfirmed. |
-| Chromium FCM | [Tagged Chromium source](https://chromium.googlesource.com/chromium/src/+/refs/tags/141.0.7390.94/components/push_messaging/push_messaging_constants.cc) names fcm.googleapis.com for production /wp/ and /fcm/send/. Staging host is distinct. | Tagged primary source supports hostname provenance, not universal current-browser endpoint selection, subscribed token validity or network reachability. Same-host staging paths are not a supported product promise; R0/transport preserve opaque production subscription path and policy. |
-| Mozilla Autopush | [Current provider HTTP documentation](https://mozilla-services.github.io/autopush-rs/http.html) names updates.push.services.mozilla.com/wpush/v1/... and warns that opaque endpoint URLs can change. | Store full validated endpoint; unsupported future hostname requires code review. No live token/delivery/endpoint contact established. |
+Then R1 public shell/R2 state can run in isolated files, R3 one-writer caller/identity/FK bridge,
+R4 actual sender/read-only admission and R5 truthful choice/preview/shared formatter, R6 single
+shared-file wiring, R7 independent code/conformance review. Every unit needs its own fresh regular
+atomic substantive terminal receipt consumed before integration. Actual test coverage must point
+to existing test files/titles; this requirements report supplies none as fictional runtime proof.
 
-Apple namespace provenance is sufficient for a deliberately narrower code-owned policy because the
-plan makes no false exact-endpoint compatibility claim. An absent actual endpoint/key/device is an
-activation unknown, not permission to enlarge trust through environment. All recognized hosts still
-need DNS-public-address validation, pinning, SNI/certificate verification and no redirect/proxy.
-Prior independently checked Home Screen/direct-gesture/feature-detection browser semantics remain
-applicable; no iPhone/native install or OS permission test is claimed from those docs.
+Executed for this report-only unit: immutable p-replicator1.13.2 scoped regular-copy view with
+source SHA manifest passes --traceability/--report-revision/--criterion-scenarios,20 unique linked
+claims,6algorithms and10AC→SC; strict noninteractive OpenSpec passes; dz static skills and root
+growth trace pass; whitespace checks pass. Initial/prior reports and old design byte identities
+are checked. Exact argv/status/output and later source hashes are in private intent-validation
+checks.json/source-hashes.json/source-snapshots.json. These checks cover documents, not product.
 
-## Dispatch and remaining gates
-
-R0 freezes the final reviewed four-feature/email source, including later changes after ede56e05/
-009051d, checks provider registry/provenance and published dependency integrity/security/API, and
-rechecks migration index. Migration021 is reserved for PWA,022 for payments; any collision returns
-to coordinator reconciliation, not silent renumbering/history edits. Readiness here accepts the
-requirements; it does not mark R0 completed or accept a stale source freeze.
-
-After R0, R1 public shell and R2 state/API can run separately; R3 single owner performs caller/lock
-refactor and revocation tests including the explicit money/FK barrier above. R4 real sender and R5
-UI use frozen interfaces; R6 alone wires shared layout/settings/CSP/server/config/compose/lockfile;
-R7 reviews integrated source against this exact spec/report and real test evidence. Every worker
-needs a unique fresh substantive atomic regular terminal receipt, consumed before integration.
-No code approval follows from individual unit assertions or a traceability count alone.
-
-Actual checks for this report-only unit: immutable p-replicator1.13.2 scoped regular-copy view with
-source SHA manifest passes --traceability, --report-revision and --criterion-scenarios:20claims,
-6algorithms,10AC rows, no gaps/inconclusive; strict noninteractive OpenSpec validation passes;
-dz --static skill layout and root growth trace pass; git whitespace checks pass. Private revalidation
-checks.json/source-hashes.json contain argv/status/output and byte identities. The archived initial
-report is byte-equal to b4dcf260. No product test/build, DB barrier, crypto/network fixture, SW/cache
-inspection, native API or real provider/device test was executed by this validator.
-
-Anonymous install and use, optional selected categories/times, fresh in-app count/question, neutral
-OS copy, lifetime Free10 and email proof remain in scope. Real sender CODE is still required; fake
-transport alone cannot satisfy R4/R7. Deployment starts disabled; secrets, configured live delivery,
-physical iPhone and A1 remain separately unverified. No production, source, database, secret, email,
-DNS configuration or deployment mutation was made by this report-only unit.
+No product test/build, DB barrier, payload formatter/encryption test, SW/cache inspection, real
+native permission, subscription, push, email, DNS probe or device delivery was executed here.
+No production state was inspected/changed by this unit. Current root release/compatibility reports
+remain coordinator evidence, not this validator's measurements. Missing VAPID/data keyring/device
+blocks live A1, not implementing locally testable real sender CODE. New-registration email proof,
+mail disabled without sender domain, anonymous use/install and lifetime Free10 remain unchanged.
