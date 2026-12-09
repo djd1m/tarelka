@@ -24,6 +24,7 @@ export const SELECT_SCAN_ROW = `
          photo_id
   FROM recognition WHERE id = $1
     AND (device_session_id = $2 OR ($3::uuid IS NOT NULL AND account_id = $3))
+    AND (account_id IS NULL OR EXISTS (SELECT 1 FROM account a WHERE a.id = recognition.account_id AND a.status = 'active'))
 `;
 
 export interface ScansRouteDeps {

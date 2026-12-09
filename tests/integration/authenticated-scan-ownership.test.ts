@@ -212,6 +212,10 @@ describe('authenticated upload ownership across devices', () => {
     } };
     const first = await runErasureJob({ pool, photoStore, logger });
     expect(first.incomplete).toBe(1); expect(first.erased).toBe(0);
+    const presignedBeforeRead = presigned.length;
+    expect((await app.inject({ url: `/api/v1/scans/${scanId}`, headers: cookie(original.token) })).statusCode).toBe(404);
+    expect((await app.inject({ url: `/api/v1/scans/${scanId}/photo`, headers: cookie(original.token) })).statusCode).toBe(404);
+    expect(presigned).toHaveLength(presignedBeforeRead);
     expect((await pool.query(`SELECT account_id FROM recognition WHERE id=$1`, [scanId])).rows[0]!.account_id).toBe(original.accountId);
     expect((await pool.query(`SELECT file_state FROM photo WHERE id=$1`, [savedPhoto.id])).rows[0]!.file_state).toBe('present');
     expect(objects.has(savedPhoto.object_key)).toBe(false); expect(objects.has(normalizedKey)).toBe(true);
