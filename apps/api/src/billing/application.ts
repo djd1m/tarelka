@@ -146,7 +146,12 @@ export async function applyVerifiedPayment(deps: PaymentApplicationDeps, remote:
         remoteReceipt(remote.receiptRegistration)])).rows[0]!;
     }
     await lockAffectedPartners(db, intent.account_id, payment.id);
-    await firstPaidDecision(db, intent.account_id, payment.id);
+    // A held amount mismatch or erased purchase is a financial fact, but cannot
+    // establish the customer's immutable first eligible paid attribution.
+    if (account.status === 'active' && intent.snapshot_scrubbed_at === null
+      && payment.fulfillment_state !== 'blocked' && payment.gross_minor === intent.price_minor) {
+      await firstPaidDecision(db, intent.account_id, payment.id);
+    }
     await mergePaymentReceipt(db, payment.id, remote.receiptRegistration);
     await db.query("UPDATE payment_intent SET status='succeeded' WHERE id=$1", [intent.id]);
     if (refund) {

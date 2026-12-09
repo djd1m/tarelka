@@ -104,6 +104,21 @@ describe('Payments P3 actual checkout, application and owner review',()=>{
     payments.__state.payments.set(good.remote.id,{...good.remote,feeMinor:null,receiptRegistration:'pending'});await deliver(good.remote.id);
     expect((await paymentRow(good.id)).receipt_registration).toBe('succeeded');
   });
+  it('a blocked amount mismatch cannot freeze attribution before the first correctly funded purchase',async()=>{
+    const buyer=await actor(),bad=await known(buyer,1000,1200);
+    expect((await deliver(bad.remote.id)).statusCode).toBe(200);
+    expect((await pool.query('SELECT id FROM subscription')).rowCount).toBe(0);
+    expect((await pool.query('SELECT account_id FROM partner_first_paid_attribution WHERE account_id=$1',[buyer.accountId])).rowCount).toBe(0);
+    const partner=await affiliate(buyer),good=await known(buyer);
+    expect((await deliver(good.remote.id)).statusCode).toBe(200);
+    const row=await paymentRow(good.id);
+    expect(row.fulfillment_state).toBe('granted');
+    expect((await pool.query('SELECT decision,partner_id,first_payment_id FROM partner_first_paid_attribution WHERE account_id=$1',[buyer.accountId])).rows)
+      .toEqual([{decision:'fixed',partner_id:partner,first_payment_id:row.id}]);
+    expect((await pool.query("SELECT amount_minor FROM commission_entry WHERE payment_id=$1 AND partner_id=$2 AND kind='accrual'",[row.id,partner])).rows).toEqual([{amount_minor:485}]);
+    await deliver(bad.remote.id);
+    expect((await pool.query('SELECT first_payment_id FROM partner_first_paid_attribution WHERE account_id=$1',[buyer.accountId])).rows[0]!.first_payment_id).toBe(row.id);
+  });
   it('100+200+700 exact refunds stay held without automatic revoke/clawback; owner decisions append bounded deltas',async()=>{
     const buyer=await actor(),owner=await actor('42'),partner=await affiliate(buyer),purchase=await known(buyer,1000,1000,true);
     await deliver(purchase.remote.id);const before=(await pool.query('SELECT current_period_end FROM subscription')).rows[0]!.current_period_end;
