@@ -133,12 +133,17 @@ export function buildDashboardUrl(window: DashboardWindow): string {
 }
 
 export interface EarningsEntry {
+  readonly id: string;
+  readonly created_at: string;
   readonly kind: 'accrual' | 'clawback' | 'payout' | string;
   readonly amount_minor: number;
   readonly available_at: string;
 }
 
 export interface Earnings {
+  readonly actor_key: string;
+  readonly next_cursor: string | null;
+  readonly referral_links: readonly { readonly code: string; readonly status: 'active' | 'blocked'; readonly referral_url: string }[];
   readonly commission_rate_bp: number;
   readonly accrued_total_minor: number;
   readonly clawed_back_total_minor: number;
@@ -158,6 +163,8 @@ export type DashboardMetric = number | InsufficientData;
 export interface Dashboard {
   readonly window: DashboardWindow;
   readonly transitions: number;
+  readonly referral_visits: number;
+  readonly link_conversion: DashboardMetric;
   readonly installs: number;
   readonly activations: number;
   readonly shares: number;

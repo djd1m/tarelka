@@ -10,7 +10,8 @@
 // сервер намеренно не отличает «закрыто» от «нет такого маршрута», и клиент не должен
 // подсказывать, что маршрут существует.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ReferralLinks } from './referral-links';
 import { AddPartner } from './add-partner';
 import { PayoutDetailsForm } from './payout-details';
 import { ServiceAnalyticsPanel } from './service-analytics';
@@ -66,46 +67,91 @@ function dateLabel(iso: string): string {
 }
 
 export default function CabinetPage(): React.JSX.Element {
+  const generation = useRef(0);
+  const actorKey = useRef<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [partner, setPartner] = useState<PartnerState>({ kind: 'loading' });
   const [dashboard, setDashboard] = useState<DashboardState>({ kind: 'loading' });
   const [window_, setWindow] = useState<DashboardWindow>('week');
   const [owner, setOwner] = useState<OwnerState>({ kind: 'loading' });
   const [notifications, setNotifications] = useState<readonly NotificationItem[]>([]);
 
-  const loadPartner = useCallback(async (): Promise<void> => {
+  const loadPartner = useCallback(async (cursor?: string): Promise<void> => {
+    const version = generation.current;
+    setHistoryLoading(true); setHistoryError('');
     try {
-      setPartner(await parseCabinetResponse<Earnings>(await getWithSession(EARNINGS_URL)));
+      const outcome = await parseCabinetResponse<Earnings>(await getWithSession(cursor ? `${EARNINGS_URL}?cursor=${encodeURIComponent(cursor)}` : EARNINGS_URL));
+      if (version !== generation.current) return;
+      if (actorKey.current !== null && (outcome.kind === 'unauthenticated' || outcome.kind === 'not_partner'
+          || (outcome.kind === 'ok' && outcome.data.actor_key !== actorKey.current))) {
+        actorKey.current = outcome.kind === 'ok' ? outcome.data.actor_key : null;
+        // Refresh every private panel together and invalidate all old in-flight responses.
+        window.dispatchEvent(new Event('focus'));
+        return;
+      }
+      if (outcome.kind === 'ok') actorKey.current = outcome.data.actor_key;
+      if (cursor && outcome.kind === 'error') { setHistoryError(outcome.message); return; }
+      setPartner((old) => cursor && old.kind === 'ok' && outcome.kind === 'ok' && old.data.actor_key === outcome.data.actor_key
+        ? { kind: 'ok', data: { ...outcome.data, entries: [...old.data.entries, ...outcome.data.entries].filter((e, i, all) => all.findIndex((other) => other.id === e.id) === i) } }
+        : outcome);
     } catch {
-      setPartner({ kind: 'error', message: 'Нет соединения — проверьте сеть и попробуйте ещё раз.' });
-    }
+      if (version === generation.current) {
+        if (cursor) setHistoryError('Нет соединения — попробуйте ещё раз.');
+        else setPartner({ kind: 'error', message: 'Нет соединения — проверьте сеть и попробуйте ещё раз.' });
+      }
+    } finally { if (version === generation.current) setHistoryLoading(false); }
   }, []);
 
   const loadDashboard = useCallback(async (w: DashboardWindow): Promise<void> => {
+    const version = generation.current;
     setDashboard({ kind: 'loading' });
     try {
-      setDashboard(await parseCabinetResponse<Dashboard>(await getWithSession(buildDashboardUrl(w))));
+      const result = await parseCabinetResponse<Dashboard>(await getWithSession(buildDashboardUrl(w)));
+      if (version === generation.current) setDashboard(result);
     } catch {
-      setDashboard({ kind: 'error', message: 'Нет соединения.' });
+      if (version === generation.current) setDashboard({ kind: 'error', message: 'Нет соединения.' });
     }
   }, []);
 
   const loadOwner = useCallback(async (): Promise<void> => {
+    const version = generation.current;
     try {
-      setOwner(await parseCabinetResponse<OwnerOverview>(await getWithSession(ADMIN_OVERVIEW_URL)));
+      const result = await parseCabinetResponse<OwnerOverview>(await getWithSession(ADMIN_OVERVIEW_URL));
+      if (version === generation.current) setOwner(result);
     } catch {
-      setOwner({ kind: 'error', message: 'Нет соединения.' });
+      if (version === generation.current) setOwner({ kind: 'error', message: 'Нет соединения.' });
     }
   }, []);
 
   useEffect(() => {
-    // Последовательно, а не параллельно: три одновременных запроса без сессии получали три
-    // `401` и создавали ТРИ сессии устройства наперегонки (видно в журнале api). Первый
-    // запрос заводит сессию, остальные её переиспользуют.
-    void (async () => {
-      await loadPartner();
-      await Promise.all([loadDashboard('week'), loadOwner()]);
-      setNotifications(await fetchNotifications());
-    })();
+    const clear = (): void => {
+      generation.current += 1;
+      setPartner({ kind: 'loading' }); setDashboard({ kind: 'loading' }); setOwner({ kind: 'loading' });
+      setNotifications([]); setHistoryError(''); setHistoryLoading(false);
+    };
+    const refresh = (): void => {
+      clear();
+      const version = generation.current;
+      void (async () => {
+        await loadPartner();
+        if (version !== generation.current) return;
+        await Promise.all([loadDashboard('week'), loadOwner()]);
+        const news = await fetchNotifications();
+        if (version === generation.current) setNotifications(news);
+      })();
+    };
+    const visibility = (): void => { if (document.visibilityState === 'hidden') clear(); else refresh(); };
+    refresh();
+    window.addEventListener('blur', clear);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('storage', refresh);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      generation.current += 1;
+      window.removeEventListener('blur', clear); window.removeEventListener('focus', refresh);
+      window.removeEventListener('storage', refresh); document.removeEventListener('visibilitychange', visibility);
+    };
   }, [loadPartner, loadDashboard, loadOwner]);
 
   const onWindow = (w: DashboardWindow): void => {
@@ -119,9 +165,9 @@ export default function CabinetPage(): React.JSX.Element {
 
       {partner.kind === 'unauthenticated' ? (
         <section className="card">
-          <p>Кабинет доступен после входа через Telegram — так мы понимаем, чей это кабинет.</p>
+          <p>Войдите в аккаунт, чтобы открыть свой кабинет.</p>
           <a className="btn btn--accent btn--wide" href="/settings">
-            Войти через Telegram
+            Войти в аккаунт
           </a>
         </section>
       ) : null}
@@ -152,7 +198,8 @@ export default function CabinetPage(): React.JSX.Element {
 
       {owner.kind === 'ok' ? <OwnerSection overview={owner.data} reload={loadOwner} /> : null}
 
-      <PartnerSection partner={partner} dashboard={dashboard} window={window_} onWindow={onWindow} />
+      <PartnerSection partner={partner} dashboard={dashboard} window={window_} onWindow={onWindow}
+        historyLoading={historyLoading} historyError={historyError} onMore={(cursor) => void loadPartner(cursor)} onRefresh={() => void loadPartner()} />
 
       <a href="/" className="btn btn--ghost btn--wide result__back">
         ← к съёмке
@@ -165,12 +212,14 @@ function PartnerSection({
   partner,
   dashboard,
   window,
-  onWindow,
+  onWindow, historyLoading, historyError, onMore, onRefresh,
 }: {
   readonly partner: PartnerState;
   readonly dashboard: DashboardState;
   readonly window: DashboardWindow;
   readonly onWindow: (w: DashboardWindow) => void;
+  readonly historyLoading: boolean; readonly historyError: string;
+  readonly onMore: (cursor: string) => void; readonly onRefresh: () => void;
 }): React.JSX.Element | null {
   if (partner.kind === 'loading') return <p className="muted">Загружаем кабинет…</p>;
   if (partner.kind === 'unauthenticated') return null;
@@ -192,6 +241,7 @@ function PartnerSection({
   return (
     <section className="cabinet">
       <h2>Кабинет партнёра</h2>
+      <ReferralLinks key={e.actor_key} links={e.referral_links} />
 
       <div className="cabinet__grid">
         <div className="tile tile--kcal">
@@ -219,6 +269,9 @@ function PartnerSection({
       <PayoutDetailsForm />
 
       <h3>Воронка по коду</h3>
+      <p className="muted">Переходы по ссылке — успешные принятия кода из ссылки, а не все клики или уникальные люди.
+        Первый скан означает принятую попытку распознавания, а не установку PWA. Атрибуция прошлых событий неполная.
+        Показатели за скользящий период относятся к разным действиям; отношение может превышать 100 % и не является когортной конверсией.</p>
       <nav className="cabinet__windows" aria-label="период">
         {(['day', 'week', 'all'] as const).map((w) => (
           <button
@@ -236,12 +289,14 @@ function PartnerSection({
           <p className="muted">По коду пока никто не пришёл.</p>
         ) : (
           <div className="cabinet__grid">
-            <div className="tile"><span className="tile__label">переходы</span><span className="tile__value num">{dashboard.data.transitions}</span></div>
-            <div className="tile"><span className="tile__label">установки</span><span className="tile__value num">{dashboard.data.installs}</span></div>
+            <div className="tile"><span className="tile__label">принятые переходы по ссылке</span><span className="tile__value num">{dashboard.data.referral_visits}</span></div>
+            <div className="tile"><span className="tile__label">первые сканы / переходы</span><span className="tile__value num">{formatMetric(dashboard.data.link_conversion, '%')}</span></div>
+            <div className="tile"><span className="tile__label">просмотры карточек</span><span className="tile__value num">{dashboard.data.transitions}</span></div>
+            <div className="tile"><span className="tile__label">первые сканы</span><span className="tile__value num">{dashboard.data.installs}</span></div>
             <div className="tile"><span className="tile__label">активации</span><span className="tile__value num">{dashboard.data.activations}</span></div>
             <div className="tile"><span className="tile__label">поделились</span><span className="tile__value num">{dashboard.data.shares}</span></div>
             <div className="tile"><span className="tile__label">i (шеров на активацию)</span><span className="tile__value num">{formatMetric(dashboard.data.i, '')}</span></div>
-            <div className="tile"><span className="tile__label">конверсия</span><span className="tile__value num">{formatMetric(dashboard.data.conv, '%')}</span></div>
+            <div className="tile"><span className="tile__label">первые сканы / просмотры карточек</span><span className="tile__value num">{formatMetric(dashboard.data.conv, '%')}</span></div>
           </div>
         )
       ) : dashboard.kind === 'loading' ? (
@@ -251,6 +306,8 @@ function PartnerSection({
       )}
 
       <h3>Движения</h3>
+      <p className="muted">Итоги выше учитывают все движения. Здесь показана загруженная часть истории.</p>
+      <button type="button" className="btn btn--ghost btn--tiny" disabled={historyLoading} onClick={onRefresh}>Обновить историю</button>
       {/* Выгрузка — обычная ссылка, а не fetch: браузер сам сохранит файл с именем из
           Content-Disposition, и не нужно держать бинарь в памяти вкладки. */}
       <a className="btn btn--ghost btn--tiny" href="/api/v1/partner/earnings/export">
@@ -260,8 +317,8 @@ function PartnerSection({
         <p className="muted">Начислений пока нет.</p>
       ) : (
         <ul className="cabinet__entries">
-          {e.entries.map((entry, index) => (
-            <li key={index} className="cabinet__entry">
+          {e.entries.map((entry) => (
+            <li key={entry.id} className="cabinet__entry">
               <span>{ENTRY_KIND_LABEL[entry.kind] ?? entry.kind}</span>
               <span className="muted">{dateLabel(entry.available_at)}</span>
               <span className="num">{formatRub(entry.amount_minor)}</span>
@@ -269,6 +326,9 @@ function PartnerSection({
           ))}
         </ul>
       )}
+      {historyError ? <p role="alert">{historyError}</p> : null}
+      {e.next_cursor ? <button type="button" className="btn btn--ghost btn--wide" disabled={historyLoading}
+        onClick={() => onMore(e.next_cursor!)}>{historyLoading ? 'Загружаем…' : 'Показать ещё'}</button> : null}
     </section>
   );
 }
