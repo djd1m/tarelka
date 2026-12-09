@@ -1,0 +1,132 @@
+/* global process,console,window,document,navigator,innerWidth,getComputedStyle,URL,Buffer,structuredClone,atob,location,Event,setTimeout */
+// HTTPS component fixture. Notification/PushManager/SW are instrumented stubs;
+// actual OS permission, push delivery and built Next integration are not claimed.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:https';
+import { execFileSync } from 'node:child_process';
+import { createECDH } from 'node:crypto';
+import { mkdir,readFile,writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const out=process.env.PWA_REMINDER_ARTIFACTS??'/tmp/tarelka-pwa-reminder-ui';
+assert(!resolve(out).startsWith(root+'/')&&resolve(out)!==root);
+await mkdir(out,{recursive:true});
+execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',out+'/key.pem','-out',out+'/cert.pem'],{stdio:'ignore'});
+await build({stdin:{contents:`import React,{useState} from 'react';import{createRoot}from'react-dom/client';import{PwaReminderPanel}from'./apps/web/app/pwa/reminder-panel';import{PwaReminderEntryBridge}from'./apps/web/app/pwa/reminder-entry';function Fixture(){const[open,setOpen]=useState(false),[busy,setBusy]=useState(false);window.setFixtureBusy=setBusy;return <main style={{maxWidth:480,margin:'0 auto',padding:16}}><button style={{minHeight:44}} onClick={()=>setOpen(!open)}>Открыть напоминания</button><PwaReminderPanel active={open} busy={busy}/><PwaReminderEntryBridge/></main>}createRoot(document.getElementById('root')).render(<Fixture/>);`,resolveDir:root,loader:'tsx'},bundle:true,minify:true,platform:'browser',jsx:'automatic',outfile:out+'/bundle.js',define:{'process.env.NODE_ENV':'"production"'}});
+const ecdh=createECDH('prime256v1');ecdh.generateKeys();const key=ecdh.getPublicKey().toString('base64url'),auth=Buffer.alloc(16,7).toString('base64url');
+const defaults={timezone:'UTC',lunch:{enabled:false,time:'12:30'},dinner:{enabled:false,time:'19:00'},quiet:{start:'22:00',end:'09:00'},paused_until:null,show_remaining:false};
+const unbound=()=>({generation:1,state:'unbound',preference_version:0,preferences:null,subscription_active:false,prompt_category:null});
+let scenario='normal',current=unbound(),remaining=3,pro=false,reset=false,holdCurrent=false;
+const held=[],requests=[],errors=[],external=[],results=[];
+const html='<!doctype html><html lang="ru"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/global.css"><link rel="stylesheet" href="/bundle.css"></head><body><div id="root"></div><script src="/bundle.js" nonce="fixture-only-nonce"></script></body></html>';
+const server=createServer({key:await readFile(out+'/key.pem'),cert:await readFile(out+'/cert.pem')},async(req,res)=>{
+ try{
+  const url=new URL(req.url,'https://localhost');requests.push({path:url.pathname,method:req.method});
+  res.setHeader('Referrer-Policy','no-referrer');
+  if(url.pathname.startsWith('/api/')){
+   res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','private,no-store');
+   const send=(data,status=200)=>{res.statusCode=status;res.end(JSON.stringify(status<400?{data}:{error:{code:data}}));};
+   let body='';for await(const chunk of req)body+=chunk;const input=body?JSON.parse(body):{};
+   if(req.method!=='GET'){assert.match(req.headers['idempotency-key']??'',/^[a-f0-9-]{36}$/);assert.equal(req.headers.origin,new URL(`https://${req.headers.host}`).origin);}
+   if(url.pathname.endsWith('/capabilities'))return send(scenario==='disabled'?{available:false,reason:'disabled'}:{available:true,reason:'available',public_key:key,vapid_key_id:'test-key'});
+   if(url.pathname.endsWith('/auth/me'))return send(reset?{authenticated:false,session_reset_required:true}:{authenticated:pro,tier:pro?'pro':undefined,free_trial:{limit:10,used:remaining===null?null:10-remaining,remaining,historical_coverage:remaining===null?'partial':'complete'}});
+   if(url.pathname.endsWith('/auth/device'))return send({status:'existing'});
+   if(url.pathname.endsWith('/installations/current'))return send({generation:current.generation,state:current.state,preference_version:current.preference_version});
+   if(req.method==='GET'&&url.pathname.endsWith('/current')){const snapshot=structuredClone(current);if(holdCurrent){holdCurrent=false;held.push(()=>send(snapshot));return;}return send(snapshot);}
+   if(url.pathname.endsWith('/opt-in')){if(scenario==='conflict'){current={...unbound(),state:'revoked',generation:2};return send('pwa_generation_conflict',409);}current={generation:current.generation,state:'active',preference_version:1,preferences:input.preferences,subscription_active:true,prompt_category:null};return send(current);}
+   if(url.pathname.endsWith('/preferences')){assert.equal(input.expected_generation,current.generation);assert.equal(input.expected_version,current.preference_version);current={...current,preference_version:current.preference_version+1,preferences:input.preferences};return send(current);}
+   if(req.method==='DELETE'){current={...unbound(),generation:current.generation+1,state:'revoked'};return send({enabled:false,generation:current.generation});}
+   return send('not_found',404);
+  }
+  if(url.pathname==='/bundle.js'){res.setHeader('Content-Type','application/javascript');res.end(await readFile(out+'/bundle.js'));return;}
+  if(url.pathname==='/bundle.css'){res.setHeader('Content-Type','text/css');res.end(await readFile(out+'/bundle.css'));return;}
+  if(url.pathname==='/global.css'){res.setHeader('Content-Type','text/css');res.end(await readFile(resolve(root,'apps/web/app/globals.css')));return;}
+  if(url.pathname.startsWith('/fonts/')){res.setHeader('Content-Type','font/ttf');res.end(await readFile(resolve(root,'apps/web/public','.'+url.pathname)));return;}
+  res.setHeader('Content-Type','text/html');res.setHeader('Cache-Control','private,no-store');res.setHeader('Content-Security-Policy',"default-src 'self';script-src 'self' 'nonce-fixture-only-nonce' 'strict-dynamic';worker-src 'self';connect-src 'self';style-src 'self' 'unsafe-inline';font-src 'self';img-src 'self' data:;object-src 'none';base-uri 'self';form-action 'self';upgrade-insecure-requests");res.end(html);
+ }catch(error){errors.push({server:String(error)});res.statusCode=500;res.end('fixture error');}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`https://127.0.0.1:${server.address().port}`;
+const {chromium,webkit}=await import(process.env.PLAYWRIGHT_MODULE??'/var/lib/tarelka/browser-qe/node_modules/playwright/index.mjs');
+async function contextFor(browser,profile,width){
+ const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width,height:900},locale:'ru-RU',...(profile.startsWith('iphone')?{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1'}:{})});
+ await context.addInitScript(({key,auth,profile})=>{
+  const bytes=value=>Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  window.nativeCounts={permission:0,subscribe:0,unsubscribe:0,activation:[]};window.fixturePermission='default';let subscription=null;
+  const manager={getSubscription:async()=>subscription,subscribe:async()=>{window.nativeCounts.subscribe++;subscription={endpoint:'https://web.push.apple.com/fixture-only',options:{applicationServerKey:bytes(key).buffer},unsubscribe:async()=>{window.nativeCounts.unsubscribe++;subscription=null;return true;},toJSON:()=>({endpoint:'https://web.push.apple.com/fixture-only',expirationTime:null,keys:{p256dh:key,auth}})};return subscription;}};
+  const registration={scope:location.origin+'/',active:{scriptURL:location.origin+'/sw.js'},pushManager:manager};
+  Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{register:async()=>registration,ready:Promise.resolve(registration)}});
+  Object.defineProperty(window,'PushManager',{configurable:true,value:class PushManager{}});
+  class Notifications{static get permission(){return window.fixturePermission;}static requestPermission(){window.nativeCounts.permission++;window.nativeCounts.activation.push(navigator.userActivation?.isActive??null);return Promise.resolve(window.fixturePermission==='default'?'granted':window.fixturePermission);}}
+  Object.defineProperty(window,'Notification',{configurable:true,value:Notifications});
+  if(profile==='iphone-standalone')Object.defineProperty(navigator,'standalone',{value:true});
+ },{key,auth,profile});
+ await context.route('**/*',route=>{if(new URL(route.request().url()).origin!==base){external.push(route.request().url());return route.abort();}return route.continue();});
+ return context;
+}
+function resetFixture(name='normal'){scenario=name;current=unbound();remaining=3;pro=false;reset=false;holdCurrent=false;}
+async function open(page){await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();await page.getByRole('heading',{name:'Напоминания',exact:true}).waitFor();await page.getByLabel('Часовой пояс',{exact:true}).waitFor();}
+async function preview(page){return page.locator('figure').innerText();}
+try{
+ for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){
+  const browser=await engine.launch({headless:true,...(name==='chromium'?{args:['--no-sandbox','--ignore-certificate-errors']}: {})});
+  try{
+   const profiles=name==='chromium'?[['browser',320],['browser',375],['browser',1280],['iphone-browser',375],['iphone-standalone',375]]:[['browser',320],['browser',375],['browser',1280]];
+   for(const [profile,width]of profiles){
+    resetFixture();const context=await contextFor(browser,profile,width);const page=await context.newPage();page.on('pageerror',error=>errors.push({name,profile,message:error.message}));
+    try{
+     const before=requests.filter(r=>r.path.startsWith('/api/')).length;await page.goto(base+'/settings');assert.equal(requests.filter(r=>r.path.startsWith('/api/')).length,before,'closed panel no API/bootstrap');
+     assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[0,0]);
+     await open(page);assert.equal(await page.getByRole('checkbox',{name:'Обед',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Ужин',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).isChecked(),false);
+     await page.getByRole('checkbox',{name:'Обед',exact:true}).check();await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).check();assert.match(await preview(page),/Осталось 3 бесплатных снимка/);
+     assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[0,0]);
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${name}/${profile}/${width} overflow`);
+     const enable=page.getByRole('button',{name:'Включить выбранные напоминания',exact:true});
+     if(profile==='iphone-browser'){assert.equal(await enable.isDisabled(),true);assert.match(await page.locator('main').innerText(),/со значка на главном экране iPhone/);}
+     else{
+      const box=await enable.boundingBox();assert(box&&box.height>=44&&box.width>=44);await enable.focus();await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');assert.equal(await enable.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'),true);
+      await enable.click();await page.getByRole('button',{name:'Сохранить выбор',exact:true}).waitFor();await page.getByText('Выбранные напоминания включены. Время доставки зависит от браузера.',{exact:true}).waitFor();
+      assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[1,1]);if(name==='chromium')assert.deepEqual(await page.evaluate(()=>window.nativeCounts.activation),[true]);
+      await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).uncheck();assert.doesNotMatch(await preview(page),/бесплатных сним/);await page.getByRole('button',{name:'Сохранить выбор',exact:true}).click();await page.getByText('Выбор сохранён.',{exact:true}).waitFor();assert.equal(current.preferences.show_remaining,false);assert.equal(await page.evaluate(()=>window.nativeCounts.permission),1);
+      await page.getByRole('button',{name:'Отключить напоминания',exact:true}).click();await page.getByText('Напоминания отключены. Уже подготовленное уведомление ещё может прийти.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.nativeCounts.unsubscribe),1);assert.equal(await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).isChecked(),false);
+     }
+     await page.screenshot({path:`${out}/${name}-${profile}-${width}.png`,fullPage:true});results.push({name,profile,width,promptOnlyGestureAndChoices:'pass'});
+    }finally{await context.close();}
+   }
+   if(name==='chromium'){
+    // Additional actor/unknown/budget/denied/entry/stale-response controls.
+    for(const mode of ['disabled','denied','unknown','pro','zero','conflict','entry','inactive-entry','stale']){
+     resetFixture(mode);if(mode==='unknown')remaining=null;if(mode==='pro')pro=true;if(mode==='zero')remaining=0;
+     if(mode==='entry')current={...unbound(),state:'active',preference_version:1,preferences:{...defaults,lunch:{enabled:true,time:'12:30'},show_remaining:true},subscription_active:true,prompt_category:'lunch'};
+     if(mode==='inactive-entry')reset=true;
+     const context=await contextFor(browser,'browser',375),page=await context.newPage();page.on('pageerror',error=>errors.push({mode,message:error.message}));
+     try{
+      await page.goto(base+(mode.includes('entry')?'/?reminder=1':'/settings'));
+      if(mode==='entry'){await page.getByText('А что у тебя на обед?\nОсталось 3 бесплатных снимка.',{exact:true}).waitFor();assert.equal(new URL(page.url()).search,'');}
+      else if(mode==='inactive-entry'){await page.getByText('Не удалось проверить актуальные напоминания. Камерой можно пользоваться; настройки доступны в меню.',{exact:true}).waitFor();assert.doesNotMatch(await page.locator('main').innerText(),/бесплатных снимка/);}
+      else if(mode==='disabled'){await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();await page.getByText('Напоминания пока недоступны. Установкой приложения можно пользоваться без них.',{exact:true}).waitFor();}
+      else{
+       if(mode==='denied')await page.evaluate(()=>{window.fixturePermission='denied';});
+       await open(page);await page.getByRole('checkbox',{name:'Обед',exact:true}).check();await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).check();
+       if(mode==='unknown'||mode==='pro')assert.doesNotMatch(await preview(page),/Осталось|Остался|закончились/);
+       if(mode==='zero')assert.match(await preview(page),/Бесплатные снимки закончились/);
+       if(mode==='denied'){assert.equal(await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).isDisabled(),true);assert.equal(await page.evaluate(()=>window.nativeCounts.permission),0);}
+       if(mode==='conflict'){await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).click();await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).isDisabled(),true);assert.equal(await page.evaluate(()=>window.nativeCounts.unsubscribe),0);}
+       if(mode==='stale'){
+        holdCurrent=true;const refreshing=page.getByRole('button',{name:'Обновить настройки',exact:true}).click();await refreshing;
+        await page.waitForFunction(()=>document.querySelector('[aria-busy="true"]')!==null);for(let n=0;!held.length&&n<100;n++)await new Promise(r=>setTimeout(r,5));assert(held.length);
+        current={...unbound(),generation:2,state:'revoked'};await page.evaluate(()=>window.dispatchEvent(new Event('n4-auth-state-changed')));
+        while(held.length)held.shift()();await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).waitFor();assert.equal(await page.getByRole('checkbox',{name:'Обед',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).isChecked(),false);
+       }
+      }
+      results.push({name,scenario:mode,boundary:'pass'});
+     }finally{while(held.length)held.shift()();await context.close();}
+    }
+   }
+  }finally{await browser.close();}
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ await writeFile(out+'/results.json',JSON.stringify({results,errors,external,requestCount:requests.length,physicalIPhone:'not measured',nativeApis:'instrumented stubs only',builtNextCspIntegration:'not covered by component fixture'},null,2));
+ console.log(JSON.stringify({passed:true,profiles:results.filter(r=>r.width).length,extraScenarios:results.filter(r=>r.scenario).length,errors:errors.length,external:external.length,out}));
+}finally{while(held.length)held.shift()();await new Promise(r=>server.close(r));}

@@ -1,0 +1,27 @@
+.panel { color:var(--ink,#252722); padding:16px 0; border-top:1px solid var(--line,#ddd5c5); font-size:14px; }
+.panel h2 { font-size:17px; margin:0 0 8px; }
+.panel p { line-height:1.5; margin:8px 0; }
+.form { display:grid; gap:14px; min-width:0; }
+.form fieldset { border:0; padding:0; margin:0; min-width:0; }
+.form legend { font-weight:650; margin-bottom:8px; }
+.choices { display:grid; gap:8px; }
+.choice { display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
+.choice input { flex:none; width:20px; height:20px; accent-color:#716544; }
+.choice span { flex:1; }
+.meal { display:grid; grid-template-columns:1fr minmax(100px,120px); align-items:center; gap:10px; }
+.input { min-width:0; width:100%; min-height:44px; padding:9px 10px; border:1px solid #b5ab99; border-radius:10px; background:#fffdf9; color:#252722; font:inherit; font-size:16px; }
+.label { display:grid; gap:6px; }
+.times { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.preview { border:1px solid #d5ccba; border-radius:14px; background:#fffdf9; padding:12px; margin:0; }
+.preview figcaption { color:#665f52; font-size:12px; margin-bottom:8px; }
+.preview p { white-space:pre-line; margin:6px 0; }
+.helper { color:#665f52; font-size:12px; }
+.actions { display:flex; gap:10px; flex-wrap:wrap; }
+.actions button,.refresh { min-height:44px; padding:10px 14px; border:1px solid #736956; border-radius:12px; background:#252722; color:#fff; font:inherit; cursor:pointer; }
+.actions .secondary,.refresh { background:transparent; color:#252722; }
+.panel button:disabled { opacity:.55; cursor:default; }
+.panel :focus-visible { outline:3px solid #aa7600; outline-offset:3px; }
+.error { color:#982f2f; }
+.entry { position:relative; margin:12px auto; max-width:480px; border:1px solid #b9aa89; border-radius:14px; padding:12px 16px; background:#fffdf9; color:#252722; font-size:14px; }
+.entry p { margin:4px 0; white-space:pre-line; }
+@media (max-width:350px) { .meal { grid-template-columns:1fr 104px; gap:6px; } .actions button { flex:1 1 100%; } }
