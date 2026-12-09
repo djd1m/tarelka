@@ -88,7 +88,7 @@ describe('Telegram browser login, signed Login Widget and real PostgreSQL', () =
           const method = Reflect.get(value, key);
           if (key === 'query') return async (...args: unknown[]) => {
             const result = await Reflect.apply(method, value, args);
-            if (typeof args[0] === 'string' && args[0].includes('FOR UPDATE OF ds')) { reached = true; await gate; }
+            if (typeof args[0] === 'string' && /FOR (?:NO KEY )?UPDATE OF ds/.test(args[0])) { reached = true; await gate; }
             return result;
           };
           return typeof method === 'function' ? method.bind(value) : method;

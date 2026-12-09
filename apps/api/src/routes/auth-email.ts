@@ -15,9 +15,9 @@
 // хеша-заглушки: время ответа не должно отличать «нет такой почты» от «пароль не тот».
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { lockScanBudget, revokeSessionEmailTokens, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
+import { lockIdentityParticipants, lockScanBudget, revokeSessionEmailTokens, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type Logger } from '@n4/shared';
-import { createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
+import { hashSessionToken, createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
 import { linkSessionToAccount } from '../auth/link-session-to-account.js';
 import { dummyHash, isValidPassword, normalizeEmail, verifyPassword } from '../auth/password.js';
@@ -73,7 +73,8 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
     try {
       const outcome = await withTransaction(deps.pool, async (client) => {
         await lockScanBudget(client);
-        const fresh = await client.query<{ status: string }>('SELECT status FROM account WHERE id=$1 FOR UPDATE', [account.id]);
+        await lockIdentityParticipants(client, { accountIds: [account.id], sessionHashes: presentedToken ? [hashSessionToken(presentedToken)] : [] });
+        const fresh = await client.query<{ status: string }>('SELECT status FROM account WHERE id=$1 FOR NO KEY UPDATE', [account.id]);
         if (fresh.rows[0]?.status !== 'active') throw new AccountErasingError();
         const session = await createOrReuseDeviceSession(client, { presentedToken, ipPrefix });
         const link = await linkSessionToAccount(client, {
@@ -97,7 +98,7 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
   app.post('/api/v1/auth/logout', async (request: FastifyRequest, reply: FastifyReply) => {
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
-    await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); await ensureTrialBudget(db, session.deviceSessionId); await revokeSessionEmailTokens(db, session.deviceSessionId); await db.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]); });
+    await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); await lockIdentityParticipants(db, { sessionIds: [session.deviceSessionId] }); await ensureTrialBudget(db, session.deviceSessionId); await revokeSessionEmailTokens(db, session.deviceSessionId); await db.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]); });
     return reply.code(200).send(ok({ logged_out: true }));
   });
 

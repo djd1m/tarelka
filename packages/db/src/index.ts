@@ -25,3 +25,6 @@ export { loadFoodSynonyms, findDuplicateNormalizedNames, type SeedLoadResult, ty
 export { FREE_TRIAL_LIMIT, lockScanBudget, ensureTrialBudget, mergeTrialBudgets, trialView, type TrialBudget } from './free-trial.js';
 export { consumeScanQuotaInTransaction, checkAndConsumeScanQuota, type ScanQuotaInput, type ScanQuotaDecision } from './scan-quota.js';
 export { revokeSessionEmailTokens } from './email-verification.js';
+
+export { lockIdentityParticipants, type IdentitySession } from './identity-participants.js';
+export * from './billing/payments-readiness/index.js';

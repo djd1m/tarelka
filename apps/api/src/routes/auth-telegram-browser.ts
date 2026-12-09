@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { lockScanBudget, withTransaction, type DbPool } from '@n4/db';
+import { lockIdentityParticipants, lockScanBudget, withTransaction, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type ApiConfig, type Logger } from '@n4/shared';
 import { verifyTelegramWidget } from '../auth/verify-telegram-widget.js';
 import { createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
@@ -29,7 +29,8 @@ export function registerTelegramBrowserRoutes(app: FastifyInstance, deps: { pool
       const expiry = await withTransaction(pool, async (db) => {
         await lockScanBudget(db);
         await db.query(`SELECT pg_advisory_xact_lock(740015, hashtext($1))`, [session.session.id]);
-        const found = await db.query(`SELECT ds.id FROM device_session ds LEFT JOIN account a ON a.id=ds.account_id WHERE ds.id=$1 AND (a.status IS NULL OR a.status='active') FOR UPDATE OF ds`, [session.session.id]);
+        await lockIdentityParticipants(db, { sessionIds: [session.session.id] });
+        const found = await db.query(`SELECT ds.id FROM device_session ds LEFT JOIN account a ON a.id=ds.account_id WHERE ds.id=$1 AND (a.status IS NULL OR a.status='active') FOR NO KEY UPDATE OF ds`, [session.session.id]);
         if (found.rowCount !== 1) throw new AccountErasingError();
         // A canceled/restarted browser attempt invalidates the previous unused nonce.
         await db.query(`DELETE FROM telegram_browser_challenge WHERE device_session_id=$1 AND used_at IS NULL`, [session.session.id]);

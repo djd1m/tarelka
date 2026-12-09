@@ -27,7 +27,7 @@
 //   фиксируются ТОЛЬКО когда для аккаунта не осталось ни одной `present`-фотографии — коммит
 //   `erased` строго ПОСЛЕ подтверждённого удаления объектов, не раньше.
 
-import { lockScanBudget, withTransaction, type DbPool } from '@n4/db';
+import { lockIdentityParticipants, lockScanBudget, withTransaction, type DbPool } from '@n4/db';
 import type { Logger } from '@n4/shared';
 
 export interface PhotoStorePort {
@@ -137,7 +137,8 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // не должен лишить следующий прогон возможности найти оставшийся файл.
         await withTransaction(pool, async (client) => {
           await lockScanBudget(client);
-          await client.query(`SELECT id FROM account WHERE id=$1 FOR UPDATE`, [accountId]);
+          await lockIdentityParticipants(client, { accountIds: [accountId], includeAccountSessions: true });
+          await client.query(`SELECT id FROM account WHERE id=$1 FOR NO KEY UPDATE`, [accountId]);
           await client.query(`UPDATE recognition r SET account_id=$1 WHERE r.account_id IS NULL
             AND r.device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)`, [accountId]);
           await client.query(`DELETE FROM telegram_browser_challenge WHERE device_session_id IN (SELECT id FROM device_session WHERE account_id=$1)`, [accountId]);
@@ -189,7 +190,8 @@ export async function runErasureJob(options: RunErasureJobOptions): Promise<Eras
         // сессии и зафиксировать `erased`.
         await withTransaction(pool, async (client) => {
           await lockScanBudget(client);
-          await client.query(`SELECT id FROM account WHERE id=$1 FOR UPDATE`, [accountId]);
+          await lockIdentityParticipants(client, { accountIds: [accountId], includeAccountSessions: true });
+          await client.query(`SELECT id FROM account WHERE id=$1 FOR NO KEY UPDATE`, [accountId]);
           // Resolve recognition references before deleting them: logged-out
           // devices no longer carry account_id, but their attempts still do.
           // Retain anonymous billing totals; unrelated anonymous activity on a

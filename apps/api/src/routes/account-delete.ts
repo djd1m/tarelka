@@ -15,7 +15,7 @@
 // `RevokeConsentOrErase`; AC-consent-and-telegram-auth-14).
 
 import type { FastifyInstance } from 'fastify';
-import { lockScanBudget, withTransaction, type DbPool } from '@n4/db';
+import { lockIdentityParticipants, lockScanBudget, withTransaction, type DbPool } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
 import { hashSessionToken, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 
@@ -25,6 +25,7 @@ interface DeleteAccountBody {
 }
 
 type DeleteOutcome =
+  | { readonly kind: 'unauthenticated' }
   | { readonly kind: 'withdrawn'; readonly cardsRevokedAt: Date; readonly cardsCount: number }
   | { readonly kind: 'already_erasing'; readonly cardsRevokedAt: Date; readonly cardsCount: number }
   | { readonly kind: 'erasing'; readonly cardsRevokedAt: Date; readonly cardsCount: number; readonly eraseDeadline: Date };
@@ -60,6 +61,9 @@ export function registerAccountDeleteRoute(app: FastifyInstance, pool: DbPool, l
 
     const outcome = await withTransaction<DeleteOutcome>(pool, async (client) => {
         await lockScanBudget(client);
+      const participants = await lockIdentityParticipants(client, { accountIds: [accountId], sessionHashes: [hashSessionToken(token)], includeAccountSessions: true });
+      if (!participants.sessions.some(row => row.cookie_token_hash === hashSessionToken(token) && row.account_id === accountId)) return { kind: 'unauthenticated' };
+
       // RV-consent-and-telegram-auth-03 (третий обзор): строка `account` блокируется ПЕРВОЙ,
       // ДО любой операции над `share_card` — тот же порядок, что использует
       // `createShareCardGuarded` (`enforceConsentBeforeDiaryWrite` сначала блокирует
@@ -73,7 +77,7 @@ export function registerAccountDeleteRoute(app: FastifyInstance, pool: DbPool, l
       // ждёт коммита, видит УЖЕ отозванное согласие (после withdraw) или УЖЕ erasing и
       // отказывает; если создание держит лок первым — DELETE ждёт его коммита и закрывает
       // УЖЕ существующую карточку.
-      const statusRow = await client.query<{ status: string }>(`SELECT status FROM account WHERE id = $1 FOR UPDATE`, [accountId]);
+      const statusRow = await client.query<{ status: string }>(`SELECT status FROM account WHERE id = $1 FOR NO KEY UPDATE`, [accountId]);
       const status = statusRow.rows[0]?.status;
 
       // Шаг общий для ОБОИХ scope: FR-GROWTH-006 требует закрытия карточек при отзыве
@@ -108,6 +112,8 @@ export function registerAccountDeleteRoute(app: FastifyInstance, pool: DbPool, l
       const eraseDeadline = new Date(deletionRequestedAt.getTime() + 72 * 60 * 60 * 1000);
       return { kind: 'erasing', cardsRevokedAt, cardsCount, eraseDeadline };
     });
+
+    if (outcome.kind === 'unauthenticated') return reply.code(401).send(fail('unauthorized', 'вход обязателен'));
 
     logger.info('account_delete_processed', { scope, cards_revoked: outcome.cardsCount, outcome: outcome.kind });
 

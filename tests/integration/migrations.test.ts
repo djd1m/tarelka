@@ -76,7 +76,8 @@ describe('миграции', () => {
       // Keep this list closed: an unapproved relation must still fail the inventory check.
       const LATER_TABLES = ['partner_invite', 'notification', 'model_usage_attempt', 'service_event', 'telegram_browser_challenge', 'free_trial_budget', 'free_trial_charge', 'scan_quota_receipt', 'scan_quota_daily_charge',
         'pending_email_registration', 'email_verification_token', 'email_verification_admission',
-        'session_install_event', 'partner_first_paid_attribution'];
+        'session_install_event', 'partner_first_paid_attribution',
+        'payment_dispatch_attempt', 'payment_refund', 'refund_resolution'];
       expect(names.sort()).toEqual(
         [...CANON_TABLES, 'schema_migration', 'telegram_login_replay', ...SUBSCRIPTION_TABLES, ...LATER_TABLES].sort(),
       );

@@ -21,11 +21,11 @@
 // и разбирается ПОСЛЕ `withTransaction` вне транзакции.
 
 import type { FastifyInstance } from 'fastify';
-import { lockScanBudget, withTransaction, type DbClient, type DbPool } from '@n4/db';
+import { lockIdentityParticipants, lockScanBudget, withTransaction, type DbClient, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type ApiConfig, type Logger } from '@n4/shared';
 import { verifyTelegramInitData } from '../auth/verify-init-data.js';
 import { linkSessionToAccount } from '../auth/link-session-to-account.js';
-import { createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
+import { hashSessionToken, createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
 
 interface AuthTelegramBody {
@@ -59,7 +59,7 @@ export type LoginOutcome =
   // переносила НОВЫЙ дневник/распознавания, а задача коммитила `erased`, не перепроверяя
   // таблицы, — перенесённые данные оставались у терминального аккаунта, который больше не
   // выбирается ни одним прогоном. Блокировка строки `account` (`findAccountByTelegramId`,
-  // `FOR UPDATE`) на ОБЕИХ сторонах — здесь и в `RunErasureJob`'s финальном `UPDATE … SET
+  // `FOR NO KEY UPDATE`) на ОБЕИХ сторонах — здесь и в `RunErasureJob`'s финальном `UPDATE … SET
   // status = 'erased'` — упорядочивает исход однозначно: либо вход видит ещё `erasing` и
   // отказывает (эразура завершится позже, ничего нового не присоединено), либо эразура уже
   // зафиксировала `erased` и вход находит `status != 'erased'` пустым — создаёт НОВЫЙ
@@ -75,7 +75,7 @@ export type LoginOutcome =
  */
 async function findActiveAccountByTelegramId(client: DbClient, telegramUserId: string): Promise<AccountLookupRow | undefined> {
   const result = await client.query<AccountLookupRow>(
-    `SELECT id, status FROM account WHERE telegram_user_id = $1 AND status != 'erased' FOR UPDATE`,
+    `SELECT id, status FROM account WHERE telegram_user_id = $1 AND status != 'erased' FOR NO KEY UPDATE`,
     [telegramUserId],
   );
   return result.rows[0];
@@ -113,12 +113,14 @@ async function claimReplay(client: DbClient, accountId: string, telegramUserId: 
 /** Shared transaction body for verified Mini App and browser Telegram identities. */
 export async function finishTelegramLogin(client: DbClient, verified: { telegramUserId: string; hash: string }, presentedToken: string | undefined, ipPrefix: string): Promise<LoginOutcome> {
   const canonicalHash = verified.hash;
+  const targetHint = (await client.query<{ id: string }>("SELECT id FROM account WHERE telegram_user_id=$1 AND status!='erased'", [verified.telegramUserId])).rows[0];
+  await lockIdentityParticipants(client, { accountIds: targetHint ? [targetHint.id] : [], sessionHashes: presentedToken ? [hashSessionToken(presentedToken)] : [] });
   // 1. Найти или создать аккаунт — ЕЩЁ НИ ОДНА сессия не тронута.
   const existingAccount = await findActiveAccountByTelegramId(client, verified.telegramUserId);
 
   // RV-05 (третий обзор): аккаунт, уже отправленный на удаление, НЕ принимает новые
   // присоединения — отказ ДО любой мутации, строка `account` уже заблокирована
-  // (`FOR UPDATE` внутри `findActiveAccountByTelegramId`) тем же локом, который держит
+  // (`FOR NO KEY UPDATE` внутри `findActiveAccountByTelegramId`) тем же локом, который держит
   // `RunErasureJob` на финальном переходе в `erased`.
   if (existingAccount !== undefined && existingAccount.status === 'erasing') {
     throw new AccountErasingError();

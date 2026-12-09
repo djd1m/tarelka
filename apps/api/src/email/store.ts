@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { lockScanBudget, withTransaction, type DbClient, type DbPool } from '@n4/db';
+import { lockIdentityParticipants, lockScanBudget, withTransaction, type DbClient, type DbPool } from '@n4/db';
 import { createOrReuseDeviceSession, hashSessionToken } from '../session/create-device-session.js';
 import { linkSessionToAccount } from '../auth/link-session-to-account.js';
 import { verifyPassword } from '../auth/password.js';
@@ -23,7 +23,7 @@ export class EmailVerificationStore {
   }
   private async lockSessions(db: DbClient, hashes: string[]): Promise<Session[]> {
     return (await db.query<Session>(`SELECT id,cookie_token_hash,account_id FROM device_session
-      WHERE cookie_token_hash=ANY($1::text[]) ORDER BY cookie_token_hash FOR UPDATE`,[[...new Set(hashes)].sort()])).rows;
+      WHERE cookie_token_hash=ANY($1::text[]) ORDER BY id FOR NO KEY UPDATE`,[[...new Set(hashes)].sort()])).rows;
   }
   async cleanup(): Promise<void> {
     await withTransaction(this.pool,async db=>{
@@ -71,8 +71,9 @@ export class EmailVerificationStore {
         if((await db.query("SELECT 1 FROM account WHERE lower(email)=$1 AND status<>'erased'",[email])).rowCount)throw new EmailError(409,'email_taken');
       } else {
         if(!session?.account_id)throw new EmailError(401,'authentication_required');
+        await lockIdentityParticipants(db,{accountIds:[session.account_id],sessionHashes:[hash]});
         const account=(await db.query<{email:string|null;status:string;email_verified_at:Date|null}>(
-          'SELECT email,status,email_verified_at FROM account WHERE id=$1 FOR UPDATE',[session.account_id])).rows[0];
+          'SELECT email,status,email_verified_at FROM account WHERE id=$1 FOR NO KEY UPDATE',[session.account_id])).rows[0];
         if(!account || account.status!=='active')throw new EmailError(409,'account_erasing');
         if(!account.email)throw new EmailError(409,'email_missing');
         if(account.email_verified_at)return null;
@@ -117,7 +118,8 @@ export class EmailVerificationStore {
     const hint=await this.peek(token);if(!hint?.account_id || hint.account_id!==current.account_id)invalid();
     await withTransaction(this.pool,async db=>{
       await lockScanBudget(db);
-      const account=(await db.query<{email:string;status:string}>('SELECT email,status FROM account WHERE id=$1 FOR UPDATE',[hint!.account_id])).rows[0];
+      await lockIdentityParticipants(db,{accountIds:[hint!.account_id!],sessionHashes:[hash,hint!.issuing_session_hash]});
+      const account=(await db.query<{email:string;status:string}>('SELECT email,status FROM account WHERE id=$1 FOR NO KEY UPDATE',[hint!.account_id])).rows[0];
       const hashes=[...new Set([hash,hint!.issuing_session_hash])];const sessions=await this.lockSessions(db,hashes);
       if(!account || account.status!=='active' || sessions.length!==hashes.length || sessions.some(s=>s.account_id!==hint!.account_id))invalid();
       const used=await db.query(`UPDATE email_verification_token SET used_at=clock_timestamp() WHERE digest=$1 AND account_id=$2
