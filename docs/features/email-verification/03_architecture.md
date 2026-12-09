@@ -1,0 +1,147 @@
+# Подтверждение почты — Architecture и исследование
+
+Дата проверки: 2026-12-09. Источники проверены чтением, не предположением о текущем production.
+Стиль: существующие web+Fastify API+PostgreSQL, новые сервисы/очереди не добавляются.
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+  P[PWA / Safari] --> W[Next web: settings + fixed confirm pages]
+  W --> A[Fastify API: same-origin cookie boundary]
+  A --> D[(PostgreSQL: account + pending + digest tokens + admissions)]
+  A --> R[Resend HTTPS emails API]
+  E[Existing erasure worker] --> D
+```
+
+## Проверенные исходники Tarelka
+
+База `8080cd3da9fcf70ae1b4c13a4cf0c26eec2f7b88`.
+
+| Источник | Наблюдение / влияние |
+|---|---|
+| apps/api/src/routes/auth-email.ts | register сейчас создаёт account(active), immediately link+201; это заменяется pending202 и final confirm201. Login legacy сохраняется, logout detach cookie сохраняет. me расширяется |
+| apps/api/src/auth/password.ts | scrypt, normalizeEmail; bcrypt/правила длины Clipmkr не копировать |
+| apps/api/src/session/create-device-session.ts; routes/scans.ts requireSession | SHA256 cookie, existing device_session без expires_at/revoked_at; anonymous_diary_expires_at НЕ auth expiry |
+| apps/api/src/auth/link-session-to-account.ts | общий email/TG путь переноса дневника/карточек/сканов/согласия и бюджета; только final registration может вызвать его; invalidation при rebind добавляется здесь |
+| packages/db/src/free-trial.ts; migrations/017_lifetime_free_trial.sql | Free=10 lifetime; lockScanBudget ПЕРВЫЙ перед account/session/budget locks. Новое подтверждение не даёт бюджет |
+| routes/auth-telegram.ts; routes/auth-telegram-browser.ts | существующий finishTelegramLogin/link helper; сохраняется вход и revocation hook при реальной смене привязки |
+| routes/account-delete.ts; apps/recognizer/src/consent/erasure-job.ts | erase_all сразу erasing, worker позднее detach/erased; tokens удалить в request TX и финально idempotent |
+| packages/db/migrations/011_email_identity.sql | partial unique email для status<>erased; applied SQL не менять |
+| apps/api/src/server.ts | глобальный onRequest limiter уже до parse; logger:false и controlled route templates, bodyLimit global16MiB; нужны отдельные 4KiB limits и Origin onRequest для новой поверхности/register |
+| apps/api/src/env.ts; docker-compose.yml; .env.example | единственный API env-reader, APP_ORIGIN уже required; mail fields ещё нет; compose NODE_ENV production |
+| apps/web/app/settings/email-auth.tsx; app/auth/auth-request.ts | register/login сейчас разделяют outcome ok; необходим отдельный verification_required, иначе202 будет ложным login-success |
+| apps/web/middleware.ts; next.config.mjs | CSP nonce, connect-src self; сторонний email SDK в browser не нужен. При поиске активный SW этой ревизии не найден: нельзя объявлять его cache exclusions проверенными без runtime/file guard |
+
+## Реальный образец Clipmkr
+
+Локальная ревизия `d35c15bdbf3f01e4188d4a7494f06bc021b38906`.
+Читались фактические `packages/db/src/support-email.ts`,
+`apps/web/src/server/support/{mail,boundary,email-handler}.ts`,
+`apps/web/src/lib/support-client.ts`; backlog также указывает migration023 и RecoveryForm.tsx.
+
+- support-email: random32, digest-only,24h verify,60s/5email/30IP/5pair,10k capacity;
+  account→sorted session→token locks, clock_timestamp после ожидания, одноразовый conditional update.
+- mail: fixed HTTPS endpoint;8s timeout/abort;16KiB body;4 calls/process; accepted only valid2xx id,
+  synthetic-only capture; delivery network вне transaction.
+- boundary: same origin, JSON4096, rate before parse, no-store/no-referrer.
+- support-client: fragment синхронно очищается до async, token только в памяти.
+
+Не переносим SMTP, reset, support/billing gates, N5 env, bcrypt или session expiry/revocation columns.
+Clipmkr подтверждает existing account: обязательная регистрация Tarelka — отдельный pending контракт,
+не утверждаем, что donor содержит этот flow. Проверка исходников не подтверждает доставку Clipmkr.
+
+## Component Breakdown и решения
+
+1. API owns registration/verification/mail. Web получает только availability и outcomes. Новая миграция
+   аддитивна: verified timestamp, pending, tokens, admissions, индексы/constraints/права n4_app.
+   Координатор зарезервировал аддитивную migration018 для этой фичи; applied миграции не менять.
+2. Pending — отдельная запись до account. Такая граница сохраняет existing requireSession/gates:
+   незавершённая регистрация физически не может стать account через старый login.
+   Регистрация в disabled не создаёт даже pending/новую device-session и не расходует anonymous identity.
+3. Финальный pending consume + unique account INSERT + existing link/Free merge + pending delete атомарны.
+   Same issuing cookie — proof контекста; other anonymous cookie требует исходный пароль, KDF вне TX.
+   Issuing другого контекста автоматически не связывается. Для existing verification нужен sameaccount.
+4. lockScanBudget берётся ПЕРВЫМ во всех новых issuance/confirm TX и existing logout/rebind/erase hooks;
+   затем sorted admission advisory locks (если issuance), subject(account/pending), sorted session hashes,
+   tokens. Этот консервативный порядок совместим с существующими budget/account/session операциями;
+   он сериализует короткую DB-часть с auth/сканами и не означает списание бюджета.
+   Cleanup — отдельная TX до subject locks; network/KDF вне locks. При реализации измерить блокировки,
+   не выносить network в TX. Снижение contention — будущая оптимизация с отдельным concurrency proof.
+5. Token pending/failed/unknown остаётся валиден по ownership/expiry: received email itself proves mailbox.
+   Late delivery-state UPDATE не возвращает удалённый или заменённый token к жизни. Внешняя отправка,
+   начатая до logout/erase, может прийти позже уже с недействительной ссылкой; отозвать доставленное
+   письмо невозможно, UI объясняет получение нового. Известной доставки в ящик без webhooks нет.
+6. Адрес/пароль уже введены в register; pending password_hash <=24h; rawpassword хранится только до
+   request/KDF, форму после принятия очистить. При другом контексте пароль вводится повторно; токен
+   не помещать в passwordless-login redirect/state/query. Fixed same-origin next=/settings.
+
+## Technology Stack
+
+| Слой | Технология | Причина |
+|---|---|---|
+| Frontend | existing Next15/React/PWA | existing settings и cookie flow |
+| Backend | Fastify/Node22/TypeScript/native fetch | no SDK dependency required for one fixed endpoint |
+| Database | PostgreSQL16 existing pg pool | uniqueness, advisory locks, conditional consume |
+| Cache | none for auth | no-store; no verification in browser persistent storage |
+| Queue | none | admitted synchronous send, honest unknown after crash, no token outbox |
+| Infrastructure | existing compose/Caddy | secrets только api, no new published ports |
+
+## External Dependencies
+
+Каждая ссылка ниже открыта через web 2026-12-09. Короткие цитаты доказывают способность провайдера,
+но не готовность конкретного аккаунта/domain. Provider id — принятие API, не mailbox delivery.
+
+| Capability needed | Provider / API | Evidence | Verdict | Requirements relying on it |
+|---|---|---|---|---|
+| Синхронно принять письмо с sender/recipient/body, вернуть id | Resend POST /emails | [Send Email](https://resend.com/docs/api-reference/emails/send-email), checked2026-12-09: “Start sending emails through the Resend Email API.”; endpoint POST/emails, required from/to/subject, text/html, response id | CONFIRMED | FR-email-verification-6 |
+| Отправлять с принадлежащего владельцу verified домена | Resend domains | [Verified Domains](https://resend.com/docs/dashboard/domains/introduction), checked2026-12-09: “add and verify at least one domain” | CONFIRMED | FR-email-verification-9 |
+| Выделенный секрет с ограничением по домену/правам | Resend API keys | [Manage API keys](https://resend.com/docs/dashboard/api-keys/introduction), checked2026-12-09: “permission, and optional domain restriction” | CONFIRMED | FR-email-verification-9 |
+| Идемпотентность одной выдачи при повторе сетевого request | Resend Idempotency-Key | [Idempotency Keys](https://resend.com/docs/dashboard/emails/idempotency-keys), checked2026-12-09: “Idempotency keys are kept in the system for 24 hours.” | CONFIRMED | FR-email-verification-6 |
+
+Confidence: high по возможностям API (4 первичных источника + фактический donor), bounded по
+конкретной готовности: владелец подтвердил, что sending domain НЕ настроен. Для disabled/test это
+не blocker реализации. Live sending не проверено. География/доступность реальных почтовых ящиков,
+доставляемость, iPhone cookie behavior этим research не установлены.
+
+## Конфигурация и handoff владельцу
+
+API-only, читается ТОЛЬКО apps/api/src/env.ts; compose wiring меняет integration owner.
+Не добавлять ключи в NEXT_PUBLIC, build args, shared runtime env-reader web/recognizer или логи.
+
+| Поле | disabled | test | resend |
+|---|---|---|---|
+| N4_MAIL_MODE | explicit disabled | explicit test + NODE_ENV=test | explicit resend |
+| N4_MAIL_FROM | не нужно | не нужно, synthetic sender code-owned | обязательный sender выбранного verified домена |
+| N4_RESEND_API_KEY | не нужен | не нужен | отдельный sending key с наименьшими правами |
+| N4_EMAIL_ABUSE_HMAC_KEY | не нужен | 64hex synthetic fixture | отдельные 32 random bytes,64hex |
+| APP_ORIGIN | existing validated origin | explicit test fixture origin | https://xn--80aaoue2am.site |
+
+NODE_ENV production не допускает test. Missing/empty/unknown mode и bad enabled fields — startup
+refusal, explicit disabled — рабочее приложение с честным503 для новой регистрации/send.
+Владелец уже подтвердил отсутствие sending domain, поэтому первоначальное развёртывание использует
+disabled, существующие login/TG/anonymous доступны; новый email-register сообщает недоступность.
+
+Точная последовательность будущего включения (в этом PLAN не выполнялась):
+
+1. Владелец выбирает принадлежащий ему domain/subdomain и From; добавляет его в Resend.
+2. Resend выдаёт конкретные DNS records. Владелец публикует ИМЕННО выданные значения DKIM/SPF и
+   другие обязательные записи панели; не придумывать DNS/name/value по документационному примеру.
+3. В панели Resend получить verified sending status; отключить click/open tracking для auth-писем.
+4. Создать новый key только для sending выбранного домена. Отдельно создать независимый HMAC secret.
+   Оба вне Git, без печати/копирования ключей другого проекта, в защищённый API runtime env.
+5. Заполнить N4_MAIL_FROM/N4_RESEND_API_KEY/N4_EMAIL_ABUSE_HMAC_KEY, выбрать resend и выполнить
+   env-wiring/config checks; переход к mode resend — отдельное развёртывание владельца/координатора.
+6. Только с отдельной авторизацией live-mail smoke на принадлежащий владельцу адрес: провайдер id,
+   факт получения, explicit confirm; не писать token/key в evidence. API accepted не заменить mailbox proof.
+
+Единственные внешние предпосылки: выбранный/verified sending domain+DNS, From, restricted Resend key,
+новый HMAC secret для enabled режима, разрешённый адрес для будущей live проверки и реальный iPhone.
+Ни одна не мешает писать и проверять код в disabled/test. Секреты runtime файла не читались/не печатались.
+
+## Research path log
+
+Прочитаны backlog+skills+actual auth/session/trial/erase → обнаружено несовпадение donor session schema →
+выбран token invalidation без новой auth-lifetime → открыты4 первичных Resend pages → владелец уточнил
+mandatory registration и отсутствие domain → добавлен pending boundary вместо активного unverified
+нового аккаунта → подготовлены test/config handoff и concurrency gates.
