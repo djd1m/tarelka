@@ -113,7 +113,7 @@ describe('ScanResultScreen (AC-source-and-correct-26)', () => {
     const html = renderToStaticMarkup(<ScanResultScreen scan={scan} />);
     expect(html).toContain('Beetroot');
     expect(html).toContain('Cabbage');
-    expect((html.match(/USDA FDC/g) ?? []).length).toBe(2);
+    expect((html.match(/class="source-chip"/g) ?? []).length).toBe(2);
   });
 
   it('при conflict_flag показывает оба числа и выбор «взять из базы» по умолчанию', () => {

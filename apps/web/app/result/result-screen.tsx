@@ -30,6 +30,7 @@
 
 import { useState } from 'react';
 import { LentaOrderPanel } from './lenta-order';
+import { highestCalorieDensityIndexes } from './calorie-density';
 
 export interface ResultSnapshot {
   readonly source: 'USDA-FDC';
@@ -412,6 +413,40 @@ function JourneyActions({ actions, notice }: { readonly actions: ScanResultActio
   );
 }
 
+/** Native result surface uses the same composition as the approved share card. */
+function MealCard({ scan }: { readonly scan: ScanResultResponse }) {
+  const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+  const title = scan.items.map((item) => item.label_ru).filter((label) => label.trim() !== '').join(', ') || 'Ваше блюдо';
+  const mass = scan.items.reduce((sum, item) => sum + item.mass_g, 0);
+  const densest = highestCalorieDensityIndexes(scan.items);
+  const matched = scan.items.some((item) => !item.unmatched && (item.source_snapshot?.source === 'USDA-FDC' || item.parts?.some((part) => part.sourceSnapshot?.source === 'USDA-FDC')));
+  return <section className={`meal-card${scan.photo_url === null ? ' meal-card--no-photo' : ''}`} aria-label="фото и калорийность блюда">
+    {scan.photo_url !== null ? <div className="result__photo meal-card__photo"><img src={scan.photo_url} alt="фото блюда со скана" /></div> : null}
+    <a className="meal-card__brand" href="/" aria-label="Тарелка — к камере"><span className="meal-card__brand-mark" aria-hidden="true" />Тарелка</a>
+    <div className="meal-card__content">
+      <section className="result__tiles meal-card__nutrition" aria-label="итог">
+        <div className="tile tile--kcal">
+          <span className={`tile__value${String(scan.kcal_total ?? '').length > 3 ? ' tile__value--long' : ''}`}>{scan.kcal_total ?? '—'}</span>
+          <span className="tile__label">калорий</span>
+        </div>
+        <div className="tile meal-card__macro meal-card__macro--protein"><span className="tile__value">{number.format(scan.macros.protein)} г</span><span className="tile__label">белки</span></div>
+        <div className="tile meal-card__macro meal-card__macro--fat"><span className="tile__value">{number.format(scan.macros.fat)} г</span><span className="tile__label">жиры</span></div>
+        <div className="tile meal-card__macro meal-card__macro--carb"><span className="tile__value">{number.format(scan.macros.carb)} г</span><span className="tile__label">углеводы</span></div>
+      </section>
+      {scan.items.length > 0 ? <ul className="meal-card__ingredients" data-count={scan.items.length} aria-label="состав блюда">
+        {scan.items.map((item, index) => <li className="meal-card__ingredient" key={`${item.label_ru}-${index}`}>
+          {densest.has(index) ? <span className="meal-card__star" role="img" aria-label="самый калорийный продукт на грамм">★</span> : null}
+          <span className="meal-card__ingredient-kcal">{item.unmatched ? '—' : item.kcal ?? '—'}</span>
+          <span className="meal-card__ingredient-name">{item.label_ru}</span>
+          <span className="meal-card__ingredient-mass">{item.unmatched ? 'нет в базе' : `${number.format(item.mass_g)} г`}</span>
+        </li>)}
+      </ul> : null}
+      <h1 className="meal-card__title">{title}</h1>
+      <p className="meal-card__source">{matched ? 'USDA FDC' : 'Состав блюда'} · {number.format(mass)} г · {scan.items.length} {scan.items.length === 1 ? 'позиция' : scan.items.length >= 2 && scan.items.length <= 4 ? 'позиции' : 'позиций'}</p>
+    </div>
+  </section>;
+}
+
 export function ScanResultScreen({
   scan,
   actions = {},
@@ -432,46 +467,19 @@ export function ScanResultScreen({
     }} /></main>;
   }
   return (
-    <main className="result">
-      {/* Кадр (FR-LOOK-007, DEC-A-050) — над плитками чисел, `null` вообще не рисуется
-          (см. `ScanResultResponse.photo_url`). Подписи ингредиентов ПОВЕРХ фото НЕ
-          рисуются намеренно (осознанный пропуск части FR-LOOK-007, см. квитанцию): у нас
-          нет координат позиций на кадре, рисовать их наугад значило бы показать выдуманное
-          (`.claude/rules/fail-closed-defaults.md`). */}
-      {scan.photo_url !== null ? (
-        <div className="result__photo">
-          <img src={scan.photo_url} alt="фото блюда со скана" />
-        </div>
-      ) : null}
-
-      <section className="result__tiles" aria-label="итог">
-        <div className="tile tile--kcal">
-          <span className="tile__value">{scan.kcal_total ?? '—'}</span>
-          <span className="tile__label">ккал</span>
-        </div>
-        <div className="tile">
-          <span className="tile__value">{scan.macros.protein}</span>
-          <span className="tile__label">белки</span>
-        </div>
-        <div className="tile">
-          <span className="tile__value">{scan.macros.fat}</span>
-          <span className="tile__label">жиры</span>
-        </div>
-        <div className="tile">
-          <span className="tile__value">{scan.macros.carb}</span>
-          <span className="tile__label">углеводы</span>
-        </div>
-      </section>
+    <main className="result result--meal-card">
+      <MealCard scan={scan} />
 
       <DiscrepancyBanner scan={scan} actions={actions} />
 
       <JourneyActions actions={{ ...actions, onOrder: canOrder ? () => { setOrderOpen(true); } : undefined }} notice={journeyNotice} />
 
-      <ul className="result__items">
-        {scan.items.map((item, index) => (
-          <ItemRow key={`${item.label_ru}-${index}`} item={item} index={index} actions={actions} />
-        ))}
-      </ul>
+      <details className="result__editor">
+        <summary>Состав, порции и источники</summary>
+        <ul className="result__items">
+          {scan.items.map((item, index) => <ItemRow key={`${item.label_ru}-${index}`} item={item} index={index} actions={actions} />)}
+        </ul>
+      </details>
 
       {/* Возврат к камере (задача N4, пункт 5) — обычная ссылка, не действие: работает без
           JS и без сетевого вызова, тот же приём навигации, что и остальная фича (переходы —
