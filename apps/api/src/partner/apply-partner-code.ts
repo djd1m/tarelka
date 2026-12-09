@@ -153,6 +153,9 @@ export async function applyPartnerCode(input: ApplyPartnerCodeInput, deps: Apply
 
       // Шаг 12: событие применения — РОВНО при исходе applied, той же транзакцией.
       await client.query(INSERT_CODE_APPLIED_EVENT, [input.deviceSessionId, code.id]);
+      if (input.source === 'deeplink') await client.query(
+        `INSERT INTO growth_event(type,device_session_id,partner_code_id) VALUES('referral_visit',$1,$2)`,
+        [input.deviceSessionId, code.id]);
       return { outcome: 'applied' };
     });
   } catch (error) {

@@ -149,7 +149,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     appOrigin: deps.config.appOrigin,
     logger: deps.logger,
   });
-  registerEarningsRoute(app, { pool: deps.pool });
+  registerEarningsRoute(app, { pool: deps.pool, appOrigin: deps.config.appOrigin });
   registerAdminRoutes(app, {
     pool: deps.pool,
     logger: deps.logger,

@@ -55,9 +55,9 @@ interface PayoutBody {
 
 export async function requireOwner(request: FastifyRequest, deps: { readonly pool: DbPool; readonly owners: OwnerLists }): Promise<{ accountId: string } | null> {
   const session = await requireSession(request, deps.pool);
-  if (session === null || session.accountId === null) return null;
+  if (session === null || session.accountId === null || session.accountStatus !== 'active') return null;
   const account = await deps.pool.query<{ telegram_user_id: string | null; email: string | null }>(
-    `SELECT telegram_user_id, email FROM account WHERE id = $1`,
+    `SELECT telegram_user_id, email FROM account WHERE id = $1 AND status = 'active'`,
     [session.accountId],
   );
   const row = account.rows[0];
@@ -68,6 +68,7 @@ export async function requireOwner(request: FastifyRequest, deps: { readonly poo
 
 export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void {
   app.get('/api/v1/admin/overview', async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     if ((await requireOwner(request, { pool: deps.pool, owners: deps })) === null) return reply.code(404).send(fail('not_found', 'маршрут не найден'));
 
     const revenue = await deps.pool.query<{ gross: string | null; net: string | null; payments: string }>(
@@ -105,6 +106,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void
   });
 
   app.post('/api/v1/admin/payouts', async (request: FastifyRequest<{ Body: PayoutBody }>, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     if ((await requireOwner(request, { pool: deps.pool, owners: deps })) === null) return reply.code(404).send(fail('not_found', 'маршрут не найден'));
 
     const body = request.body ?? {};

@@ -99,7 +99,9 @@ REALISES: SC-US-004-1, SC-US-004-2, SC-US-004-3
 INPUT: verified provider success + payment intent/account. OUTPUT: payment и decision, допустимый accrual.
 STEPS:
 1. Сохранить существующий order: источник/перезапрос provider вне транзакции до dedup/write.
-2. BEGIN; определить intent account; lock account FOR UPDATE, проверить допустимое состояние аккаунта.
+2. BEGIN; определить intent account; lock account FOR NO KEY UPDATE, проверить допустимое состояние аккаунта.
+   Этот режим сериализует money writers и конфликтует с auth/erasure FOR UPDATE, но совместим
+   с FK KEY SHARE чужого account у notification; полный FOR UPDATE создавал бы A/B цикл.
    Затем existing payment idempotency, subscription upsert, payment insert; duplicate → без продления
    и без нового решения/начисления. Не брать account lock после subscription row-lock в других путях.
 3. SELECT decision по account. IF отсутствует: выбрать earliest activated candidate created_at,id

@@ -1,80 +1,65 @@
-// `GET /api/v1/partner/earnings` — деньги партнёра (FR-CAB-1).
-//
-// Партнёр видит СУММЫ и факты платежей, но НЕ видит, кто заплатил: ни имени, ни контакта,
-// ни идентификатора аккаунта. Иначе партнёрская программа становится каналом утечки данных
-// о питании — специальной категории персональных данных (ADR-009).
-//
-// Обе суммы показываются ЗАРАНЕЕ: «к выплате 5-го» и «перенесено на следующее 5-е».
-// Перенос, обнаруженный по факту, читается как пропавшие деньги (ADR-014).
-
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+// Full ledger aggregates are independent of the bounded history page (ADR-013/014).
+import { createHash } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
 import type { DbPool } from '@n4/db';
-import { fail, ok, previewNextPayout, balanceMinor, type CommissionEntry } from '@n4/shared';
-import { requireSession } from './scans.js';
+import { withTransaction } from '@n4/db';
+import { fail, ok, nextPayoutDate } from '@n4/shared';
+import { activePartnerActor } from '../partner/actor.js';
+import { encodeHistoryCursor, parseHistoryQuery, safeMinor } from '../partner/earnings-cursor.js';
 
-export interface EarningsDeps {
-  readonly pool: DbPool;
-}
-
-interface EntryRow {
-  readonly kind: 'accrual' | 'clawback' | 'payout';
-  readonly amount_minor: number;
-  readonly available_at: Date;
-  readonly created_at: Date;
-}
-
+export interface EarningsDeps { readonly pool: DbPool; readonly appOrigin: string }
+interface EntryRow { id: string; kind: string; amount_minor: number; available_at: Date; created_at: Date; cursor_at: string }
 export function registerEarningsRoute(app: FastifyInstance, deps: EarningsDeps): void {
-  app.get('/api/v1/partner/earnings', async (request: FastifyRequest, reply: FastifyReply) => {
-    const session = await requireSession(request, deps.pool);
-    if (session === null || session.accountId === null) {
-      return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
-    }
-
-    // Партнёр разрешается на СЕРВЕРЕ из аккаунта сессии. Идентификатор партнёра из запроса
-    // не читается вовсе — читать его значило бы дать смотреть чужие деньги.
-    const partner = await deps.pool.query<{ id: string; commission_rate_bp: number }>(
-      `SELECT id, commission_rate_bp FROM partner WHERE account_id = $1`,
-      [session.accountId],
-    );
-    const partnerRow = partner.rows[0];
-    if (partnerRow === undefined) {
-      return reply.code(403).send(fail('not_partner', 'вызывающий не является партнёром'));
-    }
-
-    const entries = await deps.pool.query<EntryRow>(
-      `SELECT kind::text AS kind, amount_minor, available_at, created_at
-       FROM commission_entry WHERE partner_id = $1 ORDER BY created_at DESC LIMIT 200`,
-      [partnerRow.id],
-    );
-    const all: CommissionEntry[] = entries.rows.map((row) => ({
-      kind: row.kind,
-      amountMinor: row.amount_minor,
-      availableAt: row.available_at,
-    }));
-
-    const now = new Date();
-    const preview = previewNextPayout(all, now);
-    const paidOut = all.filter((e) => e.kind === 'payout').reduce((sum, e) => sum + e.amountMinor, 0);
-    const accrued = all.filter((e) => e.kind === 'accrual').reduce((sum, e) => sum + e.amountMinor, 0);
-    const clawedBack = all.filter((e) => e.kind === 'clawback').reduce((sum, e) => sum + e.amountMinor, 0);
-
-    return reply.code(200).send(ok({
-      // Ставка показывается партнёру: обязательство бессрочно, и он вправе видеть его условие.
-      commission_rate_bp: partnerRow.commission_rate_bp,
-      accrued_total_minor: accrued,
-      clawed_back_total_minor: clawedBack,
-      paid_out_total_minor: -paidOut,
-      balance_minor: balanceMinor(all),
-      due_next_payout_minor: preview.dueMinor,
-      deferred_to_following_minor: preview.deferredMinor,
-      next_payout_date: preview.payoutDate.toISOString(),
-      // Записи БЕЗ плательщика: суммы и даты, ничего о том, кто именно платил.
-      entries: entries.rows.map((row) => ({
-        kind: row.kind,
-        amount_minor: row.amount_minor,
-        available_at: row.available_at.toISOString(),
-        created_at: row.created_at.toISOString(),
-      })),
-    }));
+  const origin = new URL(deps.appOrigin).origin;
+  app.get<{ Querystring: Record<string, unknown> }>('/api/v1/partner/earnings', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const accountId = await activePartnerActor(request, deps.pool).catch(() => undefined);
+    if (accountId === undefined) return reply.code(503).send(fail('dependency_unavailable', 'данные временно недоступны'));
+    if (accountId === null) return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
+    let query: ReturnType<typeof parseHistoryQuery>;
+    try { query = parseHistoryQuery(request.query); }
+    catch (error) { return reply.code(422).send(fail((error as Error).message, 'неверный параметр истории')); }
+    try {
+      const data = await withTransaction(deps.pool, async (db) => {
+        await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        const partner = (await db.query<{ id: string; commission_rate_bp: number }>(
+          `SELECT p.id,p.commission_rate_bp FROM partner p JOIN account a ON a.id=p.account_id
+           WHERE p.account_id=$1 AND a.status='active'`, [accountId])).rows[0];
+        if (!partner) return null;
+        const payoutDate = nextPayoutDate(new Date());
+        const sums = (await db.query<Record<string, string>>(`SELECT
+          COALESCE(sum(amount_minor) FILTER (WHERE kind='accrual'),0) AS accrued_total_minor,
+          COALESCE(sum(amount_minor) FILTER (WHERE kind='clawback'),0) AS clawed_back_total_minor,
+          -COALESCE(sum(amount_minor) FILTER (WHERE kind='payout'),0) AS paid_out_total_minor,
+          COALESCE(sum(amount_minor),0) AS balance_minor,
+          COALESCE(sum(CASE WHEN amount_minor<0 OR available_at<=$2 THEN amount_minor ELSE 0 END),0) AS due_next_payout_minor
+          FROM commission_entry WHERE partner_id=$1`, [partner.id, payoutDate])).rows[0]!;
+        const totals = Object.fromEntries(Object.entries(sums).map(([k, v]) => [k, safeMinor(v)]));
+        const rows = (await db.query<EntryRow>(`SELECT id,kind::text,amount_minor,available_at,created_at,
+          to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
+          FROM commission_entry WHERE partner_id=$1
+          AND ($2::timestamptz IS NULL OR (created_at,id)<=($2::timestamptz,$3::uuid))
+          AND ($4::timestamptz IS NULL OR (created_at,id)<($4::timestamptz,$5::uuid))
+          ORDER BY created_at DESC,id DESC LIMIT $6`, [partner.id, query.cursor?.anchor.at ?? null,
+          query.cursor?.anchor.id ?? null, query.cursor?.after.at ?? null, query.cursor?.after.id ?? null, query.limit + 1])).rows;
+        const page = rows.slice(0, query.limit);
+        const last = page.at(-1), first = page[0];
+        const links = (await db.query<{ code: string; status: 'active' | 'blocked' }>(
+          'SELECT code,status::text FROM partner_code WHERE partner_id=$1 ORDER BY created_at,id', [partner.id])).rows;
+        return {
+          actor_key: createHash('sha256').update(`cabinet:${accountId}:${partner.id}`).digest('hex'),
+          commission_rate_bp: partner.commission_rate_bp, ...totals,
+          deferred_to_following_minor: safeMinor(totals.balance_minor! - totals.due_next_payout_minor!),
+          next_payout_date: payoutDate.toISOString(),
+          referral_links: links.map((l) => ({ ...l, referral_url: `${origin}/r/${encodeURIComponent(l.code)}` })),
+          entries: page.map((entry) => ({ id: entry.id, kind: entry.kind, amount_minor: entry.amount_minor, available_at: entry.available_at, created_at: entry.created_at })),
+          next_cursor: rows.length > query.limit && last && first ? encodeHistoryCursor({ v: 1,
+            anchor: query.cursor?.anchor ?? { at: first.cursor_at, id: first.id },
+            after: { at: last.cursor_at, id: last.id } }) : null,
+        };
+      });
+      if (data === null) return reply.code(403).send(fail('not_partner', 'вызывающий не является партнёром'));
+      return reply.send(ok(data));
+    } catch { return reply.code(503).send(fail('dependency_unavailable', 'данные временно недоступны')); }
   });
 }

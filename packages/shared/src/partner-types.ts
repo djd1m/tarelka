@@ -27,6 +27,8 @@ export type DashboardMetric = number | InsufficientData;
 export interface DashboardData {
   readonly window: 'day' | 'week' | 'all';
   readonly transitions: number;
+  readonly referral_visits: number;
+  readonly link_conversion: DashboardMetric;
   readonly installs: number;
   readonly activations: number;
   readonly shares: number;

@@ -36,8 +36,9 @@ function sendCsv(reply: FastifyReply, fileName: string, body: string): FastifyRe
 
 export function registerExportRoutes(app: FastifyInstance, deps: ExportsDeps): void {
   app.get('/api/v1/partner/earnings/export', async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     const session = await requireSession(request, deps.pool);
-    if (session === null || session.accountId === null) return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
+    if (session === null || session.accountId === null || session.accountStatus !== 'active') return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
     const partner = await deps.pool.query<{ id: string }>(`SELECT id FROM partner WHERE account_id = $1`, [session.accountId]);
     const partnerId = partner.rows[0]?.id;
     if (partnerId === undefined) return reply.code(403).send(fail('not_partner', 'вызывающий не является партнёром'));
@@ -60,6 +61,7 @@ export function registerExportRoutes(app: FastifyInstance, deps: ExportsDeps): v
   });
 
   app.get('/api/v1/admin/export/commissions', async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     if ((await requireOwner(request, { pool: deps.pool, owners: deps.owners })) === null) {
       return reply.code(404).send(fail('not_found', 'маршрут не найден'));
     }

@@ -28,8 +28,9 @@ const ERROR_TEXT: Record<string, string> = {
 
 export function registerPayoutDetailsRoutes(app: FastifyInstance, deps: PayoutDetailsDeps): void {
   app.put('/api/v1/partner/payout-details', async (request: FastifyRequest<{ Body: { method?: unknown; phone?: unknown; bank?: unknown; note?: unknown } }>, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     const session = await requireSession(request, deps.pool);
-    if (session === null || session.accountId === null) return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
+    if (session === null || session.accountId === null || session.accountStatus !== 'active') return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
     const partner = await deps.pool.query<{ id: string }>(`SELECT id FROM partner WHERE account_id = $1`, [session.accountId]);
     const partnerId = partner.rows[0]?.id;
     if (partnerId === undefined) return reply.code(403).send(fail('not_partner', 'вызывающий не является партнёром'));
@@ -58,8 +59,9 @@ export function registerPayoutDetailsRoutes(app: FastifyInstance, deps: PayoutDe
   });
 
   app.get('/api/v1/partner/payout-details', async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     const session = await requireSession(request, deps.pool);
-    if (session === null || session.accountId === null) return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
+    if (session === null || session.accountId === null || session.accountStatus !== 'active') return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
     const row = await deps.pool.query<{ payout_method: PayoutMethod | null; payout_phone: string | null; payout_bank: string | null; payout_note: string | null }>(
       `SELECT payout_method, payout_phone, payout_bank, payout_note FROM partner WHERE account_id = $1`,
       [session.accountId],
@@ -79,6 +81,7 @@ export function registerPayoutDetailsRoutes(app: FastifyInstance, deps: PayoutDe
   // и делает переводы. Полные реквизиты здесь НЕ маскируются: без них файл бесполезен, а
   // получатель — сам владелец, у которого эти данные и так есть основание обрабатывать.
   app.get('/api/v1/admin/export/payout-register', async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     if ((await requireOwner(request, { pool: deps.pool, owners: deps.owners })) === null) {
       return reply.code(404).send(fail('not_found', 'маршрут не найден'));
     }

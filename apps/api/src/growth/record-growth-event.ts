@@ -26,7 +26,7 @@ export async function recordCardView(
 
 /** Атрибуция ВЫЗЫВАЮЩЕЙ сессии (FR-8: «атрибуция вызывающего») — прямой запрос по device_session_id. */
 export async function findAttributionForSession(executor: DbPool | DbClient, deviceSessionId: string): Promise<string | null> {
-  const result = await executor.query<{ partner_code_id: string }>('SELECT partner_code_id FROM attribution WHERE device_session_id = $1', [deviceSessionId]);
+  const result = await executor.query<{ partner_code_id: string }>(`SELECT partner_code_id FROM attribution WHERE device_session_id = $1 AND status IN ('pending','activated')`, [deviceSessionId]);
   return result.rows[0]?.partner_code_id ?? null;
 }
 
@@ -56,7 +56,7 @@ export async function resolveOwnerGrowthContext(executor: DbPool | DbClient, own
   const result = await executor.query<{ device_session_id: string; partner_code_id: string | null }>(
     `SELECT ds.id AS device_session_id, a.partner_code_id AS partner_code_id
      FROM device_session ds
-     LEFT JOIN attribution a ON a.device_session_id = ds.id
+     LEFT JOIN attribution a ON a.device_session_id = ds.id AND a.status IN ('pending','activated')
      WHERE ds.id = $1 OR ds.account_id = $1
      ORDER BY (a.partner_code_id IS NOT NULL) DESC, ds.last_seen_at DESC
      LIMIT 1`,

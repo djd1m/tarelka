@@ -1,3 +1,4 @@
+import { recordFirstInstall } from '../growth/record-install.js';
 // `POST /api/v1/scans` и `GET /api/v1/scans/{id}` — `EnqueueScanForFeature` и
 // `GetScanStatus` (`02_pseudocode.md`). Требует активную сессию устройства (cookie
 // `n4_session`, `foundation`): без неё `owner_key` пуст, и владение недоказуемо.
@@ -94,13 +95,6 @@ const INSERT_RECOGNITION = `
 const SELECT_EXISTING_BY_KEY = `
   SELECT id, status FROM recognition WHERE device_session_id = $1 AND idempotency_key = $2
 `;
-
-// RV-scan-pipeline-15: БЕЗ `AND id != $2` эта проверка находит СВОЮ ЖЕ ТОЛЬКО ЧТО
-// закоммиченную строку (транзакция уже COMMIT'нута) и потому возвращает ровно одну строку
-// ПРИ КАЖДОМ скане — `growth_event(install)` писался на каждый скан, искажая ростовые
-// метрики, а не только на первый.
-const SELECT_ANY_PRIOR_SCAN = `SELECT 1 FROM recognition WHERE device_session_id = $1 AND id != $2 LIMIT 1`;
-const INSERT_INSTALL_EVENT = `INSERT INTO growth_event (type, device_session_id) VALUES ('install', $1)`;
 
 export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps): void {
   app.post('/api/v1/scans', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -229,6 +223,7 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
         });
         if (decision.outcome === 'refused') throw new QuotaRefused(decision.scope, decision.details);
 
+        await recordFirstInstall(client, session.deviceSessionId);
         return { kind: 'queued' as const, scanId: recognitionId };
       });
     } catch (error) {
@@ -252,14 +247,6 @@ export function registerScansRoutes(app: FastifyInstance, deps: ScansRouteDeps):
       if (error instanceof EnqueueSessionChanged) return reply.code(409).send(fail('session_changed', 'сессия изменилась во время загрузки, отправьте фото ещё раз'));
       deps.logger.error('enqueue_scan_failed', { message: (error as Error).message });
       return reply.code(503).send(fail('dependency_unavailable', 'база данных недоступна'));
-    }
-
-    // Шаг 10: первый скан сессии — growth_event(install), ВНЕ транзакции.
-    try {
-      const prior = await deps.pool.query(SELECT_ANY_PRIOR_SCAN, [session.deviceSessionId, outcome.scanId]);
-      if (prior.rowCount === 0) await deps.pool.query(INSERT_INSTALL_EVENT, [session.deviceSessionId]);
-    } catch (error) {
-      deps.logger.warn('install_event_failed', { message: (error as Error).message });
     }
 
     return reply.code(202).send(ok({ scan_id: outcome.scanId, status: 'queued' }));

@@ -29,32 +29,18 @@ interface PartnerRow {
 export async function accrueCommission(client: DbClient, input: AccrueInput): Promise<AccrueResult> {
   if (input.netMinor <= 0) return { kind: 'skipped', reason: 'non_positive_net' };
 
-  // Шаг 3: партнёр фиксируется ПЕРВОЙ оплатой и дальше не меняется (ADR-012). Сначала
-  // смотрим на уже зафиксированного — иначе поздняя смена кода крала бы доход у того, кто
-  // клиента привёл, и появлялась бы атака «перебей атрибуцию перед продлением».
+  // Account-wide decision is the authority, never today's attribution/new subscription row.
   const fixed = await client.query<PartnerRow>(
-    `SELECT p.id AS partner_id, p.account_id AS partner_account_id, p.commission_rate_bp
-     FROM subscription s JOIN partner p ON p.id = s.commission_partner_id
-     WHERE s.id = $1`,
-    [input.subscriptionId],
-  );
-  let partner = fixed.rows[0];
-
-  if (partner === undefined) {
-    const attributed = await client.query<PartnerRow>(
-      `SELECT p.id AS partner_id, p.account_id AS partner_account_id, p.commission_rate_bp
-       FROM attribution a
-       JOIN partner_code pc ON pc.id = a.partner_code_id
-       JOIN partner p ON p.id = pc.partner_id
-       WHERE a.device_session_id IN (SELECT id FROM device_session WHERE account_id = $1)
-         AND a.status = 'activated'
-       ORDER BY a.created_at ASC LIMIT 1`,
-      [input.accountId],
-    );
-    partner = attributed.rows[0];
-    if (partner === undefined) return { kind: 'skipped', reason: 'no_attribution' };
-    await client.query(`UPDATE subscription SET commission_partner_id = $2 WHERE id = $1 AND commission_partner_id IS NULL`, [input.subscriptionId, partner.partner_id]);
-  }
+    `SELECT p.id AS partner_id,p.account_id AS partner_account_id,p.commission_rate_bp
+     FROM partner_first_paid_attribution d JOIN partner p ON p.id=d.partner_id
+     JOIN subscription s ON s.id=$2 AND s.account_id=d.account_id
+     WHERE d.account_id=$1 AND d.decision='fixed'
+       AND (s.commission_partner_id IS NULL OR s.commission_partner_id=d.partner_id)`,
+    [input.accountId, input.subscriptionId]);
+  const partner = fixed.rows[0];
+  if (partner === undefined) return { kind: 'skipped', reason: 'no_attribution' };
+  await client.query(`UPDATE subscription SET commission_partner_id=$2
+    WHERE id=$1 AND commission_partner_id IS NULL`, [input.subscriptionId, partner.partner_id]);
 
   // Самореферал проверяется ПОВТОРНО здесь: при атрибуции он уже отбивался, но тогда за
   // него ничего не платили. Деньги делают попытку осмысленной.

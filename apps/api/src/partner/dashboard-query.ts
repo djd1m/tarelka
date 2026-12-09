@@ -17,10 +17,11 @@ export type DashboardWindow = 'day' | 'week' | 'all';
 
 export type DashboardOutcome = { readonly outcome: 'ok'; readonly data: DashboardData } | { readonly outcome: 'not_partner' };
 
-const SELECT_PARTNER_ID = `SELECT id FROM partner WHERE account_id = $1`;
+const SELECT_PARTNER_ID = `SELECT p.id FROM partner p JOIN account a ON a.id=p.account_id WHERE p.account_id = $1 AND a.status='active'`;
 
 const COUNT_EVENTS = `
   SELECT
+    count(*) FILTER (WHERE type = 'referral_visit')::int AS referral_visits,
     count(*) FILTER (WHERE type = 'card_view')::int   AS transitions,
     count(*) FILTER (WHERE type = 'install')::int     AS installs,
     count(*) FILTER (WHERE type = 'activation')::int  AS activations,
@@ -60,19 +61,21 @@ export async function queryPartnerDashboard(
 
   const now = input.now ?? new Date();
   const start = windowStart(input.window, now);
-  const counted = await pool.query<{ transitions: number; installs: number; activations: number; shares: number }>(COUNT_EVENTS, [
+  const counted = await pool.query<{ transitions: number; installs: number; activations: number; shares: number; referral_visits: number }>(COUNT_EVENTS, [
     partnerId,
     start,
   ]);
-  const row = counted.rows[0] ?? { transitions: 0, installs: 0, activations: 0, shares: 0 };
+  const row = counted.rows[0] ?? { transitions: 0, installs: 0, activations: 0, shares: 0, referral_visits: 0 };
 
-  const noData = row.transitions === 0 && row.installs === 0 && row.activations === 0 && row.shares === 0;
+  const noData = row.referral_visits === 0 && row.transitions === 0 && row.installs === 0 && row.activations === 0 && row.shares === 0;
 
   return {
     outcome: 'ok',
     data: {
       window: input.window,
       transitions: row.transitions,
+      referral_visits: row.referral_visits,
+      link_conversion: metricValue(row.installs, row.referral_visits),
       installs: row.installs,
       activations: row.activations,
       shares: row.shares,

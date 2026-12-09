@@ -19,10 +19,11 @@ const MAX_RETURNED = 20;
 
 export function registerNotificationsRoutes(app: FastifyInstance, deps: NotificationsDeps): void {
   app.get('/api/v1/notifications', async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     const session = await requireSession(request, deps.pool);
     // Анонимная сессия — не ошибка: уведомлений у неё быть не может, и пустой список честнее
     // отказа. Кабинет вызывает этот маршрут на каждом открытии, в том числе до входа.
-    if (session === null || session.accountId === null) return reply.code(200).send(ok({ unread: 0, items: [] }));
+    if (session === null || session.accountId === null || session.accountStatus !== 'active') return reply.code(200).send(ok({ unread: 0, items: [] }));
 
     const rows = await deps.pool.query<{ id: string; kind: NotificationKind; amount_minor: number | null; created_at: Date }>(
       `SELECT id, kind::text AS kind, amount_minor, created_at
@@ -43,8 +44,9 @@ export function registerNotificationsRoutes(app: FastifyInstance, deps: Notifica
   });
 
   app.post('/api/v1/notifications/read', async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     const session = await requireSession(request, deps.pool);
-    if (session === null || session.accountId === null) return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
+    if (session === null || session.accountId === null || session.accountStatus !== 'active') return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
     // Пометка ТОЛЬКО своих и ТОЛЬКО непрочитанных: повторный вызов не сдвигает время прочтения
     // и не трогает чужие строки (владение проверяется в самом запросе, а не до него).
     const updated = await deps.pool.query(

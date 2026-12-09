@@ -103,3 +103,13 @@ FK payment/partner, lossless cursor timestamp и server-ownership одинако
 Нет внешних вызовов на read пути. SQL aggregate использует partner scope и не переносит ledger
 в Node; отдельный composite index обслуживает page. Account lock сериализует только один аккаунт,
 не весь webhook traffic; provider network до lock. Численный latency SLO этим планом не заявлен.
+
+## Уточнение account lock после проверки реальных FK
+
+Money writer берёт account FOR NO KEY UPDATE до subscription/payment locks. Порядок прежний,
+режим уточнён по фактическому `notification.account_id` FK: два аккаунта могут одновременно
+оплатить по кодам друг друга, и notification INSERT потребует KEY SHARE второго account.
+Полный FOR UPDATE давал бы A/B цикл; NO KEY UPDATE совместим с FK KEY SHARE, сериализует
+одинаковые money writers и остаётся несовместим с auth/erasure FOR UPDATE. Это не ослабление
+first-paid uniqueness и не изменение frozen specification; алгоритм 02 уточнён одновременно.
+Подтверждение — фактический concurrent PG crossed-partner тест и red/green мутация режима.

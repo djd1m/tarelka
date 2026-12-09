@@ -25,6 +25,7 @@ import type { DbPool } from '@n4/db';
 import { withTransaction } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
 import { PaymentProviderUnavailable, PaymentVerificationError, type PaymentProvider, type RemotePayment } from '../payments/provider.js';
+import { firstPaidDecision } from '../commission/first-paid.js';
 import { accrueCommission, clawbackCommission } from '../commission/accrue.js';
 import { deliverNotification, notifyPartner, type TelegramSender } from '../notifications/notify.js';
 
@@ -159,12 +160,17 @@ async function applyPayment(client: Parameters<typeof accrueCommission>[0], deps
   const orderId = payment.orderId;
   if (orderId === null) return { applied: false, reason: 'no_subscription' };
 
-  const intent = await client.query<{ account_id: string; price_minor: number }>(
-    `UPDATE payment_intent SET status = 'succeeded' WHERE id = $1 RETURNING account_id, price_minor`,
-    [orderId],
-  );
-  const intentRow = intent.rows[0];
-  if (intentRow === undefined) return { applied: false, reason: 'no_subscription' };
+  // Account serialization before monetary rows. NO KEY UPDATE permits foreign-key
+  // KEY SHARE for cross-partner notifications, avoiding an account A/B lock cycle.
+  const intentRow = (await client.query<{ account_id: string; price_minor: number }>(
+    `SELECT account_id,price_minor FROM payment_intent WHERE id=$1`, [orderId])).rows[0];
+  if (!intentRow) return { applied: false, reason: 'no_subscription' };
+  const account = (await client.query<{ status: string }>('SELECT status FROM account WHERE id=$1 FOR NO KEY UPDATE', [intentRow.account_id])).rows[0];
+  if (account?.status !== 'active') throw new Error('payment_account_inactive');
+  // Payment uniqueness is authoritative even when another event identity claims the same payment.
+  const duplicate = await client.query('SELECT id FROM payment WHERE provider=$1 AND provider_payment_id=$2', [deps.payments.name, payment.id]);
+  if (duplicate.rowCount) return { applied: false, reason: 'duplicate' };
+  await client.query(`UPDATE payment_intent SET status='succeeded' WHERE id=$1`, [orderId]);
 
   // Сумма, не совпавшая с ценой: платёж ПРИНИМАЕТСЯ (деньги реальны), но начисление не
   // делается автоматически — расхождение означает либо смену цены, либо подделку.
@@ -194,6 +200,8 @@ async function applyPayment(client: Parameters<typeof accrueCommission>[0], deps
   );
   const paymentRow = inserted.rows[0];
   if (paymentRow === undefined) return { applied: false, reason: 'duplicate' };
+  const decision = await firstPaidDecision(client, intentRow.account_id, paymentRow.id);
+  if (decision.decision === 'fixed') await client.query(`UPDATE subscription SET commission_partner_id=$2 WHERE id=$1 AND commission_partner_id IS NULL`, [subscriptionId, decision.partner_id]);
   if (mismatch || netMinor === null) return { applied: false, reason: 'needs_review' };
 
   const accrual = await accrueCommission(client, {
@@ -215,6 +223,8 @@ async function applyPayment(client: Parameters<typeof accrueCommission>[0], deps
 }
 
 async function applyRefund(client: Parameters<typeof accrueCommission>[0], deps: PaymentsWebhookDeps, payment: RemotePayment): Promise<ApplyOutcome> {
+  const target = (await client.query<{ account_id: string }>('SELECT account_id FROM payment WHERE provider=$1 AND provider_payment_id=$2', [deps.payments.name, payment.id])).rows[0];
+  if (target) await client.query('SELECT id FROM account WHERE id=$1 FOR NO KEY UPDATE', [target.account_id]);
   const updated = await client.query<{ id: string; subscription_id: string | null }>(
     `UPDATE payment SET status = 'refunded' WHERE provider = $1 AND provider_payment_id = $2 RETURNING id, subscription_id`,
     [deps.payments.name, payment.id],

@@ -18,14 +18,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { fail, ok } from '@n4/shared';
 import { queryPartnerDashboard, type DashboardWindow } from '../partner/dashboard-query.js';
-import { SESSION_COOKIE_NAME } from '../session/create-device-session.js';
-
-function bearerToken(header: string | string[] | undefined): string | undefined {
-  const value = Array.isArray(header) ? header[0] : header;
-  if (value === undefined) return undefined;
-  const match = /^Bearer\s+(.+)$/.exec(value);
-  return match?.[1];
-}
+import { activePartnerActor } from '../partner/actor.js';
 
 /**
  * `raw` разбирается из `unknown` (query — внешний вход) через явное сравнение с закрытым
@@ -44,20 +37,10 @@ interface DashboardQuery {
 
 export function registerPartnerRoutes(app: FastifyInstance, pool: DbPool): void {
   app.get<{ Querystring: DashboardQuery }>('/api/v1/partner/dashboard', async (request: FastifyRequest<{ Querystring: DashboardQuery }>, reply) => {
-    const { createHash } = await import('node:crypto');
-    const token = request.cookies[SESSION_COOKIE_NAME] ?? bearerToken(request.headers.authorization);
-    if (token === undefined || token.trim() === '') {
-      return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
-    }
-
-    const hash = createHash('sha256').update(token, 'utf8').digest('hex');
-    const sessionResult = await pool.query<{ account_id: string | null }>('SELECT account_id FROM device_session WHERE cookie_token_hash = $1', [
-      hash,
-    ]);
-    const accountId = sessionResult.rows[0]?.account_id;
-    if (accountId === null || accountId === undefined) {
-      return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
-    }
+    reply.header('Cache-Control', 'no-store');
+    const accountId = await activePartnerActor(request, pool).catch(() => undefined);
+    if (accountId === undefined) return reply.code(503).send(fail('dependency_unavailable', 'данные временно недоступны'));
+    if (accountId === null) return reply.code(401).send(fail('unauthenticated', 'вход обязателен'));
 
     const window = parseWindow(request.query.window);
     if (window === 'invalid') {
@@ -67,7 +50,8 @@ export function registerPartnerRoutes(app: FastifyInstance, pool: DbPool): void 
     // Код кабинета — ТОЛЬКО из accountId этой сессии (AC-17). Никакого чтения
     // `request.query.code`/`request.body` здесь и не может быть: `queryPartnerDashboard`
     // не принимает параметра кода вовсе.
-    const outcome = await queryPartnerDashboard(pool, { accountId, window });
+    const outcome = await queryPartnerDashboard(pool, { accountId, window }).catch(() => null);
+    if (outcome === null) return reply.code(503).send(fail('dependency_unavailable', 'данные временно недоступны'));
     if (outcome.outcome === 'not_partner') {
       return reply.code(403).send(fail('not_partner', 'вызывающий не является партнёром'));
     }
