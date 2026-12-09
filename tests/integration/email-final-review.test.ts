@@ -15,7 +15,7 @@ beforeAll(async()=>{pool=await migratedPool('n4-email-final-review');});
 beforeEach(async()=>{await truncateAll(pool);await pool.query('TRUNCATE email_verification_admission');captures=[];
  app=buildServer({pool,config:{...testApiConfig({rateLimits:{mutatePerMinute:1000,readPerMinute:1000}}),mail:TEST_MAIL_CONFIG},mailCapture:async m=>{captures.push(m);},logger:createLogger({service:'independent-final',sink:()=>{}})});await app.ready();});
 afterEach(async()=>{await app.close();});afterAll(async()=>{await pool.end();});
-const post=(path:string,body:unknown,cookie?:string)=>app.inject({method:'POST',url:'/api/v1/auth/'+path,headers:{origin},cookies:cookie?{n4_session:cookie}:{},payload:body});
+const post=(path:string,body:Record<string,unknown>,cookie?:string)=>app.inject({method:'POST',url:'/api/v1/auth/'+path,headers:{origin},cookies:cookie?{n4_session:cookie}:{},payload:body});
 const token=()=>new URL(captures.at(-1)!.url).hash.slice('#token='.length);
 const register=(cookie?:string,p=password)=>post('register',{email:'independent@example.test',password:p},cookie);
 const device=async()=>responseCookie(await post('device',{}))!;
