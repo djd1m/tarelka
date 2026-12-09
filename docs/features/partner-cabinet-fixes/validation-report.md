@@ -1,18 +1,21 @@
 # Requirements Testability Analysis
 Spec revision: sha256:0efb4aa823dee9f3171e86395be63834d9f5b1d79bbb2ab9f55131a1dcf340d3
+Reviewer family: codex
+Reviewer: /root, independent of PLAN writer /root/partner_cabinet_audit_plan.
+Date: 2026-12-09; exact PLAN commit37ea7bf. Scope partner-cabinet-fixes.
 
-Дата: 09.12.2026. Стадия: self-validation PLAN; независимым runtime review не является.
-Источник кода: 8080cd3, четыре подтверждённых сценария в audit.md. Применены SPARC mini,
-requirements-validator/scoring-system/feature-report-contracts, security-patterns и feature-navigator.
-Explore пропущен: продукт, четыре дефекта, ограничения и права на исправление заданы явно.
-Использован полный /feature role map пяти файлов, не генерация нового root toolkit/CLAUDE.
+## Independent acceptance of PLAN
+Verdict: READY for IMPLEMENT, not runtime/release acceptance. Independently read specification, algorithms, architecture/refinement, audit and existing earnings/scans/payment/accrual code. Four source gaps remain; existing activation/share attribution is preserved rather than misreported absent. Ten exact ACs have BDD and no blocking-floor gap. Author self-validation retained separately as author-validation-report.md; scoring/evidence reproduced below after independent source inspection.
 
-## Summary
-
-Вердикт: READY для ограниченной последующей реализации. Историй 4, именованных AC/SC 10,
-блокирующих floor нарушений 0. Base mean 92/100; security-adjusted mean 97/100.
-Наличие плана/формальных ссылок не устанавливает runtime корректность, сохранность данных,
-performance или независимость проверки. IMPLEMENT/REVIEW/deploy ещё не выполнены.
+Implementation obligations:
+- Reject inactive stored account before returning own earnings/codes, not merely non-null accountId; no actor from query/cursor.
+- Keep provider verification outside transaction before any mutation; account lock before other monetary row locks and duplicate protection BEFORE extending subscription, including distinct webhook events for the same provider payment.
+- Account decision includes none and review/nonpositive-net cases; legacy unresolved remains unresolved, never invented partner/retroactive accrual. Refund behavior itself remains a separate payment task.
+- PostgreSQL ADD VALUE migration019 must commit before runtime uses referral_visit; no same-transaction index/constraint/INSERT using the new enum literal.
+- Monetary aggregates reproduce existing payout formulas on the full ledger with safe integer validation; lossless DB timestamp cursor, explicit all-ledger totals vs page history.
+- New referral_visits counts successful deeplink acceptance only. Visible naming/history warning must not call it all clicks, unique users or a measured cohort conversion; ratios may exceed1 with rolling windows/source differences, do not imply otherwise.
+- Actor changes invalidate loaded UI; clipboard failure retains manual readable URL without false copied status.
+- No real payments, payout, notifications, ledger backfill or external calls permitted by QA. Dedicated allowlisted n4_test database is ready; meaningful concurrent PG tests required.
 
 ## Results
 
