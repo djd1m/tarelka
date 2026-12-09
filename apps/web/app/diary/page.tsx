@@ -58,7 +58,9 @@ export default function DiaryPage(): React.JSX.Element {
             <button type="button" className="diary-secondary diary-icon-button" aria-label="Следующий день" disabled={date === null || !canGoForward(date, today)} onClick={() => date !== null && goToDate(shiftCalendarDate(date, 1))}><DiaryIcon name="right" /></button>
           </nav>
           <div className="diary-calendar-bar">
-            <label className="diary-calendar-field"><DiaryIcon name="calendar" />Выбрать дату<input id="diary-date" type="date" aria-label="Выбрать дату" value={date ?? ''} disabled={date === null} min={FIRST_DATE} max={today} onChange={(event) => goToDate(event.currentTarget.value)} /></label>
+            <label className="diary-calendar-field"><DiaryIcon name="calendar" />Выбрать дату<input id="diary-date" type="date" aria-label="Выбрать дату" value={date ?? ''} disabled={date === null} min={FIRST_DATE} max={date === null ? undefined : today} onClick={(event) => {
+              try { event.currentTarget.showPicker?.(); } catch { /* Native input interaction remains the fallback. */ }
+            }} onChange={(event) => goToDate(event.currentTarget.value)} /></label>
             <button type="button" className="diary-secondary diary-today" disabled={date === null || date === today} onClick={() => goToDate(today)}>Сегодня</button>
           </div>
           {state.kind === 'ok' ? <DiarySummary day={state.day} /> : null}

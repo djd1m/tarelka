@@ -27,11 +27,11 @@ private terminal receipt. Implementers wait for the coordinator's Phase 2 pass.
 
 | Файл | Владелец |
 |---|---|
-| apps/web/app/diary/page.tsx | frontend |
+| apps/web/app/diary/page.tsx | координатор |
 | apps/web/app/diary/day-view.tsx | frontend |
 | apps/web/app/diary/diary-request.ts | frontend |
 | apps/web/app/globals.css | frontend |
-| tests/unit/diary-day-view.test.tsx | frontend |
+| tests/unit/diary-day-view.test.tsx | координатор |
 | apps/api/src/diary/get-diary-day.ts | api |
 | apps/api/src/routes/diary.ts | api |
 | tests/integration/diary-photo-metadata.test.ts | api |
@@ -56,3 +56,7 @@ private terminal receipt. Implementers wait for the coordinator's Phase 2 pass.
 
 Changes to ownership or frozen contracts require a coordinator update before another writer starts.
 Calendar photo markers, pricing, payments and partner mechanics are outside this feature.
+
+After frontend delivery, page.tsx and its component test passed to the coordinator for the
+independent review's native-calendar and midnight-hydration corrections. No frontend writer
+remains active on those paths.

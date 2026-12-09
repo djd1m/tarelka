@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DiaryMealLink, DiaryMeals, DiarySummary, diaryMealMass, protectedDiaryPhoto } from '../../apps/web/app/diary/day-view';
 import type { DiaryDay, DiaryEntry } from '../../apps/web/app/diary/diary-request';
+import DiaryPage from '../../apps/web/app/diary/page';
 
 const scan = '11111111-1111-4111-8111-111111111111';
 const photo = `/api/v1/scans/${scan}/photo`;
@@ -17,6 +18,17 @@ const day: DiaryDay = {
 };
 
 describe('approved diary day presentation', () => {
+  it('keeps the initial diary HTML stable across Moscow midnight', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-09T20:59:59Z'));
+      const before = renderToStaticMarkup(<DiaryPage />);
+      vi.setSystemTime(new Date('2026-12-09T21:00:01Z'));
+      expect(renderToStaticMarkup(<DiaryPage />)).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('renders actual totals and streak without introducing goals or interactive metrics', () => {
     const html = renderToStaticMarkup(<DiarySummary day={day} />);
     for (const value of ['338', '8,5 г', '8,3 г', '57,4 г', '23 дня', '2026-12-06']) expect(html).toContain(value);
