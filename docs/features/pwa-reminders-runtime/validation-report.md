@@ -1,128 +1,138 @@
-# Requirements Testability Analysis — PWA runtime
-Spec revision: sha256:146227577bfa66e88fbebda8f0df3feed8bd19de965c24e20b8a9544ebc5a60c
+# Requirements Testability Analysis — PWA runtime revalidation
+Spec revision: sha256:a07971bd08cd7e7018ef220f551c772e5d32736d11b7240c232fb5b936a7ae63
 
-Date: 2026-12-09. Independent VALIDATE of planner commit `bdce3be88bb026b9ecf2d7edbaee1c4dc40b3aef`,
-whose source parent is `312544a`. Reviewer: Codex. No implementation, production mutation,
-subscription, native permission, real push/email, DNS configuration or key generation performed.
-All five runtime SPARC documents, README, four runtime OpenSpec documents and actual source seams
-were read. The frozen design-stage specification/report were not changed or reused as runtime approval.
+Date: 2026-12-09. Independent Codex revalidation of author correction
+`777cca08242a91331044f3acb127d26f0bc79e24`, cherry-picked here as `d643e15` on initial validator
+commit `b4dcf26078e7f8a330b06606908da346c9ae5d8f`. This worktree's product source remains
+`312544a`; the plan's author additionally audited email-integrated `ede56e05`. I read the relevant
+later source snapshots with git show, including `009051d`'s auth/me recovery change, without
+merging product source. R0 must freeze actual final main after the four-feature release and its
+pending final review; neither ede56e05 nor 009051d is asserted to be the eventual latest source.
 
-## Summary
+## Verdict
 
-**Verdict: NEEDS WORK — one blocking configuration-policy finding (RV-PWAR-01).** Four stories,
-ten acceptance criteria and ten named scenarios are testable. No Testable/Completeness/Traceability
-floor is zero. Weighted base average is 85.75/100; this average does not override the blocker.
-Implement only after the author corrects RV-PWAR-01 and the revised plan is independently revalidated.
-No missing physical device, real VAPID key or sender domain is counted as a code-validation blocker.
+**READY for implementation planning/dispatch after R0's stated freeze gates; zero blocking
+requirements findings.** The one prior blocker is resolved at requirements level. Four stories,
+ten AC and ten named scenarios have no Testable/Completeness/Traceability zero. Weighted base
+average 85.75/100; this score does not establish any running behavior or waive implementation checks.
+R1–R7, integration review, deployment and A1 actual delivery are still unperformed gates.
 
-The proposed product behavior meets the remaining intent: recognizable anonymous install, optional
-lunch/dinner times and zone selected upfront, fresh remaining-photo information and meal question
-inside the application, neutral OS invitation, and a real sender implementation tested locally while
-live delivery is disabled. Lifetime Free 10, current entitlement and new-registration email proof stay
-authoritative. The new panel's show_remaining option does not hide the existing Free indicator.
+The first NEEDS WORK report is archived byte-for-byte as
+[initial-validation-report.md](initial-validation-report.md), SHA-256
+`4583ff469849ee18c3eebfe4bbcad6c7c67325c5d02b240cf9f5ecc3ea737e03`.
+It remains correct for old spec `146227577bfa66e88fbebda8f0df3feed8bd19de965c24e20b8a9544ebc5a60c`;
+this report supersedes its verdict only for the new specification hash above. The old design-stage
+specification/report also remain unchanged and do not supply runtime evidence.
 
-## Findings and required correction
+## Independent finding closure
 
-### RV-PWAR-01 — BLOCKER: environment currently defines trusted endpoint hosts
+| Finding | Disposition | Actual corrected requirement evidence |
+|---|---|---|
+| RV-PWAR-01, env-defined endpoint universe | CLOSED for requirements | FR6 explicitly names code-owned version webpush-providers-20261209-v1 with exactly web.push.apple.com, fcm.googleapis.com and updates.push.services.mozilla.com. N4_PUSH_ALLOWED_HOSTS selects only a nonempty subset. Unknown/missing/empty/unmapped/wildcard/env expansion refuses live startup/capability. 02 registration/send applies both memberships before DNS; 03 registry, 04 invalid-state matrix and OpenSpec agree. AC9-N1/P1 define pure negative/positive controls. |
+| RV-PWAR-02, cooldown/admission ambiguity | CLOSED for requirements | FR5, AC5, 02 ScheduleAndClaim and AdmitAndSend, 03 model, 04 fixtures and OpenSpec now agree: 20h per installation+category; two distinct first admissions per installation+UTC day. Original admitted_at/day and category.last_admitted_at survive retry, including midnight. Network attempts remain a separate counter. |
+| RV-PWAR-03, hook cannot reorder caller-held locks | CLOSED as a planning clarification; implementation proof pending | 03 actual-caller table lists email store issuing/consumer sessions, login/logout, both Telegram callers/challenge/replay and erasure. It documents proof-before-new-account creation exception and requires R3 caller refactor before hook. 05 gives R3 all affected files and 04 requires explicit/implicit FK lock inspection and rollback/barrier tests. No current lock order or deadlock freedom is claimed as already implemented. |
 
-Evidence: `03_architecture.md` → Security Architecture says “live requires configured finite exact
-ASCII host allowlist, empty by default”, “code config uses explicit observed hosts”, and names
-`N4_PUSH_ALLOWED_HOSTS`; FR6 similarly requires an “endpoint host allowlist”. Neither document
-defines a finite code-owned recognized-host universe or forbids environment values from expanding it.
-The refinement SSRF row likewise says “finite host config”. Finite/exact/ASCII/public DNS and TLS
-verification constrain requests but still allow arbitrary operator-supplied public HTTPS destinations.
+Provider acceptance has two distinct controls. AC9-N1 quotes a syntactically valid public
+`https://example.com/push/synthetic` outside the code universe, even when env-listed: “live
+startup/capability refusal и0 DNS/HTTP requests”. AC9-P1 quotes recognized exact
+`updates.push.services.mozilla.com`: “subset проходит pure policy validation с синтетическим
+subscription, без обращения к Mozilla.” Both now exist in the spec itself and are carried through
+algorithms/refinement/OpenSpec. They are required future controls, not tests run by this validator.
+The injected local fixture constructor additionally requires NODE_ENV=test; the live factory cannot
+receive a bypass and NODE_ENV/env hostname alone cannot authorize one.
 
-This violates the applicable `honest-configuration.md` CFG-I8 rule: “Environment variables may
-select a code-owned variant; they must not define the allowlist.” The rule also explicitly applies to
-routing and external output; a host being public does not establish that it is an approved Push Service.
-This is a plan contract gap affecting FR6, NFR2 and AC9, not evidence that a running sender is vulnerable.
+Nonblocking source-scope note RV-PWAR-04: 03's FCM table says preprod is excluded, but the cited
+Chromium constant also puts /preprod/wp/ on the same recognized fcm.googleapis.com host. Exact-host
+membership alone does not exclude that path. R0 should correct the exclusion wording unless it
+deliberately defines a separate reviewed path rule; keep opaque production subscription URLs intact.
+This does not reopen RV-PWAR-01: no outside hostname enters the code-owned universe, and staging
+support is neither required nor claimed as tested. Do not claim host policy proves path validity.
 
-Required author correction:
+## Source audit and implementation obligations
 
-1. Define a finite, versioned recognized-provider/exact-host universe owned by code, with primary
-   provider evidence for each supported host. Environment may choose only a nonempty subset/variant
-   of that universe for live mode. Unknown hosts remain unsupported until a reviewed code change;
-   no wildcard suffix expansion, arbitrary env-added hostname or fixture/live bypass.
-2. Carry that boundary consistently through specification, endpoint registration/send algorithm,
-   architecture config, refinement and OpenSpec. The existing variable name can remain if every
-   entry is validated against the code-owned universe. Absent, empty, misspelled, unmapped and
-   unavailable policy states refuse live startup/capability, preserving disabled=zero-egress.
-3. Add a named AC9 negative control: a valid public HTTPS hostname absent from the code-owned
-   universe is rejected even when environment lists it, with zero outbound requests. Include a
-   recognized exact-host positive control and DNS/private/redirect controls separately.
+**R3 must audit money writers as well as identity writers.** This is a bounded implementation
+obligation under the existing 03 explicit/implicit-lock audit, 04 partner webhook/erasure interaction
+and PostgreSQL barrier contract. It is not a newly reproduced production defect or a reason to add
+a broad new feature. The revised plan already requires the relevant audit and tests; no further
+specification revision is needed merely to name the following concrete case in the handoff.
 
-Do not add real credentials or contact a browser-vendor endpoint to resolve this finding.
+- Opened payments-webhook applyPayment/applyRefund: money writers take account FOR NO KEY UPDATE
+  and do not take the global scan-budget advisory lock. Notification insertion can reference a
+  different partner account through its foreign key. Migration019 and the first-paid attribution
+  flow add further account/financial FK participants. “Budget gate serializes identity paths” is
+  correct; extending that statement to money writers would be false.
+- R3 must inventory actual account/session FK lock modes and write conflicts on final source. Prefer
+  the weakest sufficient mode where keys are unchanged; avoid gratuitous FOR UPDATE strength that
+  blocks foreign KEY SHARE while another transaction holds a different account. Preserve status,
+  consent, actor and budget serialization, row-write exclusion and true delete/key-change needs.
+  Do not weaken locks blindly or add the budget lock to money writers as an unreviewed shortcut.
+- Required new cross-actor barrier: a PWA/link/erase transaction locks account A then needs B/session
+  participants while a payment for B reaches a notification FK to A. Force both interleavings on
+  real isolated PostgreSQL, assert both complete or intentionally serialize without deadlock, with
+  correct notification/entitlement/revocation state and full rollback on refusal. A global-lock-only
+  progress test and two sequential happy paths cannot prove this interaction.
+- Existing tests were **read, not run**: partner-cabinet-fixes contains “AC10 crossed partner payments
+  do not deadlock notification account foreign keys” and “AC10 payment progresses while auth
+  erasure holds global scan budget lock”. They explain the seam and must continue passing, but
+  neither alone exercises new PWA account/session locks. R3/R7 must add the new barrier scenario.
 
-### RV-PWAR-02 — nonblocking clarification: name category cooldown in every contract
+This interpretation follows the conflict table: FOR UPDATE conflicts with KEY SHARE; NO KEY UPDATE
+permits KEY SHARE while still conflicting with competing row updates. Actual implicit locks must be
+checked alongside explicit SQL. [PostgreSQL16 locking documentation](https://www.postgresql.org/docs/16/explicit-locking.html)
 
-README and OpenSpec explicitly say 20 hours **per category**, and PwaSchedule.last_admitted_at
-is category-scoped. FR5/AC5 and ScheduleAndClaim step5 shorten this to “cooldown20ч” / last_admitted_at.
-Use the full scope when correcting the plan: 20h per installation+category; two distinct admissions
-per installation+UTC day. Otherwise an implementer may suppress dinner after lunch. The explicit
-README/model resolves current interpretation; this is not a second blocker. Preserve original
-admitted_at on retry so the same event never counts twice or migrates its admission day.
+Further source boundaries rechecked: central link changes session.account_id inside the caller
+transaction; logout retains the cookie, so server actor+account snapshot+generation remain mandatory.
+Email completeRegistration still consumes proof before account/link; issuing and consuming sessions
+must both be locked/rechecked. Telegram browser challenge/replay stays atomic before identity mutation.
+Account-delete/recognizer erasure retain global-first/status/photo-purge guarantees. API limiter is
+onRequest before parse; PWA privacy/boundary hooks still need wiring. Public shell still cannot cache
+nonce SSR HTML, RSC, API/auth/diary/settings/result/photos or queries before lookup/write. Current
+budget is lifetime Free10 with partial-history unknowns, supplied by auth/me rather than the worker.
 
-### RV-PWAR-03 — integration constraint: caller-held locks require actual caller work
-
-The plan correctly makes global budget lock first and reserves one identity integrator. This is future
-work, not current source behavior: completeRegistration locks sessions ordered by cookie-token hash,
-then creates an account before central link; email login already locks the target account before
-central link; Telegram browser adds a challenge advisory/row lock before finishTelegramLogin.
-R3 must inspect/refactor those callers as needed before claiming the new exact account/session UUID
-ordering. A hook added only inside linkSessionToAccount cannot retroactively reorder held locks.
-The current global advisory lock serializes these identity paths; no present deadlock is asserted.
-
-Reserve the actual email store and both Telegram login callers for R3 if the exact-order contract
-needs their edits. R0 must freeze the final email-integrated source and migration number (021 is the
-coordinator's reservation, subject to final migration-index check). These are already explicit source
-reconciliation/integration gates, not missing owner permission or a reason to block public-shell work
-after corrected VALIDATE. Keep the global lock first; never introduce network I/O under it.
+`009051d` changes auth/me's inactive-binding reply to authenticated=false plus
+session_reset_required=true; it does not change the audited auth transaction/lock bodies. R0/R5/R6
+must preserve that later recovery state and shared email UI: an inactive binding is not evidence of
+a usable anonymous session or permission to show a cached budget. The final review of that fix is
+outside this revalidation. R0 explicitly reconciles all later main diffs before freezing source.
 
 ## Weighted rubric
 
-Formula from requirements-validator: INVEST 50 + SMART 30 + Quality 20. Numbers in each vector
-follow the rubric's order. INVEST = Independent/Negotiable/Valuable/Estimable/Small/Testable;
-SMART = Specific/Measurable/Achievable/Relevant/Time-bound; Quality = Traceability/Completeness.
-Security and growth bonuses are outside the 100-point base and shown separately, without silently
-changing weights or using their average to clear RV-PWAR-01.
+Same prescribed INVEST50 + SMART30 + Quality20 rubric as the initial independent report, reapplied
+to this revision. INVEST order: Independent/Negotiable/Valuable/Estimable/Small/Testable. SMART:
+Specific/Measurable/Achievable/Relevant/Time-bound. Quality: Traceability/Completeness. Specific
+security +5 and existing growth-trace +5 are outside the base, not shifted weights.
 
-| Story | AC scored | INVEST vector /50 | SMART vector /30 | Quality /20 | Base /100 | Security | Growth | Adjusted points | Status |
+| Story | AC assessed | INVEST /50 | SMART /30 | Quality /20 | Base /100 | Security | Growth | Adjusted points | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| US-PWAR-1 anonymous installation | AC1, AC8 | 8/8/10/8/8/8 = 50 | 6/8/6/5/0 = 25 | 10/10 = 20 | 95 | +5 | +5 | 105 | READY within blocked feature |
-| US-PWAR-2 explicit reminder choices | AC2, AC3, AC5 | 0/8/10/8/0/8 = 34 | 6/8/6/5/5 = 30 | 10/10 = 20 | 84 | +5 | +5 | 94 | READY within blocked feature |
-| US-PWAR-3 shared-device privacy | AC3, AC4, AC7, AC8, AC9 | 0/8/10/8/0/8 = 34 | 6/8/6/5/5 = 30 | 10/10 = 20 | 84 | +5 | +5 | 94 | BLOCKED by RV-PWAR-01 on AC9 |
-| US-PWAR-4 bounded delivery and cleanup | AC5, AC6, AC9, AC10 | 0/8/10/4/0/8 = 30 | 6/8/6/5/5 = 30 | 10/10 = 20 | 80 | +5 | +5 | 90 | BLOCKED by RV-PWAR-01 on FR6/AC9 |
+| US-PWAR-1 anonymous install | AC1, AC8 | 8/8/10/8/8/8 = 50 | 6/8/6/5/0 = 25 | 10/10 = 20 | 95 | +5 | +5 | 105 | READY |
+| US-PWAR-2 explicit choices | AC2, AC3, AC5 | 0/8/10/8/0/8 = 34 | 6/8/6/5/5 = 30 | 10/10 = 20 | 84 | +5 | +5 | 94 | READY |
+| US-PWAR-3 shared-device privacy | AC3, AC4, AC7, AC8, AC9 | 0/8/10/8/0/8 = 34 | 6/8/6/5/5 = 30 | 10/10 = 20 | 84 | +5 | +5 | 94 | READY |
+| US-PWAR-4 bounded sender/cleanup | AC5, AC6, AC9, AC10 | 0/8/10/4/0/8 = 30 | 6/8/6/5/5 = 30 | 10/10 = 20 | 80 | +5 | +5 | 90 | READY |
 
-Adjusted points may exceed 100 because the skill explicitly puts bonuses outside the base.
-Base average 85.75, adjusted average 95.75; blocked stories remain blocked regardless of either.
-Dependencies cost Independent=0 for stories2–4 because the dispatch table requires shared API/auth/
-sender contracts first; separate unit ownership does not erase those dependencies. Small=0 for
-stories2–4 records that their several implementation units have no demonstrated one/two-sprint
-capacity; it does not assert an invented duration. This criterion is not a blocking floor.
-Sender Estimable=4 reflects R0's outstanding pinned-dependency/policy freeze. Story1 Time-bound=0:
-its install AC gives an action boundary but no response duration, which is not an untestability veto.
-Other stories have explicit mount/admission/commit ordering, 15min expiry, 10s deadline or retention
-windows. Strict safety constraints do not make the user-facing choices non-negotiable.
-
-Security +5 is earned for specific boundaries already written, not a claim every boundary is correct:
-strict schemas/origin, cookie actor/install proof, ownership404, encryption/key scope, generation,
-bounded retries and cache denial. The missing code-owned universe still blocks. Growth +5 applies
-because the existing discovery brief has seven seed IDs and every one is carried/rejected in the
-root Specification; the actual growth checker passed. No new growth campaign is required here.
+Base average85.75; adjusted average95.75. Adjusted points can exceed100 because the two bonuses
+are explicitly outside the100-point base. Dependencies still cost Independent=0 for stories2–4;
+separate receipts do not make integration independent. Small=0 there means sprint fit is not
+established by supplied capacity, not an invented duration or a veto. Sender estimation remains4
+until R0 dependency pin/audit/interface freeze. Story1 lacks a response-duration criterion, so
+Time-bound=0 without being untestable. Other timing scores follow explicit ordering/expiry/deadline/
+retention windows. Safety rules coexist with negotiable user choices. Security bonus is supported
+by origin/cookies/schema/ownership/encryption/generation/cache/network boundaries; growth bonus by
+all seven discovery seed requirements traced in root Specification. No performance/product result
+is inferred from a requirement score.
 
 ## Acceptance evidence for the blocking floor
 
-These are actual quotes from `01_specification.md` → Acceptance Criteria, not implementation results.
-They support nonzero Testable and Completeness for the AC sets above; each set includes happy paths,
-refusals and boundaries/races. Traceability=10 keys on the complete table in the next section.
+Actual quotes from current `01_specification.md` → Acceptance Criteria follow. These support
+Testable=8 and Completeness=10 for the associated story sets: happy paths, errors and edges all
+exist. Traceability=10 depends on the complete next table. No quote is replaced by a score alone.
 
-| Criterion | Quoted acceptance text |
+| Criterion | Quoted current acceptance text |
 |---|---|
 | AC-pwa-reminders-runtime-1 | “Then показана честная инструкция/реальный prompt, иконка проверяема и анонимный путь доступен; нажатие CTA не доказывает установленность и не создаёт аккаунт.” |
 | AC-pwa-reminders-runtime-2 | “Then permission не запрашивается на mount, denied/disabled не дают enabled, granted требует подтверждённой сервером текущей привязки и выбранных настроек.” |
 | AC-pwa-reminders-runtime-3 | “Then показан свежий допустимый остаток/неизвестно и локальный вопрос; OS payload/copy не содержат бюджета/здоровья/личности, квота и тарифы не меняются и при нуле нет free обещания.” |
 | AC-pwa-reminders-runtime-4 | “Then возможен только текущий generation; чужая мутация404, старые queued отменены, secret стёрт; старый допуск может завершить только нейтральный push, его клик не показывает A пользователю B.” |
-| AC-pwa-reminders-runtime-5 | “Then выполняются правила DST, актуальная версия, dedup вне версии/поколения, cooldown20ч, максимум2/UTC-день, поздний catch-up отсутствует; день дневника не меняется.” |
+| AC-pwa-reminders-runtime-5 | “Then выполняются правила DST, актуальная версия, dedup вне версии/поколения,20h cooldown per installation+category и2 distinct admissions per installation+UTC-day; retry сохраняет original admitted_at/его день, не добавляет второй admission. Нет catch-up; день дневника не меняется.” |
 | AC-pwa-reminders-runtime-6 | “Then disabled даёт0 запросов, live-invalid отказывает при старте, retry ограничен условиями, expired subscription очищена и ambiguous sending не переотправляется; accepted≠delivered.” |
 | AC-pwa-reminders-runtime-7 | “Then content code-owned, цель только APP_ORIGIN/?reminder=1, stale скрыт, focus не доказывает личность, UI очищается и no-store auth/me предшествует вопросу/остатку.” |
 | AC-pwa-reminders-runtime-8 | “Then ни один private response/URL/токен не записан; только точный public allowlist и нейтральный offline fallback, private deny действует до чтения/записи; update не обслуживает старый shell A.” |
@@ -144,175 +154,80 @@ refusals and boundaries/races. Traceability=10 keys on the complete table in the
 | AC-pwa-reminders-runtime-9 | SC-PWAR-9 Malformed, forged and repeated mutations |
 | AC-pwa-reminders-runtime-10 | SC-PWAR-10 Cleanup, rollback and accessible fallback |
 
-## Generated BDD refinements — required future tests
+## Generated scenario refinements — required future tests
 
-The ten canonical scenario names remain those above. The following independent expansions name
-positive/error/edge/security cases without pretending any test file or execution exists.
+Each row states Given → When → Then, with the canonical scenario retained above. These are test
+designs, not executed results. The archived full Gherkin refinements also remain available.
 
-```gherkin
-Scenario: Anonymous install is optional in each observed context
-  Given an anonymous Safari tab, Home Screen window, Android browser or Telegram WebView
-  When the visitor opens installation guidance
-  Then only the actual available prompt or browser instruction is offered
-  And continuing capture needs neither email nor notification permission
-
-Scenario: Unsupported and failed-install paths preserve access
-  Given no beforeinstallprompt event, an unsupported WebView or a dismissed browser prompt
-  When installation is selected or dismissed
-  Then no installed=true assertion or account is created
-  And the normal application remains usable
-
-Scenario: Public shell cannot resurrect private responses
-  Given A visited private HTML, API, auth, photos and RSC responses
-  When A logs out, B opens the app offline and the worker updates
-  Then CacheStorage and IndexedDB contain only the exact public build allowlist
-  And private deny precedes cache lookup and write even for an injected stale cache entry
-  And navigation receives a neutral offline page
-
-Scenario: Explicit selected reminder succeeds with synthetic APIs
-  Given current matching cookies, available test capability and confirmed lunch time and IANA zone
-  When the direct enable gesture receives stubbed granted permission
-  Then the server commits the current generation and chosen settings
-  And permission is never requested on mount or after a network await
-
-Scenario: Denial, disabled capability and failed persistence stay off
-  Given default, denied, unsupported, disabled or API failure in separate examples
-  When the user opens settings or an opt-in fails
-  Then enabled is false and no server job or implicit category is created
-  And a newly created local subscription is unsubscribed best effort after persistence failure
-
-Scenario: Fresh remaining count and meal question require current identity
-  Given remaining 3, null, 0 or current Pro in separate auth/me fixtures
-  When a reminder opens the fixed entry and auth/me succeeds or fails
-  Then prior content is cleared before a fresh no-store fetch
-  And only current entitlement and opted-in show_remaining are displayed
-  And failure shows retry or unknown without old count or a free-analysis promise
-
-Scenario: Auth bypass and cross-tenant endpoint theft are refused
-  Given missing cookies, a fabricated UUID, or B's session paired with A's install proof
-  When bootstrap, opt-in, preferences or disable is attempted
-  Then the actor boundary returns 401 or foreign-resource 404 before writes
-  And endpoint collision returns a generic 409 without moving the endpoint or revealing its owner
-
-Scenario: Injection and forged origin cannot reach storage or network
-  Given cross-site Origin, extra owner fields, SQL or HTML strings, oversized JSON or malicious URL
-  When the PWA route is invoked
-  Then the limiter runs before parsing and the relevant boundary refuses before writes
-  And provider input is never executable copy, arbitrary headers or a click URL
-  And logs contain no submitted endpoint, key, cookie or raw error message
-
-Scenario: Mutation brute force and stale replay remain bounded
-  Given five installation mutations or twenty IP mutations consumed within one minute
-  When another malformed request arrives
-  Then 429 precedes parsing with no receipt write
-  And a same-key replay after identity generation changes returns 409 without old state
-
-Scenario: Logout, confirm, Telegram, withdraw and erasure serialize admission
-  Given a leased dispatch held at a real PostgreSQL barrier in each identity-path example
-  When revocation commits first
-  Then resumed admission produces zero network calls and the old ciphertext is absent
-  When admission commits first in the opposite ordering
-  Then at most that admitted neutral request can finish and no OS retraction is promised
-  And clicking cannot show the previous identity to the current user
-
-Scenario: Category schedules handle DST, editing and duplicate workers
-  Given lunch and dinner, gap/fold fixtures, quiet/pause, travel and two concurrent workers
-  When each occurrence becomes due or is older than fifteen minutes
-  Then the selected zone and current version determine future occurrences without catch-up
-  And a category/local-date is admitted once across versions and generations
-  And category cooldown is twenty hours and installation cap is two per UTC day
-
-Scenario: Real request builder is bounded without a provider call
-  Given synthetic keys, local TLS transport and each explicit fixture status
-  When real encrypted request generation and the sender execute
-  Then aes128gcm, VAPID, TTL and fixed payload are verified on the fixture
-  And only explicit 429 or proven zero-byte failures retry up to three attempts before expiry
-  And reset, timeout, 5xx and crash after admission become terminal delivery_unknown
-  And disabled makes zero requests, 401/403 stops live sends and 404/410 retires the binding
-
-Scenario: Code-owned endpoint policy rejects arbitrary public destinations
-  Given a public HTTPS hostname outside the versioned universe even when environment lists it
-  When live config, endpoint registration or sender validation runs
-  Then live refuses and network request count remains zero
-  And a recognized exact-host control passes policy without contacting its real service
-  And private, mixed, mapped, rebinding and redirect fixtures separately prove DNS pinning
-
-Scenario: Hostile notification click cannot focus old identity as success
-  Given external, javascript and protocol-relative payload fields or an open stale window B
-  When the neutral notification is clicked
-  Then only APP_ORIGIN/?reminder=1 is navigated before focus or opened as fallback
-  And expired or malformed events reveal nothing
-  And current auth/me precedes question or remaining-photo UI
-
-Scenario: Cleanup and kill-worker rollback remain bounded and accessible
-  Given null expiry, ninety idle days, thirty-day tombstones, day-old receipts and erasure
-  When clock-driven cleanup or rollback runs
-  Then secrets and retained state meet their deadlines and erasure does not wait thirty days
-  And disabled accumulates no due backlog and the same sw.js URL retires own caches
-  And keyboard, labels, focus and 44px main targets work at 320, 375 and 1280 pixels
-```
-
-These expansions supply happy paths, errors and edges for every story. The four mandatory applicable
-security classes are explicitly named: authentication bypass, injection, cross-tenant access and rate
-limiting. PWA does not add an authentication endpoint; existing login rates still need regression checks.
-
-## Actual source audit and feasibility
-
-| Opened source | Observed fact; consequence for implementation |
+| Story / case | Named scenario and required observable result |
 |---|---|
-| web manifest, layout, middleware, next.config | Existing standalone/root/PNG192+512; per-request headers/nonce make HTML/RSC unsuitable as public shell. Scope worker-src and exclusions are still future edits; static allowlist and offline page are feasible. Fetch cannot expose Set-Cookie to SW JS: assert absence at the static server boundary as well as browser storage behavior. |
-| web auth/auth-lifecycle.ts | Local event and optional BroadcastChannel contain no actor/token; reusable invalidation seam. Focus/message alone remains insufficient auth evidence. |
-| API auth-email.ts and central link-session-to-account.ts | Logout changes account_id while keeping the cookie. Central link updates session, budget and private ownership in the caller transaction. Revoke before this update; cookie presence cannot prove identity. |
-| API email/store.ts and email/routes.ts | New account creation occurs only in completeRegistration after valid email token/session proof; mailer unavailable prevents issuance. Central link is reachable after proof; PWA must not bypass or alter it. See RV-PWAR-03 for actual lock details. |
-| API auth-telegram.ts and auth-telegram-browser.ts | Both reach finishTelegramLogin and central link; browser challenge/replay validation remains before linking. One shared hook covers their final identity mutation, with caller-order audit and rollback tests required. |
-| API account-delete.ts; recognizer consent/erasure-job.ts | Budget lock precedes account lock. Account deletion closes cards/status then erasure later detaches sessions. Snapshot-based PWA revoke/delete is necessary to include previously logged-out installations; recognizer must never decrypt/send. |
-| DB free-trial.ts and scan-quota.ts | FREE_TRIAL_LIMIT=10 and advisory(740017,1), canonical merging/partial history and atomic quota decisions are real. Sender may read no diary and debit/reset no scan budget. auth/me is the proper current Free/tier seam. |
-| API server.ts, bootstrap.ts, rate-limit.ts, email routes | Existing onRequest limiter precedes parse; email privacy precedes it and errors omit raw paths/bodies. New PWA privacy/boundary/mutation limiter must be wired by R6, with timer/shutdown cleanup and no secret in web/recognizer. |
-| Existing partner notification modules and schema/migration index | Separate financial/Telegram channel is not a WebPush sender. Proposed tables/module are new; only additive migration after final index freeze, no seventh service or external request in QA. |
+| US1 happy | Anonymous observed-context install: given no account in Safari/Home Screen/Android/WebView, when install is selected, then actual guidance/prompt and anonymous continuation, no account creation. |
+| US1 error | Dismissed/unsupported install: given no install event or dismissed prompt, when returning, then no installed=true assertion, capture remains available. |
+| US1 error/edge | Public offline shell after A/B/update: given private routes/API/RSC/photo visited and stale private entries seeded, when offline or updating, then deny precedes reads/writes, only exact public assets and neutral fallback. |
+| US2 happy | Explicit lunch and dinner: given confirmed independent categories/times/IANA zone/quiet values, when direct stubbed granted gesture and server commit succeed, then only selected current-generation settings are enabled. |
+| US2 errors | Denied/default/unsupported/disabled and save failure: given each capability state, when mount or failed enable occurs, then no mount prompt or enabled state, failed newly created local subscription unsubscribes best effort. |
+| US2 edge | Fresh budget matrix: given 3/null/0/Pro or auth failure, when fixed entry opens, then no-store auth clears prior state before optional remaining/question; unknown/exhausted/Pro never become free10 or daily refill. |
+| US2 edge | Category cooldown and midnight retry: given lunch then dinner and an explicit429 retry crossing midnight, when admission retries, then category cooldowns are independent, original admitted_at/day immutable, daily distinct cap remains2. |
+| US3 happy/edge | Identity race both orders: given leased/sending A and logout/loginB/confirm/Telegram/erase/withdraw at DB barriers, when each winner commits, then revoked-first sends0; admitted-first may finish neutral, fresh click never shows A to B. |
+| US3 auth bypass | Forged actor/install proof: given missing/foreign cookies or a known UUID, when mutation/read runs, then401/404 before writes and no endpoint owner disclosure. |
+| US3 cross-tenant | Endpoint collision and stale replay: given B claims A's endpoint or an old-generation receipt, when saving/replaying, then generic409/no transfer/no old response, no rebind from UUID. |
+| US3 injection | SQL/HTML/URL or unknown owner fields and cross-site Origin: when strict mutation/payload handling runs, then rejection or code-owned text/target only; no raw endpoint/key/cookie/Error.message in logs. |
+| US3 rate | Five install or twenty IP mutations consumed within minute: when next malformed body arrives, then429 before parse and receipt write; existing auth rates unchanged. |
+| US3 click error | Hostile URL/stale event/open B window: when click handles payload, then fixed APP_ORIGIN entry navigated before focus/open fallback and fresh auth/me precedes UI. |
+| US4 happy | Real encrypted builder/local TLS: given synthetic keys/injected test constructor, when documented2xx returns, then bounded VAPID/aes128gcm/TTL request bytes verified locally; accepted never called delivered. |
+| US4 errors | Disabled/live-invalid/unsupported public host: when configuration/policy runs, then unavailable/refusal and0requests; AC9-N1 env-listed public unknown gives0DNS/HTTP; AC9-P1 recognized selected exact host passes pure policy with0provider calls. |
+| US4 errors | Provider401/403/404/410/429/reset/5xx/timeout/crash: when fixture runs, then circuit/retire/bounded explicit retry or terminal unknown; ambiguous sending never reclaimed. |
+| US4 edge | DST/travel/quiet/pause/edit/two workers: when due/gap/fold/expiry occurs, then selected future local occurrence, unique category/date, no catch-up and no duplicate admission. |
+| US4 edge | Erasure/retention/kill rollback/accessibility: given90d idle/null expiry/30d tombstone/24h receipt and disabled restart, when cleanup/rollback or UI runs, then bounded expiry, immediate erasure, same-URL kill worker and labels/focus/44px at320/375/1280. |
+| US3/4 integration | Cross-actor payment notification FK barrier: given PWA account A/B participants and money writer B→notification A, when both actual transactions interleave, then no deadlock/partial financial or identity state; prove real row/FK interactions beyond budget-only exclusion. |
 
-The global-first design, strict cookie actor/install proof, generation revocation, encrypted tuple and
-API-only key scope are implementable. Public deny before lookup/write and fixed navigate-before-focus
-address the sensitive SW edges. The at-most-once admission preference is explicit: a crash can lose a
-neutral reminder; sending is never reclaimed, and provider/OS retraction is not promised. Retention,
-receipt/row caps, lease fences, retry limits and no-catch-up have observable test boundaries. No private
-diary dependency or silent default category is needed to show the in-app meal question.
+Mandatory applicable security classes are explicit: auth bypass, injection, cross-tenant access and
+rate limiting. No new PWA login endpoint is invented. Actual tests must use the layers in04:
+isolated PostgreSQL for shared state, local encrypted transport, and a built HTTPS browser with
+stubbed native APIs plus CacheStorage inspection. Physical native/device behavior is A1.
 
-## Current primary-source verification
+## Independent current primary-source checks
 
-Opened independently on 2026-12-09; this proves documented capability, not a device result or reachability.
+Opened on2026-12-09. No provider push request, subscription or DNS probe was performed.
 
-- Apple documents Home Screen Web Push with direct interaction on iOS/iPadOS16.4+ and visible
-  notifications. [WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
-- Safari26 gives the user an Open as Web App choice, so clicking install cannot establish a standalone
-  context. [Safari26 release article](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/)
-- subscribe uses a secure context, userVisibleOnly and applicationServerKey; native API stubs do not
-  establish an actual vendor subscription. [MDN PushManager.subscribe](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe)
-- Tagged web-push3.6.7 exposes request generation separate from network send. That supports the
-  constrained Node transport design; published package integrity/audit/pin is still R0 work.
-  [Tagged source](https://raw.githubusercontent.com/web-push-libs/web-push/v3.6.7/src/web-push-lib.js)
+| Provider/policy | Independently verified evidence | What remains unknown |
+|---|---|---|
+| Apple exact member | [Apple server preparation](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers.md) documents the provider-controlled *.push.apple.com namespace. The plan selects only web.push.apple.com and explicitly disclaims an exhaustive source-proven exact list. | This narrower code policy does not prove a controlled iPhone subscription uses that hostname, works from this host or delivers. Other family hosts remain unsupported until reviewed code-policy revision; A1 compatibility unconfirmed. |
+| Chromium FCM | [Tagged Chromium source](https://chromium.googlesource.com/chromium/src/+/refs/tags/141.0.7390.94/components/push_messaging/push_messaging_constants.cc) names fcm.googleapis.com for production /wp/ and /fcm/send/. Staging host is distinct. | Tagged primary source supports hostname provenance, not universal current-browser endpoint selection, subscribed token validity or network reachability. Same-host staging paths are not a supported product promise; R0/transport preserve opaque production subscription path and policy. |
+| Mozilla Autopush | [Current provider HTTP documentation](https://mozilla-services.github.io/autopush-rs/http.html) names updates.push.services.mozilla.com/wpush/v1/... and warns that opaque endpoint URLs can change. | Store full validated endpoint; unsupported future hostname requires code review. No live token/delivery/endpoint contact established. |
 
-No external article is copied above as a long quotation; provider host authorization is deliberately
-not inferred from general API documentation or a suffix. Physical iPhone install/icon/permission,
-actual endpoint acceptance and OS delivery remain unmeasured A1 activation checks. Feature detection,
-best-effort local unsubscribe, unknown browser expiry and distinct Safari/Home Screen storage are
-honestly bounded in the plan.
+Apple namespace provenance is sufficient for a deliberately narrower code-owned policy because the
+plan makes no false exact-endpoint compatibility claim. An absent actual endpoint/key/device is an
+activation unknown, not permission to enlarge trust through environment. All recognized hosts still
+need DNS-public-address validation, pinning, SNI/certificate verification and no redirect/proxy.
+Prior independently checked Home Screen/direct-gesture/feature-detection browser semantics remain
+applicable; no iPhone/native install or OS permission test is claimed from those docs.
 
-## Dispatch gate and mechanical checks
+## Dispatch and remaining gates
 
-R0 must close RV-PWAR-01, freeze the corrected plan/hash and latest email-integrated base, audit/pin
-the dependency, and reserve migration021 with the coordinator. R1/R2 then have independently owned
-files and can run concurrently; R3 owns identity callers; R4/R5 follow frozen state/interfaces;
-R6 alone wires shared auth/settings/server/config/compose/lockfile; R7 reviews final integrated code.
-No implementation dispatch is accepted from this report's current verdict. Each future worker needs
-its own fresh regular terminal receipt; narrative status cannot substitute it.
+R0 freezes the final reviewed four-feature/email source, including later changes after ede56e05/
+009051d, checks provider registry/provenance and published dependency integrity/security/API, and
+rechecks migration index. Migration021 is reserved for PWA,022 for payments; any collision returns
+to coordinator reconciliation, not silent renumbering/history edits. Readiness here accepts the
+requirements; it does not mark R0 completed or accept a stale source freeze.
 
-Executed mechanical evidence: OpenSpec strict noninteractive runtime validation passed; dz static
-skills verification passed with four registrable project skills; root growth trace passed all seven
-seed requirements. The immutable p-replicator1.13.2 feature-only regular-copy view checks
-traceability, exact report revision and the ten AC→scenario rows; command outputs and SHA manifests
-are in the private validation evidence directory. git whitespace checks passed. These checks validate
-document contracts, not correctness of the sender/SW/DB implementation. An initial dz invocation used
-unsupported --project and was corrected to --dir; no successful result is attributed to that failure.
+After R0, R1 public shell and R2 state/API can run separately; R3 single owner performs caller/lock
+refactor and revocation tests including the explicit money/FK barrier above. R4 real sender and R5
+UI use frozen interfaces; R6 alone wires shared layout/settings/CSP/server/config/compose/lockfile;
+R7 reviews integrated source against this exact spec/report and real test evidence. Every worker
+needs a unique fresh substantive atomic regular terminal receipt, consumed before integration.
+No code approval follows from individual unit assertions or a traceability count alone.
 
-No product tests, build, DB concurrency, cache inspection, encryption fixture, native permission or
-real provider call was executed for this report-only validation. Those remain R1–R7/A1 as named.
+Actual checks for this report-only unit: immutable p-replicator1.13.2 scoped regular-copy view with
+source SHA manifest passes --traceability, --report-revision and --criterion-scenarios:20claims,
+6algorithms,10AC rows, no gaps/inconclusive; strict noninteractive OpenSpec validation passes;
+dz --static skill layout and root growth trace pass; git whitespace checks pass. Private revalidation
+checks.json/source-hashes.json contain argv/status/output and byte identities. The archived initial
+report is byte-equal to b4dcf260. No product test/build, DB barrier, crypto/network fixture, SW/cache
+inspection, native API or real provider/device test was executed by this validator.
+
+Anonymous install and use, optional selected categories/times, fresh in-app count/question, neutral
+OS copy, lifetime Free10 and email proof remain in scope. Real sender CODE is still required; fake
+transport alone cannot satisfy R4/R7. Deployment starts disabled; secrets, configured live delivery,
+physical iPhone and A1 remain separately unverified. No production, source, database, secret, email,
+DNS configuration or deployment mutation was made by this report-only unit.
