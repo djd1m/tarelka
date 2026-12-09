@@ -82,7 +82,8 @@
 
 	header {
 		X-Content-Type-Options nosniff
-		Referrer-Policy strict-origin-when-cross-origin
+		# Preserve stricter upstream policy on email proof/auth responses.
+		?Referrer-Policy strict-origin-when-cross-origin
 		X-Frame-Options SAMEORIGIN
 		-Server
 	}
