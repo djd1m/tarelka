@@ -1,0 +1,9 @@
+# Implement the approved dark Diary prototype
+
+The owner approved docs/mockups/diary-dark-2026-12-09/ and requested implementation after receiving the team/order/tools plan. Apply the dark share-card palette, clearly actionable controls, quiet calorie/macro summary, readable meal cards with optional food-photo previews, date selection and empty states. Preserve existing diary records, Moscow date semantics, consent, request-generation cancellation and result-page navigation. No synthetic prototype values enter application data.
+
+Read contract: GET /api/v1/diary entries gain photo_url: string|null, pointing only to the same-origin protected /api/v1/scans/:recognitionId/photo route. Derive availability in the existing owner-filtered day read transaction using metadata joins; no per-entry S3 lookup or presigned URL exposure. Existing entries without a usable image return null. Authorization remains enforced on image retrieval, including inactive accounts; frontend handles revoked/missing images with a neutral fallback.
+
+Frontend consumes nullable/missing photo_url defensively. A meal row remains one semantic link to its existing result route. Buttons have clear filled/outlined treatment and touch targets; decorative metrics are not interactive. Preserve keyboard focus, date bounds and error/loading/empty states. Keep the approved standalone prototype as review evidence. Calendar photo-day markers remain a separate backlog item.
+
+Verification: actual PostgreSQL owner/foreign/anonymous/inactive/null-photo contracts on an isolated DB; component/date regression checks; Chromium/WebKit320/375/1280 including photos/no-photo/error/date race/open meal and contrast/overflow/touch targets; independent code and UX review; build, coherent rollout with the ongoing lifetime quota work, and public smoke checks. No real paid recognition calls or user-data fixtures.
