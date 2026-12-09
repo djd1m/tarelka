@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { ConfigValidationError } from '@n4/shared';
 import { loadApiConfig } from '../../apps/api/src/env.js';
 import { loadRecognizerConfig } from '../../apps/recognizer/src/env.js';
+import { syntheticPushConfig } from '../helpers/pwa-state.js';
+import { buildPushConfig } from '../../apps/api/src/pwa/config.js';
 
 const FULL_API_ENV: Record<string, string | undefined> = {
   N4_MAIL_MODE: 'disabled',
@@ -70,6 +72,18 @@ function refusalFor(load: () => unknown): ConfigValidationError {
 }
 
 describe('валидатор конфигурации api', () => {
+  it('passes a complete private push snapshot through the API boundary and rejects invalid live mode before use', () => {
+    const push = syntheticPushConfig();
+    const env = { ...FULL_API_ENV, N4_PUSH_MODE: 'live', N4_PUSH_VAPID_PUBLIC_KEY: push.publicKey,
+      N4_PUSH_VAPID_PRIVATE_KEY: push.privateKey, N4_PUSH_VAPID_KEY_ID: push.vapidKeyId,
+      N4_PUSH_SUBJECT: push.subject, N4_PUSH_ALLOWED_HOSTS: push.allowedHosts.join(','),
+      N4_PUSH_DATA_KEYRING: JSON.stringify(Object.fromEntries([...push.keyring].map(([id, value]) => [id, value.toString('base64url')]))),
+      N4_PUSH_DATA_ACTIVE_KEY_ID: push.activeKeyId };
+    expect(buildPushConfig(loadApiConfig(env).push ?? {})).toMatchObject({ mode: 'live', publicKey: push.publicKey, privateKey: push.privateKey });
+    const failure = refusalFor(() => loadApiConfig({ ...env, N4_PUSH_ALLOWED_HOSTS: 'example.com' }));
+    expect(failure.variables).toContain('N4_PUSH_MODE'); expect(failure.message).not.toContain(push.privateKey);
+    expect(buildPushConfig(loadApiConfig(FULL_API_ENV).push ?? {})).toEqual({ mode: 'disabled' });
+  });
   it('полное окружение принимается и числа берутся из него, а не из литералов', () => {
     const config = loadApiConfig(FULL_API_ENV);
     expect(config.quota).toEqual({ scanLimitUser: 10, scanLimitDay: 3000, escalationLimitDay: 600 });

@@ -57,6 +57,8 @@ export type MailConfig =
 
 export interface ApiConfig {
   readonly mail: MailConfig;
+  /** Private API-only snapshot; absent means the reviewed disabled push mode. */
+  readonly push?: Readonly<Record<string, string | undefined>>;
   readonly databaseUrl: string;
   readonly appOrigin: string;
   readonly storage: StorageConfig;

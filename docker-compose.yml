@@ -100,6 +100,15 @@ services:
       APP_ORIGIN: ${APP_ORIGIN:?внешний адрес обязателен — он определяет каждую выдаваемую ссылку}
       # Email secrets belong only to API; owner domain is not configured initially.
       N4_MAIL_MODE: ${N4_MAIL_MODE:?задайте disabled, test или resend явно}
+      # Private WebPush configuration is API-only; installation itself needs no keys.
+      N4_PUSH_MODE: "${N4_PUSH_MODE:-disabled}"
+      N4_PUSH_VAPID_PUBLIC_KEY: "${N4_PUSH_VAPID_PUBLIC_KEY:-}"
+      N4_PUSH_VAPID_PRIVATE_KEY: "${N4_PUSH_VAPID_PRIVATE_KEY:-}"
+      N4_PUSH_VAPID_KEY_ID: "${N4_PUSH_VAPID_KEY_ID:-}"
+      N4_PUSH_SUBJECT: "${N4_PUSH_SUBJECT:-}"
+      N4_PUSH_ALLOWED_HOSTS: "${N4_PUSH_ALLOWED_HOSTS:-}"
+      N4_PUSH_DATA_KEYRING: "${N4_PUSH_DATA_KEYRING:-}"
+      N4_PUSH_DATA_ACTIVE_KEY_ID: "${N4_PUSH_DATA_ACTIVE_KEY_ID:-}"
       N4_MAIL_FROM: ${N4_MAIL_FROM:-}
       N4_RESEND_API_KEY: ${N4_RESEND_API_KEY:-}
       N4_EMAIL_ABUSE_HMAC_KEY: ${N4_EMAIL_ABUSE_HMAC_KEY:-}
@@ -129,6 +138,9 @@ services:
       YOOKASSA_SHOP_ID: "${YOOKASSA_SHOP_ID:-}"
       YOOKASSA_SECRET_KEY: "${YOOKASSA_SECRET_KEY:-}"
       YOOKASSA_TEST_MODE: "${YOOKASSA_TEST_MODE:-}"
+      YOOKASSA_RECEIPT_VAT_CODE: "${YOOKASSA_RECEIPT_VAT_CODE:-}"
+      YOOKASSA_RECEIPT_PAYMENT_SUBJECT: "${YOOKASSA_RECEIPT_PAYMENT_SUBJECT:-}"
+      YOOKASSA_RECEIPT_PAYMENT_MODE: "${YOOKASSA_RECEIPT_PAYMENT_MODE:-}"
       # ТРИ потолка. Отсутствие ЛЮБОГО обязано валить старт процесса (ADR-007): проверка
       # одной переменной зеленеет при отсутствующей второй, поэтому объявлены все три.
       N4_SCAN_LIMIT_USER: ${N4_SCAN_LIMIT_USER:?потолок на пользователя не задан — пустое значение не означает «без ограничений»}
@@ -338,6 +350,9 @@ services:
       YOOKASSA_SHOP_ID: "${YOOKASSA_SHOP_ID:-}"
       YOOKASSA_SECRET_KEY: "${YOOKASSA_SECRET_KEY:-}"
       YOOKASSA_TEST_MODE: "${YOOKASSA_TEST_MODE:-}"
+      YOOKASSA_RECEIPT_VAT_CODE: "${YOOKASSA_RECEIPT_VAT_CODE:-}"
+      YOOKASSA_RECEIPT_PAYMENT_SUBJECT: "${YOOKASSA_RECEIPT_PAYMENT_SUBJECT:-}"
+      YOOKASSA_RECEIPT_PAYMENT_MODE: "${YOOKASSA_RECEIPT_PAYMENT_MODE:-}"
     networks: [private]
     depends_on:
       db: { condition: service_healthy }

@@ -46,6 +46,20 @@ async function bind(session: { id: string; token: string }) {
 const stored = async (id: string) => (await pool.query('SELECT state,secret_ciphertext,generation::text,account_id FROM pwa_installation WHERE id=$1', [id])).rows[0];
 
 describe('Actual identity and erase callers revoke PWA before actor transitions', () => {
+  it('actual server wires disabled capability without state and preserves privacy on an early encoded-route rate refusal', async () => {
+    const before = (await pool.query('SELECT count(*)::int AS n FROM pwa_installation')).rows[0]!.n;
+    const capability = await app.inject({ url: '/api/v1/pwa/capabilities' });
+    expect(capability.json().data).toEqual({ available: false, reason: 'disabled' });
+    expect((await pool.query('SELECT count(*)::int AS n FROM pwa_installation')).rows[0]!.n).toBe(before);
+    const limited = buildServer({ pool, config: testApiConfig({ rateLimits: { mutatePerMinute: 1, readPerMinute: 10 } }), logger });
+    try {
+      await limited.ready();
+      const request = () => limited.inject({ method: 'POST', url: '/api/v1/pwa/installations/%63urrent', headers: { origin: EMAIL_TEST_ORIGIN, 'content-type': 'application/json' }, payload: '{' });
+      expect((await request()).statusCode).toBe(422);
+      const refused = await request(); expect(refused.statusCode).toBe(429);
+      expect(refused.headers['cache-control']).toContain('no-store'); expect(refused.headers['referrer-policy']).toBe('no-referrer');
+    } finally { await limited.close(); }
+  });
   it('pending email registration preserves anonymous choice until actual proof then revokes before linking', async () => {
     const a = await actor(), install = await bind(a);
     const issued = await app.inject({ method: 'POST', url: '/api/v1/auth/register', headers: { origin: EMAIL_TEST_ORIGIN }, cookies: { n4_session: a.token },

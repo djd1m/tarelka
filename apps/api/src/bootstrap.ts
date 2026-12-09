@@ -15,6 +15,7 @@ import { selectPaymentProvider } from './payments/select-provider.js';
 import { buildServer } from './server.js';
 import { createPhotoObjectLister } from './photo/storage-object-lister.js';
 import { purgeOrphanObjects } from './photo/purge-orphans.js';
+import { buildPushConfig } from './pwa/config.js';
 
 const PORT = 3000;
 
@@ -32,6 +33,7 @@ async function main(): Promise<void> {
     throw error;
   }
 
+  const pushConfig = buildPushConfig(config.push ?? {});
   const logger = createLogger({
     service: 'api',
     // Разрешённые поля перечислены ЗАКРЫТЫМ списком: всё, чего в нём нет, уезжает в
@@ -39,7 +41,8 @@ async function main(): Promise<void> {
     // разрешённом поле — этим и был дефект RV-foundation-01.
     allowedFields: SERVICE_LOG_FIELDS,
     // Секреты затираются по значению, даже если попадут в чужое поле.
-    secrets: [config.storage.secretKey, config.storage.accessKey, ...(config.mail.mode === 'resend' ? [config.mail.apiKey, config.mail.abuseKey] : config.mail.mode === 'test' ? [config.mail.abuseKey] : [])],
+    secrets: [config.storage.secretKey, config.storage.accessKey, ...(config.mail.mode === 'resend' ? [config.mail.apiKey, config.mail.abuseKey] : config.mail.mode === 'test' ? [config.mail.abuseKey] : []),
+      ...(pushConfig.mode === 'live' ? [pushConfig.privateKey, ...[...pushConfig.keyring.values()].map(key => key.toString('base64url'))] : [])],
   });
 
   // Событие старта печатает ИМЕНА проверенных переменных и три потолка — без значений
@@ -68,7 +71,7 @@ async function main(): Promise<void> {
   pool.on('error', (error: Error) => {
     logger.error('pool_client_error', { message: error.message });
   });
-  const app = buildServer({ config, pool, logger });
+  const app = buildServer({ config, pushConfig, pool, logger });
 
   // Цикл продлений живёт ЗДЕСЬ, а не в recognizer: ключи платёжного провайдера принадлежат
   // только `api` (`secrets-management.md`). Раз в 15 минут — продление не срочно с точностью

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
-import type { DbPool } from '@n4/db';
+import { createPwaRepository, cleanupPwaState, type DbPool } from '@n4/db';
 import { CANON, fail, type ApiConfig, type Logger } from '@n4/shared';
 import { createRateLimiter, registerRateLimit, type RateLimiter } from './http/rate-limit.js';
 import { registerHealthRoute } from './routes/health.js';
@@ -46,11 +46,15 @@ import { selectPaymentProvider } from './payments/select-provider.js';
 import type { PaymentProvider } from './payments/provider.js';
 import { clientAddressFrom, toIpPrefix } from './session/ip-prefix.js';
 import { createPhotoStorage, type PhotoStorage } from './photo/store-original.js';
+import { buildPushConfig, type PushConfig } from './pwa/config.js';
+import { sealPushSecret } from './pwa/crypto.js';
+import { registerPwaPrivacy, registerPwaRoutes } from './pwa/routes.js';
 
 export interface ServerDeps {
   readonly mailCapture?: MailCapture;
   readonly mailFetch?: typeof fetch;
   readonly config: ApiConfig;
+  readonly pushConfig?: PushConfig;
   readonly pool: DbPool;
   /** Публичная витрина Ленты. Внедряется тестами без сетевых shopping-запросов. */
   readonly lenta?: LentaGateway;
@@ -68,6 +72,7 @@ export interface ServerDeps {
 }
 
 export function buildServer(deps: ServerDeps): FastifyInstance {
+  const pushConfig = deps.pushConfig ?? buildPushConfig(deps.config.push ?? {});
   const app = Fastify({
     // Журнал Fastify выключен: свой структурированный журнал уже есть, а второй писал бы
     // те же события в другом формате и с другими правилами редактирования.
@@ -105,6 +110,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   // Порядок регистрации — часть защиты: ограничитель частоты вешается на `onRequest`
   // ПЕРЕД любым маршрутом, поэтому он выполняется раньше разбора тела для ВСЕХ путей.
   registerEmailPrivacy(app);
+  registerPwaPrivacy(app);
   registerRateLimit(app, limiter, keyOf);
   registerEmailBoundary(app, deps.config.appOrigin);
   const mailer = new VerificationMailer(deps.config.mail, deps.mailCapture, deps.mailFetch);
@@ -114,6 +120,21 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   const emailCleanupTimer = setInterval(() => { void cleanupEmail(); }, 60000);
   emailCleanupTimer.unref();
   app.addHook('onClose', async () => { clearInterval(emailCleanupTimer); });
+
+  const pwaRepository = createPwaRepository(deps.pool, { sealSecret: (subscription, id, generation) => {
+    if (pushConfig.mode !== 'live') throw new Error('push_disabled');
+    return sealPushSecret(pushConfig, subscription, id, generation);
+  } });
+  registerPwaRoutes(app, { repository: pwaRepository, config: pushConfig, appOrigin: deps.config.appOrigin, ipKeyOf: keyOf });
+  let pwaCleanup: Promise<unknown> | null = null;
+  const pwaCleanupTimer = setInterval(() => {
+    if (pwaCleanup !== null) return;
+    pwaCleanup = cleanupPwaState(deps.pool)
+      .catch(() => deps.logger.warn('pwa_cleanup_failed', { route: 'pwa_cleanup' }))
+      .finally(() => { pwaCleanup = null; });
+  }, 60000);
+  pwaCleanupTimer.unref();
+  app.addHook('onClose', async () => { clearInterval(pwaCleanupTimer); await pwaCleanup; });
 
   registerHealthRoute(app, deps.pool);
   registerAuthDeviceRoute(app, deps.pool, deps.logger);

@@ -23,6 +23,7 @@ import {
 import { isValidTelegramBotTokenFormat } from './auth/token-format.js';
 import { mailConfig } from './email/config.js';
 import { assertPaymentsEnv } from './payments/select-provider.js';
+import { buildPushConfig } from './pwa/config.js';
 
 /** Источник значений. По умолчанию — окружение процесса; тест подставляет своё. */
 export type EnvSource = Readonly<Record<string, string | undefined>>;
@@ -30,6 +31,21 @@ export type EnvSource = Readonly<Record<string, string | undefined>>;
 export function loadApiConfig(env: EnvSource = process.env): ApiConfig {
   return collectConfig<ApiConfig>((fail) => ({
     mail: attempt(fail, () => mailConfig({ N4_MAIL_MODE: env.N4_MAIL_MODE, N4_MAIL_FROM: env.N4_MAIL_FROM, N4_RESEND_API_KEY: env.N4_RESEND_API_KEY, N4_EMAIL_ABUSE_HMAC_KEY: env.N4_EMAIL_ABUSE_HMAC_KEY, NODE_ENV: env.NODE_ENV }, env.APP_ORIGIN ?? ''), { mode: 'disabled' }),
+    push: attempt<Readonly<Record<string, string | undefined>>>(fail, () => {
+      const slice = {
+        N4_PUSH_MODE: env.N4_PUSH_MODE,
+        N4_PUSH_VAPID_PUBLIC_KEY: env.N4_PUSH_VAPID_PUBLIC_KEY,
+        N4_PUSH_VAPID_PRIVATE_KEY: env.N4_PUSH_VAPID_PRIVATE_KEY,
+        N4_PUSH_VAPID_KEY_ID: env.N4_PUSH_VAPID_KEY_ID,
+        N4_PUSH_SUBJECT: env.N4_PUSH_SUBJECT,
+        N4_PUSH_ALLOWED_HOSTS: env.N4_PUSH_ALLOWED_HOSTS,
+        N4_PUSH_DATA_KEYRING: env.N4_PUSH_DATA_KEYRING,
+        N4_PUSH_DATA_ACTIVE_KEY_ID: env.N4_PUSH_DATA_ACTIVE_KEY_ID,
+      };
+      try { buildPushConfig(slice); }
+      catch { throw new ConfigError('N4_PUSH_MODE', 'invalid', 'напоминания не включаются с непроверенными ключами или адресами провайдера'); }
+      return slice;
+    }, {}),
     databaseUrl: attempt(
       fail,
       () => requireText('DATABASE_URL', env.DATABASE_URL, 'без строки подключения не выдаётся ни одна сессия и не считается ни один потолок'),
@@ -77,6 +93,9 @@ export function loadApiConfig(env: EnvSource = process.env): ApiConfig {
           YOOKASSA_SHOP_ID: env.YOOKASSA_SHOP_ID,
           YOOKASSA_SECRET_KEY: env.YOOKASSA_SECRET_KEY,
           YOOKASSA_TEST_MODE: env.YOOKASSA_TEST_MODE,
+          YOOKASSA_RECEIPT_VAT_CODE: env.YOOKASSA_RECEIPT_VAT_CODE,
+          YOOKASSA_RECEIPT_PAYMENT_SUBJECT: env.YOOKASSA_RECEIPT_PAYMENT_SUBJECT,
+          YOOKASSA_RECEIPT_PAYMENT_MODE: env.YOOKASSA_RECEIPT_PAYMENT_MODE,
         };
         // Ненастроенные платежи валят СТАРТ, а не первый запрос человека к оплате.
         assertPaymentsEnv(slice);
