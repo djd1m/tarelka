@@ -1,6 +1,6 @@
 # Payments readiness — completion and release plan
 
-Status: integrated IMPLEMENT candidate; independent final REVIEW is in progress. Fresh requirements revalidation is READY for specification SHA256 `6987d7a5bd29af9259b463a28c2126b2024b3d5f2a9f6f381491d62fc2b0aa3d`; original negative reports remain historical. P1 schema/domain, P2 provider, P3 money writers and P4 purchase/review UI are integrated. Owner review is mounted only in the existing authorized owner pane. The obsolete background payment-creation loop is being replaced by bounded GET-only reconciliation before release. No real merchant request, charge, refund, payout, email or production migration is claimed by this candidate. Merchant credentials are still awaited from the owner.
+Status: integrated IMPLEMENT candidate; independent final REVIEW is in progress. Fresh requirements revalidation is READY for specification SHA256 `6987d7a5bd29af9259b463a28c2126b2024b3d5f2a9f6f381491d62fc2b0aa3d`; original negative reports remain historical. P1 schema/domain, P2 provider, P3 money writers and P4 purchase/review UI are integrated. Owner review is mounted only in the existing authorized owner pane. The obsolete background payment-creation loop has been removed and replaced by bounded GET-only reconciliation (15minutes,20IDs,4inflight, awaited shutdown). No real merchant request, charge, refund, payout, email or production migration is claimed by this candidate. Merchant credentials are still awaited from the owner.
 
 ## Delivery sequence and exit gates
 

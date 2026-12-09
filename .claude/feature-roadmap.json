@@ -491,13 +491,13 @@
       "id": "pwa-install-and-reminders",
       "number": 14,
       "name": "PWA: иконка, установка и добровольные напоминания",
-      "description": "Мокапы/CJM сохранены. Отдельный runtime SPARC/OpenSpec план подготовлен; исправлен code-owned host policy и caller audit, независимая повторная валидация готова к приёмке. Runtime SW/push ещё не реализован.",
+      "description": "Runtime PWA/SW, иконки, установка, явные настройки, ограниченный WebPush sender и приватный offline-контур реализованы. Первичный REVIEW выявил три сбоя привязки при замене сессии; исправление и независимый повторный REVIEW выполняются до публикации. Реальная OS-доставка отдельно не проверена.",
       "priority": "medium",
       "status": "in_progress",
       "complexity": "complex",
       "blockers": [
-        "Выбрать финальные иконку/настройки по готовым CJM и мокапам; реализация поручена следующей очередью после четырёх текущих задач",
-        "Проверить реальный iPhone и выбрать/проверить контур отправки"
+        "Принять исправление lifecycle/installation proof и023 single-active constraints по свежему независимому REVIEW.",
+        "До включения доставки проверить реальное opted-in устройство и конфигурацию WebPush; первоначальная публикация с push disabled."
       ],
       "depends_on": [
         "diary-dark-theme",
@@ -505,11 +505,14 @@
       ],
       "source_ids": [
         "docs/backlog/pwa-install-and-meal-reminders.md",
-        "docs/features/pwa-install-and-reminders/01_specification.md"
+        "docs/features/pwa-install-and-reminders/01_specification.md",
+        "docs/features/pwa-reminders-runtime/01_specification.md",
+        "docs/features/pwa-reminders-runtime/review-report.md"
       ],
       "expected_files": [
         "docs/mockups/pwa-2026-12-09/index.html",
-        "docs/features/pwa-install-and-reminders/05_completion.md"
+        "docs/features/pwa-install-and-reminders/05_completion.md",
+        "docs/features/pwa-reminders-runtime/05_completion.md"
       ]
     },
     {
@@ -587,6 +590,28 @@
       "source_ids": [
         "docs/features/calendar-photo-markers/01_specification.md",
         "docs/features/calendar-photo-markers/validation-report.md"
+      ]
+    },
+    {
+      "id": "payments-readiness",
+      "number": 19,
+      "name": "Подготовка реальной оплаты: чеки, ручное продление и точные возвраты",
+      "description": "P1–P4 интегрированы: frozen receipt/provenance, ограниченный dispatch, единое применение платежей, частичные возвраты и versioned owner review, UI контакта для чека. Автосоздание платежей удалено: maintenance только GET известных ID. Независимая проверка исправила преждевременную first-paid attribution; финальный REVIEW продолжается. Production fake, ключи магазина ожидаются от владельцев кассы.",
+      "priority": "high",
+      "status": "in_progress",
+      "complexity": "complex",
+      "blockers": [
+        "Завершить независимый REVIEW и совместный выпуск с совместимыми денежными writers после022.",
+        "Для реального приёма платежей нужны собственные shop/key и подтверждение целевого магазина/фискализации; код публикуется в fake без реальных списаний."
+      ],
+      "depends_on": [
+        "subscription-and-commission",
+        "partner-cabinet-fixes"
+      ],
+      "source_ids": [
+        "docs/features/payments-readiness/01_specification.md",
+        "docs/features/payments-readiness/validation-report.md",
+        "docs/features/payments-readiness/05_completion.md"
       ]
     }
   ]
