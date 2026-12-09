@@ -1,7 +1,7 @@
 # PWA and manual payment readiness —9Dec2026
 
 Release candidate runtime source: `6ff6045c056ee1c8a484d45171b612a44ea244f2`.
-Current production at this checkpoint remains `009051d` with schema20. This record is updated only after actual rollout and public checks. No live merchant, email or OS delivery is inferred from source tests.
+Released runtime is now `6ff6045` with schema23. The pre-rollout baseline was `009051d` with schema20. No live merchant, email or OS delivery is inferred from source tests.
 
 ## Compatible rollout boundary
 
@@ -36,3 +36,13 @@ The affected partner/financial-FK/foreign-proof-FK suites passed together after 
 ## Accepted code checkpoint
 
 Both fresh independent terminal reviews were consumed: payments6/6AC and PWA10/10AC accepted within fake/push-disabled local-code scope. The original PWA negative report is archived unchanged (SHA256a8581632b038fd92fc112e34a327fe749ac253d152e8e8c51dd5de47b52b3f80). Final root corrected24-file PG/TLS bundle passed234checks. All three source-labelled images built from6ff6045 and run as node; network-isolated API image probe confirms new DB proof export/maintenance and absence of old renewal code, web probe confirms worker/icons. The independent reports retain their actual scopes and failures. Production rollout/public smoke is the remaining release step, separately recorded below.
+
+## Actual rollout
+
+The compatible rollout completed on9Dec2026. A private database/config backup was made and the dump catalog validated. Old API monetary writers and recognizer stopped before migrations021,022,023. Historical commission count/sum and payment count/gross sum matched before and after migration. New API/web/recognizer containers use the exact source-labelled `pwa-payments-20261209-6ff6045c` images. API/web health checks pass; recognizer is running and has no separate healthcheck (an initial metadata probe incorrectly expected one, then was corrected without product changes). Public `/health` confirms DB access. External modes remain payment fake/mail disabled/push disabled; pending merchant profile stays unloaded.
+
+Public post-release verification passed separately in Chromium and WebKit375px:11check groups per profile,12distinct groups, zero page errors. Verified public health/DB, guest availability, disabled registration503/no cookie, both nonce-first fragment-stripping proof pages/no Telegram scripts, support redirect, existing public S3-backed share JPEG, manifest/icons, private disabled push capability, root worker headers, compact settings/PWA entry and guest Pro demo mode. No horizontal overflow. Physical iPhone/native OS delivery remains untested.
+
+Earlier combined public runs timed out on networkidle/Pro readiness or the next browser's login control. Their logs remain failed. Focused actual-public Chromium/WebKit probes confirmed200/rendered UI/no errors, then full profiles passed separately with86.8seconds between completions/start against the configured120read/30mutation per-minute edge budget (which also includes assets). Limits and product code were unchanged. The final Pro assertion uses DOM readiness and explicit application-state locators; no timeout was reclassified as a pass. Private public-smoke.json merges only the two actual successful profile records. The original failed health metadata probe and failed fixture attempts are likewise retained.
+
+The published source and current GitHub documentation differ only in tests/operational records after runtime6ff6045; no later runtime patch was hidden behind the image label. No real merchant request, refund, payout, email or push delivery occurred during release verification. All local runners are closed.

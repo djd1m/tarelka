@@ -16,3 +16,5 @@
 - [ ] Separate root-owned release/activation unit verifies target merchant/fiscalization and actual receipt/callback evidence within owner authorization; no real-money action is performed by this plan.
 
 Reviewed immutable runtime6ff6045: independent75PG/nativeHTTP with all6AC met, root234combinedPG/TLS,1026unit/two existingFDCskips, type/lint and3images passed. Paymentmode staysfake. Separate merchant activation/fiscal/callback evidence is still unverified; owner is awaiting their own credentials.
+
+- [x] Compatible reviewed software release deployed9Dec runtime6ff6045/schema23 with payments fake; merchant activation remains unchecked.

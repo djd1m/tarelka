@@ -58,3 +58,7 @@ P3 author delivered162 distinct PG checks including actual lock-order/erase/admi
 Private evidence directory: `payments-readiness/` under the session operations record, including `root-integrated-{unit,type,lint,build}.log`, `root-e2e.mts`, `root-e2e/results.json` and scoped author receipts. Logs and synthetic fixture identifiers are not product artifacts. Full object-store erasure suites were not passed here because the isolated S3 fixture is unavailable; injected DB erasure/financial proofs do not establish physical object deletion. The current production application is unchanged by these checks.
 
 Final independent report is `review-report.md`:75actualPG/nativeHTTP checks and the reproduced first-paid defect verified fixed on immutable runtime6ff6045. Root final combined24-file234PG/TLS command passed after the explicitly retained initial fixture failures; all three source-labelled non-root images built. Real merchant activation remains unverified and disabled.
+
+## Published software checkpoint
+
+Published software9Dec: runtime6ff6045/schema23; actual public Chromium/WebKit Pro demo/guest route and proof/availability checks passed. Payments remain fake pending own merchant credentials. See `docs/operations/pwa-payments-release-2026-12-09.md` for exact release boundaries and retained failures.

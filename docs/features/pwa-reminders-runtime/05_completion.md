@@ -176,3 +176,7 @@ keyring/endpoint hosts and no opted-in physical device measurement; they block L
 not writing/testing the real sender CODE after independent requirements VALIDATE. Email domain
 absence blocks live email only, not anonymous install. Product runtime readiness remains pending
 R0–R7 and cannot inherit old design READY. No production edits or sends were made.
+
+## Published software checkpoint
+
+Published software9Dec: runtime6ff6045/schema23; actual public Chromium/WebKit settings/PWA/worker/manifest checks passed. Push remains disabled and physical A1 unverified. See `docs/operations/pwa-payments-release-2026-12-09.md` for exact release boundaries and retained failures.

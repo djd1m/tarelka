@@ -1,10 +1,13 @@
 # N4 «Тарелка» — контекст проекта
 
-> Актуальный операционный срез9Dec2026: production `https://тарелка.site/`, app source009051d,
-> компактные настройки/календарные отметки/партнёрский кабинет опубликованы. Mandatory email proof
-> реализован, реальная отправка disabled до настройки Resend; платежи fake. Подробности и границы:
-> [`account-calendar-partner-release`](docs/operations/account-calendar-partner-release-2026-12-09.md).
-> Старые датированные сведения ниже относятся к сентябрьскому срезу; текущий roadmap и release evidence приоритетны.
+> Актуальный операционный срез9Dec2026: production `https://тарелка.site/`, runtime
+> `6ff6045`, migration journal23. Компактные настройки/календарные отметки/партнёрский
+> кабинет и обязательный email proof опубликованы. Добавлены PWA installation/icons/public
+> offline shell и подготовка ручных платежей/чеков/частичных возвратов; оба независимых REVIEW приняты.
+> Реальные mail/push disabled, платежи fake: Resend domain не настроен, ключи ЮKassa ожидаются,
+> физическая OS-доставка не проверена. Текущий выпуск: [`PWA/manual payments`](docs/operations/pwa-payments-release-2026-12-09.md);
+> первая партия: [`account/calendar/partner`](docs/operations/account-calendar-partner-release-2026-12-09.md).
+> Старые датированные сведения ниже относятся к сентябрьскому срезу; текущие release evidence приоритетны.
 
 Прочитать корневой `CLAUDE.md`, применимые `../../.claude/rules/`, политику моделей и телеметрию
 p-replicator, прежде чем реализовывать что-либо здесь. Общий toolkit живёт в корневой `.claude/`;
