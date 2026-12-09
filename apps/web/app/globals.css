@@ -398,8 +398,8 @@ input:focus-visible {
 .viewfinder__notice {
   position: relative;
   z-index: 1;
-  margin: var(--sp-6) var(--sp-4) 0;
-  max-width: 32ch;
+  margin: 0 var(--sp-4);
+  max-width: min(32ch, calc(100% - var(--sp-8)));
   text-align: center;
   font-size: 14px;
   line-height: 1.45;
@@ -407,6 +407,13 @@ input:focus-visible {
   border-radius: var(--radius-m);
   background: rgba(10, 7, 16, 0.72);
   backdrop-filter: blur(6px);
+}
+
+.viewfinder__notice--hint {
+  max-width: calc(100% - var(--sp-8));
+  padding: var(--sp-2) var(--sp-3);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .modes {
@@ -418,6 +425,11 @@ input:focus-visible {
   letter-spacing: 0.02em;
 }
 .modes__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  min-width: 44px;
   opacity: 0.6;
   border: none;
   background: none;
@@ -1047,6 +1059,33 @@ input:focus-visible {
   opacity: 1;
   border-bottom-color: var(--accent);
 }
+/* Compact capture navigation keeps its touch targets without covering the camera hint. */
+.screen > .topbar {
+  top: max(var(--sp-2), env(safe-area-inset-top));
+  left: var(--sp-3);
+  right: var(--sp-3);
+  max-width: 360px;
+  margin: 0 auto;
+  gap: var(--sp-1);
+  padding: 0;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.screen > .topbar a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--sp-2);
+  border: 1px solid rgba(251, 248, 242, 0.16);
+  border-radius: 999px;
+  background: rgba(10, 7, 16, 0.66);
+  opacity: 1;
+  white-space: nowrap;
+}
+.screen > .topbar a:hover,
+.screen > .topbar a:focus-visible { border-color: var(--accent); }
 .cabinet {
   display: grid;
   gap: var(--sp-3);

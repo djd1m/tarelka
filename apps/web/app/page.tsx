@@ -155,16 +155,12 @@ export default function CameraFirstScreen() {
         <video ref={videoRef} className="viewfinder__video" autoPlay playsInline muted />
         <canvas ref={canvasRef} className="viewfinder__canvas" aria-hidden="true" hidden />
         <div className="viewfinder__frame" aria-hidden="true" />
-        {send.kind === 'idle' && state === 'idle' ? <p className="viewfinder__notice">Запрашиваем доступ к камере… Если окно разрешения не появилось, нажмите круглую кнопку — откроется выбор фото.</p> : null}
-        {send.kind === 'idle' && state === 'denied' ? <p className="viewfinder__notice">Нет доступа к камере. Нажмите круглую кнопку или «галерея», чтобы выбрать фото.</p> : null}
-        {send.kind === 'idle' && state === 'unsupported' ? <p className="viewfinder__notice">Камера в этом браузере недоступна. Выберите фото из галереи.</p> : null}
-        {send.kind === 'notice' ? (
-          <p className="viewfinder__notice" role="alert">
-            {send.message}
-          </p>
-        ) : null}
-        {send.kind === 'sending' ? <p className="viewfinder__notice" role="status">Загружаем выбранное фото…</p> : null}
       </section>
+
+      {send.kind === 'idle' && state === 'idle' ? <p className="viewfinder__notice viewfinder__notice--hint" role="status">Разрешите камеру или выберите фото</p> : null}
+      {send.kind === 'idle' && (state === 'denied' || state === 'unsupported') ? <p className="viewfinder__notice viewfinder__notice--hint" role="status">Камера недоступна — выберите фото</p> : null}
+      {send.kind === 'notice' ? <p className="viewfinder__notice" role="alert">{send.message}</p> : null}
+      {send.kind === 'sending' ? <p className="viewfinder__notice" role="status">Загружаем выбранное фото…</p> : null}
 
       <nav className="modes" aria-label="режимы">
         <span className="modes__item modes__item--active">съёмка</span>
