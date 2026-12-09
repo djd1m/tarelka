@@ -45,6 +45,8 @@ private terminal receipt. Implementers wait for the coordinator's Phase 2 pass.
 | scripts/qa/diary-dark-theme.mjs | координатор |
 | docs/operations/diary-dark-theme-release-2026-12-09.md | координатор |
 | docs/toolkit-map.md | координатор |
+| docs/verification/diary-dark-2026-12-09/mobile-working.png | координатор |
+| docs/verification/diary-dark-2026-12-09/README.md | координатор |
 
 ## События разреза
 
