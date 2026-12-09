@@ -27,6 +27,10 @@ describe('PWA identity participant locks against monetary notification foreign k
       await pool.query(`INSERT INTO account(id,telegram_user_id,tier,status) VALUES($1,'994000001','free','active'),($2,'994000002','free','active')`, [A, B]);
       const session = await seedSession(pool, `pwa-identity-${first}`);
       await pool.query('UPDATE device_session SET account_id=$2 WHERE id=$1', [session.id, A]);
+      await pool.query(`INSERT INTO pwa_installation(device_session_id,account_id,install_token_hash,state,
+        endpoint_digest,secret_ciphertext,secret_key_id,secret_nonce,secret_tag,vapid_key_id)
+        VALUES($1,$2,repeat('a',64),'active',repeat('b',64),decode('0102','hex'),'fixture',
+          decode(repeat('00',12),'hex'),decode(repeat('00',16),'hex'),'fixture')`, [session.id, A]);
       const money = await pool.connect(), identity = await pool.connect();
       let pending: Promise<unknown> | undefined;
       try {
@@ -61,6 +65,8 @@ describe('PWA identity participant locks against monetary notification foreign k
         }
         expect((await pool.query('SELECT account_id FROM device_session WHERE id=$1', [session.id])).rows[0]?.account_id).toBe(B);
         expect((await pool.query('SELECT account_id,amount_minor FROM notification')).rows).toEqual([{ account_id: A, amount_minor: 100 }]);
+        expect((await pool.query('SELECT state,generation::text,secret_ciphertext FROM pwa_installation')).rows)
+          .toEqual([{ state: 'revoked', generation: '2', secret_ciphertext: null }]);
       } finally {
         await money.query('ROLLBACK');
         await pending?.catch(() => undefined);

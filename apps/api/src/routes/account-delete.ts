@@ -15,7 +15,7 @@
 // `RevokeConsentOrErase`; AC-consent-and-telegram-auth-14).
 
 import type { FastifyInstance } from 'fastify';
-import { lockIdentityParticipants, lockScanBudget, withTransaction, type DbPool } from '@n4/db';
+import { revokePwaForIdentity, scrubPaymentDispatchForErasure, lockIdentityParticipants, lockScanBudget, withTransaction, type DbPool } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
 import { hashSessionToken, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 
@@ -79,6 +79,8 @@ export function registerAccountDeleteRoute(app: FastifyInstance, pool: DbPool, l
       // УЖЕ существующую карточку.
       const statusRow = await client.query<{ status: string }>(`SELECT status FROM account WHERE id = $1 FOR NO KEY UPDATE`, [accountId]);
       const status = statusRow.rows[0]?.status;
+      await revokePwaForIdentity(client, { accountIds: [accountId], reason: scope === 'erase_all' ? 'erased' : 'revoked' });
+      if (scope === 'erase_all') await scrubPaymentDispatchForErasure(client, accountId);
 
       // Шаг общий для ОБОИХ scope: FR-GROWTH-006 требует закрытия карточек при отзыве
       // согласия, а `erase_all` логически включает отзыв.

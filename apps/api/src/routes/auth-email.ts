@@ -15,7 +15,7 @@
 // хеша-заглушки: время ответа не должно отличать «нет такой почты» от «пароль не тот».
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { lockIdentityParticipants, lockScanBudget, revokeSessionEmailTokens, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
+import { revokePwaForIdentity, lockIdentityParticipants, lockScanBudget, revokeSessionEmailTokens, ensureTrialBudget, trialView, withTransaction, type DbPool } from '@n4/db';
 import { CANON, fail, ok, type Logger } from '@n4/shared';
 import { hashSessionToken, createOrReuseDeviceSession, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import { clientAddressFrom, toIpPrefix } from '../session/ip-prefix.js';
@@ -98,7 +98,14 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
   app.post('/api/v1/auth/logout', async (request: FastifyRequest, reply: FastifyReply) => {
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
-    await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); await lockIdentityParticipants(db, { sessionIds: [session.deviceSessionId] }); await ensureTrialBudget(db, session.deviceSessionId); await revokeSessionEmailTokens(db, session.deviceSessionId); await db.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]); });
+    await withTransaction(deps.pool, async (db) => {
+      await lockScanBudget(db);
+      await lockIdentityParticipants(db, { sessionIds: [session.deviceSessionId] });
+      await revokePwaForIdentity(db, { sessionIds: [session.deviceSessionId] });
+      await ensureTrialBudget(db, session.deviceSessionId);
+      await revokeSessionEmailTokens(db, session.deviceSessionId);
+      await db.query(`UPDATE device_session SET account_id = NULL WHERE id = $1`, [session.deviceSessionId]);
+    });
     return reply.code(200).send(ok({ logged_out: true }));
   });
 

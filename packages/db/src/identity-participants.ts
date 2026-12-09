@@ -27,10 +27,17 @@ export async function lockIdentityParticipants(
   const accountIds = [...new Set(input.accountIds ?? [])].sort();
   const hints = (await db.query<IdentitySession>(`SELECT id,cookie_token_hash,account_id
     FROM device_session WHERE id=ANY($1::uuid[]) OR cookie_token_hash=ANY($2::text[])
-      OR ($4::boolean AND account_id=ANY($3::uuid[])) ORDER BY id`,
+      OR ($4::boolean AND (account_id=ANY($3::uuid[]) OR EXISTS (
+        SELECT 1 FROM pwa_installation pi WHERE pi.device_session_id=device_session.id
+          AND pi.account_id=ANY($3::uuid[])))) ORDER BY id`,
   [[...new Set(input.sessionIds ?? [])], [...new Set(input.sessionHashes ?? [])], accountIds,
     input.includeAccountSessions === true])).rows;
-  const resolvedAccounts = [...new Set([...accountIds, ...hints.flatMap(row => row.account_id ? [row.account_id] : [])])].sort();
+  // Revoked bindings retain an account snapshot until rebind/erasure. Resolve it
+  // before row locks too; the current session may already belong to another actor.
+  const snapshots = (await db.query<{ account_id: string }>(`SELECT DISTINCT account_id
+    FROM pwa_installation WHERE device_session_id=ANY($1::uuid[]) AND account_id IS NOT NULL`,
+  [hints.map(row => row.id)])).rows;
+  const resolvedAccounts = [...new Set([...accountIds, ...hints.flatMap(row => row.account_id ? [row.account_id] : []), ...snapshots.map(row => row.account_id)])].sort();
   const accounts = (await db.query<{ id: string; status: string }>(`SELECT id,status FROM account
     WHERE id=ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE`, [resolvedAccounts])).rows;
   const sessions = (await db.query<IdentitySession>(`SELECT id,cookie_token_hash,account_id

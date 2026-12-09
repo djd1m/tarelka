@@ -64,6 +64,7 @@ export class EmailVerificationStore {
       await lockScanBudget(db);
       const hash=input.cookie ? hashSessionToken(input.cookie):'';
       const session=await this.session(db,hash);
+      if(session)await lockIdentityParticipants(db,{sessionHashes:[hash]});
       let email: string, accountId: string | null=null;
       if(input.registration) {
         if(session?.account_id)throw new EmailError(409,'already_authenticated');
@@ -145,7 +146,9 @@ export class EmailVerificationStore {
         await lockScanBudget(db);
         const pending=(await db.query<Pending>(`SELECT id,email,password_hash FROM pending_email_registration
           WHERE id=$1 AND expires_at>clock_timestamp() FOR UPDATE`,[snapshot!.id])).rows[0];
-        const hashes=[...new Set([hash,hint!.issuing_session_hash])],sessions=await this.lockSessions(db,hashes);
+        const hashes=[...new Set([hash,hint!.issuing_session_hash])];
+        await lockIdentityParticipants(db,{sessionHashes:hashes});
+        const sessions=await this.lockSessions(db,hashes);
         if(!pending || pending.password_hash!==snapshot!.password_hash || pending.email!==snapshot!.email ||
           sessions.length!==hashes.length || sessions.some(s=>s.account_id!==null))invalid();
         const used=await db.query(`UPDATE email_verification_token SET used_at=clock_timestamp() WHERE digest=$1 AND pending_registration_id=$2

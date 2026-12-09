@@ -173,7 +173,10 @@ export async function revokePwaInstallations(db: DbClient, ids: readonly string[
   return selected.length;
 }
 export async function revokePwaForIdentity(db: DbClient, scope: { readonly sessionIds?: readonly string[]; readonly accountIds?: readonly string[]; readonly reason?: 'revoked' | 'erased' }): Promise<number> {
-  const ids = (await db.query<{ id: string }>(`SELECT id FROM pwa_installation WHERE device_session_id=ANY($1::uuid[]) OR account_id=ANY($2::uuid[]) ORDER BY id`, [scope.sessionIds ?? [], scope.accountIds ?? []])).rows.map(r => r.id);
+  const ids = (await db.query<{ id: string }>(`SELECT id FROM pwa_installation
+    WHERE device_session_id=ANY($1::uuid[]) OR account_id=ANY($2::uuid[])
+      OR device_session_id IN (SELECT id FROM device_session WHERE account_id=ANY($2::uuid[]))
+    ORDER BY id`, [scope.sessionIds ?? [], scope.accountIds ?? []])).rows.map(r => r.id);
   return revokePwaInstallations(db, ids, scope.reason);
 }
 /** Erasure caller invokes repeatedly inside its finalization transaction until zero. */

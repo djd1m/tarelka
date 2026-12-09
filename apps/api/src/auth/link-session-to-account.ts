@@ -5,7 +5,7 @@
 // consent-and-telegram-auth (RV-01, RV-05, RV-06), см. комментарии по месту. Вторая копия этого
 // списка в другом маршруте разошлась бы с первой молча — поэтому он здесь и только здесь.
 
-import { ensureTrialBudget, revokeSessionEmailTokens, type DbClient } from '@n4/db';
+import { revokePwaForIdentity, ensureTrialBudget, revokeSessionEmailTokens, type DbClient } from '@n4/db';
 
 export interface LinkOutcome {
   /** Сколько записей дневника перенесено с сессии на аккаунт. */
@@ -19,7 +19,10 @@ export async function linkSessionToAccount(
   const { sessionId, accountId, sessionWasUnlinked } = input;
 
   const previous = await client.query<{ account_id: string | null }>('SELECT account_id FROM device_session WHERE id=$1', [sessionId]);
-  if (previous.rows[0]?.account_id !== accountId) await revokeSessionEmailTokens(client, sessionId);
+  if (previous.rows[0]?.account_id !== accountId) {
+    await revokePwaForIdentity(client, { sessionIds: [sessionId] });
+    await revokeSessionEmailTokens(client, sessionId);
+  }
 
   // Сессия СВЯЗЫВАЕТСЯ, не заменяется; cookie остаётся тем же значением.
   await client.query(`UPDATE device_session SET account_id = $2 WHERE id = $1`, [sessionId, accountId]);
