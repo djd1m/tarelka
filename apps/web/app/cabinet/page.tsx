@@ -15,6 +15,7 @@ import { ReferralLinks } from './referral-links';
 import { AddPartner } from './add-partner';
 import { PayoutDetailsForm } from './payout-details';
 import { ServiceAnalyticsPanel } from './service-analytics';
+import { RefundReviewPanel } from '../pro/refund-review';
 import {
   ADMIN_OVERVIEW_URL,
   buildInviteCreateUrl,
@@ -382,6 +383,7 @@ function OwnerSection({ overview, reload }: { readonly overview: OwnerOverview; 
     <section className="cabinet cabinet--owner">
       <h2>Кабинет владельца</h2>
       <ServiceAnalyticsPanel />
+      <RefundReviewPanel />
       <div className="cabinet__grid">
         <div className="tile tile--kcal"><span className="tile__label">выручка (нетто)</span><span className="tile__value num">{formatRub(overview.revenue_net_minor)}</span></div>
         <div className="tile"><span className="tile__label">выручка (брутто)</span><span className="tile__value num">{formatRub(overview.revenue_gross_minor)}</span></div>
