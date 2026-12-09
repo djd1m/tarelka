@@ -5,7 +5,8 @@
 - [x] 1.1 Прочитать фактические Tarelka/Clipmkr auth/session/trial/erase и свежие primary Resend docs.
 - [x] 1.2 Зафиксировать mandatory pending registration, legacy access, issuing/session contract и env.
 - [x] 1.3 Написать пять feature-scoped SPARC ролей, угрозы/гонки, traceability и config/DNS handoff.
-- [ ] 1.4 Завершить requirements validation и strict OpenSpec check, положительную PLAN receipt.
+- [x] 1.4 Выполнить авторский requirements self-check и strict OpenSpec check, подготовить PLAN receipt.
+- [ ] 1.5 Независимый reviewer валидирует точную финальную ревизию спецификации до реализации.
 
 ## 2. IMPLEMENT (после принятого VALIDATE)
 

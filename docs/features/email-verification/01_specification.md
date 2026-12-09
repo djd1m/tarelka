@@ -30,7 +30,7 @@ verified и отозвать токены; публичного маршрута
 
 Аддитивная миграция добавляет nullable `account.email_verified_at`. Все существующие email-аккаунты при миграции
 получают NULL; legacy парольный вход/Telegram/платёж его не устанавливают. Новая регистрация
-создаёт account сразу с verified только в транзакции успешного consume+password proof (FR-11). `/api/v1/auth/me`
+создаёт account сразу с verified только в транзакции успешного consume и доказательства исходного контекста (FR-11). `/api/v1/auth/me`
 для authenticated возвращает `email_verified: boolean` из актуального account и
 `email_verification_available: boolean` из валидированной конфигурации. Для email=NULL verified=false,
 предложение отправить письмо отсутствует. Ошибка чтения статуса отображается как недоступность,
