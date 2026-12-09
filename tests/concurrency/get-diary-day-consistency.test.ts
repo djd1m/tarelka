@@ -83,7 +83,7 @@ describe('GetDiaryDay: список, итог и стрик — из ОДНОГ�
     });
     // Пауза — сразу ПОСЛЕ запроса списка записей (первого запроса `getDiaryDay`, устанавливающего
     // REPEATABLE READ снимок), ДО запроса итога дня.
-    const wrappedPool = pausingPool(pool, 'FROM diary_entry WHERE owner_key = $1 AND eaten_on = $2 AND deleted_at IS NULL ORDER BY created_at', gate);
+    const wrappedPool = pausingPool(pool, 'FROM diary_entry d', gate);
 
     const getDiaryDayPromise = getDiaryDay(wrappedPool, sessionId, todayMoscow());
 

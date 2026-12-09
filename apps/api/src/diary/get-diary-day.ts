@@ -24,11 +24,20 @@ import { recomputeDayTotals, type DayTotalsResult } from './day-totals.js';
 import { computeSoftStreak, type StreakResult } from './compute-soft-streak.js';
 import type { DiaryEntryRow } from './diary-entry-repository.js';
 
+export interface DiaryDayEntry extends DiaryEntryRow {
+  readonly photo_url: string | null;
+}
+
+export interface DiaryPhotoViewer {
+  readonly deviceSessionId: string;
+  readonly accountId: string | null;
+}
+
 export type GetDiaryDayResult =
   | {
       readonly outcome: 'ok';
       readonly date: string;
-      readonly entries: readonly DiaryEntryRow[];
+      readonly entries: readonly DiaryDayEntry[];
       readonly totals: DayTotalsResult;
       readonly streak: StreakResult;
     }
@@ -39,7 +48,17 @@ const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 const EARLIEST_DATE = '2020-01-01';
 
 const SELECT_DAY_ENTRIES = `
-  SELECT * FROM diary_entry WHERE owner_key = $1 AND eaten_on = $2 AND deleted_at IS NULL ORDER BY created_at
+  SELECT d.*,
+    CASE WHEN (r.device_session_id = $3::uuid OR ($4::uuid IS NOT NULL AND r.account_id = $4))
+      AND (r.account_id IS NULL OR EXISTS (SELECT 1 FROM account a WHERE a.id = r.account_id AND a.status = 'active'))
+      AND ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM account a WHERE a.id = $4 AND a.status = 'active'))
+      AND p.file_state = 'present' AND p.normalized_object_key IS NOT NULL
+      THEN '/api/v1/scans/' || r.id::text || '/photo' ELSE NULL END AS photo_url
+  FROM diary_entry d
+  LEFT JOIN recognition r ON r.id = d.recognition_id
+  LEFT JOIN photo p ON p.id = r.photo_id
+  WHERE d.owner_key = $1 AND d.eaten_on = $2 AND d.deleted_at IS NULL
+  ORDER BY d.created_at
 `;
 
 /** `2026-13-40` синтаксически проходит `DATE_FORMAT`, но не является календарной датой. */
@@ -53,7 +72,7 @@ function isValidCalendarDate(value: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-export async function getDiaryDay(pool: DbPool, ownerKey: string, rawDate: unknown, now: Date = new Date()): Promise<GetDiaryDayResult> {
+export async function getDiaryDay(pool: DbPool, ownerKey: string, rawDate: unknown, now: Date = new Date(), viewer?: DiaryPhotoViewer): Promise<GetDiaryDayResult> {
   // Пустая/непонятная строка НЕ заменяется «сегодня» — отсутствие пригодного значения ЕСТЬ отказ.
   if (typeof rawDate !== 'string' || rawDate.trim() === '' || !isValidCalendarDate(rawDate)) {
     return { outcome: 'invalid_date' };
@@ -69,7 +88,7 @@ export async function getDiaryDay(pool: DbPool, ownerKey: string, rawDate: unkno
   const client: DbClient = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const entriesResult = await client.query<DiaryEntryRow>(SELECT_DAY_ENTRIES, [ownerKey, rawDate]);
+    const entriesResult = await client.query<DiaryDayEntry>(SELECT_DAY_ENTRIES, [ownerKey, rawDate, viewer?.deviceSessionId ?? null, viewer?.accountId ?? null]);
     const totals = await recomputeDayTotals(client, ownerKey, rawDate);
     const streak = await computeSoftStreak(client, ownerKey, today);
     await client.query('COMMIT');

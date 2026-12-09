@@ -29,6 +29,7 @@ export interface DiaryRouteDeps {
 interface CallerSession {
   readonly deviceSessionId: string;
   readonly accountId: string | null;
+  readonly accountStatus: string | null;
 }
 
 /** Тот же приём, что `routes/scans.ts::requireSession`: неизвестный/отсутствующий токен — 401. */
@@ -36,13 +37,14 @@ async function requireCallerSession(request: FastifyRequest, pool: DbPool): Prom
   const token = request.cookies[SESSION_COOKIE_NAME];
   if (token === undefined || token.trim() === '') return null;
   const hash = createHash('sha256').update(token, 'utf8').digest('hex');
-  const result = await pool.query<{ id: string; account_id: string | null }>(
-    'SELECT id, account_id FROM device_session WHERE cookie_token_hash = $1',
+  const result = await pool.query<{ id: string; account_id: string | null; account_status: string | null }>(
+    `SELECT ds.id, ds.account_id, a.status AS account_status FROM device_session ds
+     LEFT JOIN account a ON a.id = ds.account_id WHERE ds.cookie_token_hash = $1`,
     [hash],
   );
   const row = result.rows[0];
   if (row === undefined) return null;
-  return { deviceSessionId: row.id, accountId: row.account_id };
+  return { deviceSessionId: row.id, accountId: row.account_id, accountStatus: row.account_status };
 }
 
 /** Канонический владелец для `EnforceConsentBeforeDiaryWrite` — тот же приём, что `routes/consent.ts`. */
@@ -58,7 +60,7 @@ function requestIdOf(request: FastifyRequest): string {
   return (request as FastifyRequest & { n4RequestId?: string }).n4RequestId ?? 'unknown';
 }
 
-function entryPayload(entry: DiaryEntryRow): Record<string, unknown> {
+function entryPayload(entry: DiaryEntryRow & { readonly photo_url?: string | null }): Record<string, unknown> {
   return {
     entry_id: entry.id,
     recognition_id: entry.recognition_id,
@@ -70,6 +72,7 @@ function entryPayload(entry: DiaryEntryRow): Record<string, unknown> {
     fat_total: Number(entry.fat_total),
     carb_total: Number(entry.carb_total),
     user_corrected: entry.user_corrected,
+    photo_url: entry.photo_url ?? null,
   };
 }
 
@@ -81,10 +84,12 @@ interface PatchDiaryBody {
 
 export function registerDiaryRoutes(app: FastifyInstance, deps: DiaryRouteDeps): void {
   app.get('/api/v1/diary', async (request: FastifyRequest<{ Querystring: { date?: string } }>, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const session = await requireCallerSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
+    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(404).send(fail('not_found', 'дневник не найден'));
 
-    const result = await getDiaryDay(deps.pool, ownerKeyOf(session), request.query.date);
+    const result = await getDiaryDay(deps.pool, ownerKeyOf(session), request.query.date, undefined, session);
     if (result.outcome === 'invalid_date') {
       return reply.code(422).send(fail('invalid_date', 'date обязана быть корректной календарной датой не позже сегодняшней по Europe/Moscow'));
     }
