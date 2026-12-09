@@ -35,7 +35,7 @@ sources establish API semantics, never an actual permission, accepted request or
 | Snapshot race | quota charge or payment after admission | payload retains authorized snapshot; fresh click sees new state | real DB before/after barriers, no live-counter claim |
 | Paid state | Pro active at snapshot or acquired before explicit retry | OS meal question only, no Free count/upsell; click fresh entitlement | canonical subscription predicate, refresh snapshot on allowed retry |
 | SSRF | localhost,private IPv6,mapped,redirect,rebind on otherwise recognized host | reject before secret-bearing request | separate code-owned provider policy, DNS pin, certificate verify |
-| Provider auth failure |401/403 | stop live sender, structured reason | no retry/secret output |
+| Provider auth failure |401/403, including foreign-VAPID subscription | fail event + revoke only matching installation generation; other installations continue | no retry/global circuit/secret output |
 | HTTP429 | Retry-After long/malformed | capped3 attempts within15min, min60s | validate header numeric/date; else60/180s |
 |5xx/slow chunked/reset | response ambiguous | unknown, no resend,10s total abort | socket timeout alone insufficient |
 | Crash after admit | process dies before/after socket write | mark unknown after stranded interval; no reclaim | loss preferred over duplicate nuisance |

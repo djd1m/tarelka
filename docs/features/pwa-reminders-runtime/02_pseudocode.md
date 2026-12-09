@@ -194,8 +194,10 @@ STEPS:
    using approved DNS-pinned public address and TLS hostname verification, hard10s deadline
    covering DNS/connect/response, no redirects/proxy, max8KiB response drained/discarded.
 5. IF202/201/other documented2xx THEN accepted. IF404/410 THEN failed(provider_gone)+atomic revoke
-   if generation still matches. IF401/403 THEN failed(provider_auth)+stop all live sends until
-   config repair/restart. Other4xx/redirect→failed(provider_rejected). Provider body never logged.
+   if generation still matches. IF401/403 THEN failed(provider_auth)+atomic revoke only this installation
+   if its generation still matches; never retry this event or trip a global circuit from a
+   user-supplied endpoint response. A foreign-key restricted subscription can return403.
+   Only independently invalid local config disables all admissions. Other4xx/redirect→failed(provider_rejected). Provider body never logged.
 6. IF HTTP429 returned explicitly THEN retry after parsed Retry-After (min60s, max remaining expiry),
    or backoff60s then180s when absent; max3 total, no attempt after expiry. IF provable0-byte
    pre-connect failure THEN same bounded retry. Any5xx, socket reset, timeout, response truncation,

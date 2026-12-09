@@ -124,7 +124,7 @@ authorized. Docs-only PLAN did not run product tests/build, because no product b
 | Response time p99 | >500ms triggers investigate | ручное измерение: isolated run/API metrics; no alert integration added |
 | Error rate | >1% triggers investigate | наш журнал counters; no Slack message/integration enabled |
 | CPU usage | >80% triggers inspect process | ручное измерение: host metrics; no email alerts enabled |
-| PWA provider auth error | any401/403 stops live sender | наша БД enum + in-process circuit; future implementation |
+| PWA provider auth error |401/403 retires only matching installation generation; independent local config invalidity disables all | scoped DB transition; no endpoint-driven global circuit; future implementation |
 | Stale sending/cleanup lag | >30s marks unknown; erasure nearing72h escalates | наша БД timestamps; future implementation |
 | Outbound while disabled/private cache hit | any occurrence blocks release | local fixture request counter / manual CacheStorage |
 

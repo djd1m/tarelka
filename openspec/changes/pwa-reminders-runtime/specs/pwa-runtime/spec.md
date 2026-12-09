@@ -134,3 +134,11 @@ API/photos/auth/diary/settings/result/RSC/navigation/nonGET/cross-origin/query; 
 - **WHEN** cleanup/rollback и UI320/375/1280px проверены
 - **THEN** сроки хранения/немедленная erasure соблюдены, backlog не отправляется, killSW очищает own caches
 - **AND** labels/focus/44px и denied/unsupported/offline выход доступны без ложного enabled
+
+### Requirement: Scope provider authentication failures to the affected installation
+
+#### Scenario: A foreign-key subscription cannot disable other installations
+- **GIVEN** two consenting installations and a controlled response403 for one endpoint
+- **WHEN** the sender processes that response
+- **THEN** only the matching installation generation is revoked, its event is terminal, and the other installation remains eligible
+- **AND** an independently invalid local configuration still admits zero sends
