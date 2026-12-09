@@ -1,0 +1,322 @@
+{
+  "results": [
+    {
+      "name": "chromium",
+      "width": 375,
+      "state": "guest",
+      "mainHeight": 447.890625,
+      "operatingHeight": 517.890625,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 375,
+      "state": "telegram",
+      "mainHeight": 447.890625,
+      "operatingHeight": 517.890625,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 375,
+      "state": "email",
+      "mainHeight": 447.890625,
+      "operatingHeight": 517.890625,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 375,
+      "state": "owner",
+      "mainHeight": 447.890625,
+      "operatingHeight": 517.890625,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 375,
+      "state": "partner",
+      "mainHeight": 447.890625,
+      "operatingHeight": 517.890625,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 375,
+      "state": "login",
+      "mainHeight": 447.890625,
+      "operatingHeight": 517.890625,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": 579.5,
+      "controls": 19
+    },
+    {
+      "name": "chromium",
+      "width": 375,
+      "state": "register",
+      "mainHeight": 447.890625,
+      "operatingHeight": 517.890625,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": 715.5,
+      "controls": 21
+    },
+    {
+      "name": "chromium",
+      "width": 320,
+      "state": "guest",
+      "mainHeight": 479.265625,
+      "operatingHeight": 549.265625,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 320,
+      "state": "telegram",
+      "mainHeight": 461.265625,
+      "operatingHeight": 531.265625,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 320,
+      "state": "email",
+      "mainHeight": 447.890625,
+      "operatingHeight": 517.890625,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 320,
+      "state": "owner",
+      "mainHeight": 461.078125,
+      "operatingHeight": 531.078125,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 320,
+      "state": "partner",
+      "mainHeight": 461.078125,
+      "operatingHeight": 531.078125,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 320,
+      "state": "login",
+      "mainHeight": 479.265625,
+      "operatingHeight": 549.265625,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": 634.5,
+      "controls": 19
+    },
+    {
+      "name": "chromium",
+      "width": 320,
+      "state": "register",
+      "mainHeight": 479.265625,
+      "operatingHeight": 549.265625,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": 788.5,
+      "controls": 21
+    },
+    {
+      "name": "chromium",
+      "width": 1280,
+      "state": "guest",
+      "mainHeight": 453.25,
+      "operatingHeight": 527.25,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 1280,
+      "state": "telegram",
+      "mainHeight": 453.25,
+      "operatingHeight": 527.25,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 1280,
+      "state": "email",
+      "mainHeight": 453.25,
+      "operatingHeight": 527.25,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 1280,
+      "state": "owner",
+      "mainHeight": 453.25,
+      "operatingHeight": 527.25,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 1280,
+      "state": "partner",
+      "mainHeight": 453.25,
+      "operatingHeight": 527.25,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "chromium",
+      "width": 1280,
+      "state": "login",
+      "mainHeight": 453.25,
+      "operatingHeight": 527.25,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": 579.5,
+      "controls": 19
+    },
+    {
+      "name": "chromium",
+      "width": 1280,
+      "state": "register",
+      "mainHeight": 453.25,
+      "operatingHeight": 527.25,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": 671.5,
+      "controls": 21
+    },
+    {
+      "name": "webkit",
+      "width": 375,
+      "state": "guest",
+      "mainHeight": 447,
+      "operatingHeight": 517,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "webkit",
+      "width": 375,
+      "state": "telegram",
+      "mainHeight": 447,
+      "operatingHeight": 517,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "webkit",
+      "width": 375,
+      "state": "email",
+      "mainHeight": 447,
+      "operatingHeight": 517,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "webkit",
+      "width": 375,
+      "state": "owner",
+      "mainHeight": 447,
+      "operatingHeight": 517,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "webkit",
+      "width": 375,
+      "state": "partner",
+      "mainHeight": 447,
+      "operatingHeight": 517,
+      "operatingActions": 7,
+      "framedButtons": 0,
+      "authDialogHeight": null,
+      "controls": 12
+    },
+    {
+      "name": "webkit",
+      "width": 375,
+      "state": "login",
+      "mainHeight": 447,
+      "operatingHeight": 517,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": 578,
+      "controls": 19
+    },
+    {
+      "name": "webkit",
+      "width": 375,
+      "state": "register",
+      "mainHeight": 447,
+      "operatingHeight": 517,
+      "operatingActions": 7,
+      "framedButtons": 1,
+      "authDialogHeight": 714,
+      "controls": 21
+    }
+  ],
+  "sourceHashes": {
+    "index.html": "34fb5faef9c53697e0d4873648ee4d03920c212275c357c7d9a8faa4f0560733",
+    "styles.css": "ead91a081ef0867145aa87fe57e2cac561d403072e1ca7779c641df79ab04be3",
+    "prototype.js": "fc5a738f3554cc6648669087eba47646916f9a93082773af8811b30ad645db74",
+    "legal-preview.html": "b1ba7a5a775193913d9ccde5bca93624a7361d05874068900547d354a967a8ea",
+    "legal-preview.js": "d08205a8b32219e5be99271497cee04bc4444da7021509671cfdbcb9479bd020",
+    "compare.html": "24b0575785d0ac3f3b7aca27f61417e1169397730e1cd02cd37a162c4ab95611"
+  },
+  "status": "passed",
+  "limits": "Synthetic static mockup only. No app API/auth/Telegram/deletion/email operations."
+}

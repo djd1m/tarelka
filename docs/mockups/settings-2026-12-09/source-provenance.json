@@ -1,0 +1,8 @@
+{
+  "base_revision": "85a19772d34b44355b5fe17b20f4677e7cc9008a",
+  "canonical_audit_commit": "f3e1edd9dd8401c0d42f5e86f64e10ca1cd6248f",
+  "original_audit_author_commit": "dab2dcd",
+  "design_brief_sha256": "405063a22c1793ce71776ac62a6982e99303431aef4c2faf0efc9c624a13addc",
+  "baseline_screenshot_sha256": "4b5e3b7deaa1c96e3078a2c591406ba88fef277f93535dc46f941c345e310a1c",
+  "scope": "Synthetic static design proposal; production application unchanged."
+}

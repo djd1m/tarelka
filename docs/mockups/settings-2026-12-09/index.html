@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Тарелка — компактные настройки, макет</title><link rel="stylesheet" href="styles.css"><script src="prototype.js" defer></script></head>
+<body>
+  <div class="demo-toolbar"><a class="demo-home" href="../feature-board-2026-12-09/index.html">Тарелка · макет настроек</a><label>Пример состояния <select id="demo-state" aria-label="Пример состояния"><option value="guest">Гость</option><option value="login">Вход</option><option value="register">Регистрация</option><option value="telegram">Telegram</option><option value="email">Почта</option><option value="owner">Владелец / партнёр</option><option value="partner">Партнёр</option></select></label></div>
+  <div class="layout">
+    <div class="app-preview">
+      <header class="app-header"><button class="brand" data-action="camera" aria-label="Тарелка — распознать еду"><span class="brand-plate" aria-hidden="true"></span><span class="brand-copy"><strong>Тарелка</strong><small>К камере</small></span></button><button class="header-link" data-action="diary">Дневник <span aria-hidden="true">↗</span></button></header>
+      <main id="settings-main" class="settings-main" aria-label="Макет настроек"></main>
+      <footer class="legal"><a href="legal-preview.html#privacy" target="_blank" rel="noopener noreferrer" data-info="Политика конфиденциальности">Политика конфиденциальности</a><a href="legal-preview.html#offer" target="_blank" rel="noopener noreferrer" data-info="Публичная оферта">Публичная оферта</a><a href="legal-preview.html#operator" target="_blank" rel="noopener noreferrer" data-info="Реквизиты">Реквизиты</a></footer>
+      <p class="prototype-note">Макет. Данные — примеры.<br>Действия не изменяют аккаунт.</p>
+    </div>
+    <aside class="comparison"><p class="eyebrow">Предложение по интерфейсу</p><h2>Меньше акцентов.<br>Все возможности.</h2><p>Текущая светлая палитра сохранена: сравниваем структуру и действия, а не новую тему.</p><ol><li><strong>Одна строка — одна задача.</strong><span>Подписка, поддержка и кабинет собраны в спокойный список.</span></li><li><strong>Без повторных переходов.</strong><span>Камера и дневник остаются в шапке; кабинет показывается один раз.</span></li><li><strong>Кнопки без подчёркиваний.</strong><span>Нажимаемость видна по форме, стрелке и фокусу.</span></li><li><strong>Удобно нажимать.</strong><span>Основные сенсорные области — от 44 px. Юридические ссылки читаются отдельно.</span></li></ol><div class="baseline"><h3>Что измерено сейчас</h3><p>У Telegram / email-сессии: 7 рамочных кнопок и 817 px основного содержимого на ширине 375 px.</p><p>Нынешние кнопки высотой 46 px. Их высоту не нужно резко уменьшать — объём создают ширина и одинаковый акцент.</p></div><p class="aside-note">Вход, отзыв согласия и удаление в этом макете только имитируются. Подтверждение почты через Resend и push-уведомления здесь не добавляются.</p></aside>
+  </div>
+  <dialog id="action-dialog" aria-labelledby="dialog-title"><div class="dialog-header"><h2 id="dialog-title"></h2><button class="icon-button" id="close-dialog" aria-label="Закрыть">×</button></div><div id="dialog-content"></div></dialog>
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>
