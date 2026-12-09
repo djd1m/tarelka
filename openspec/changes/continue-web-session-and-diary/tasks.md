@@ -3,6 +3,6 @@
 - [x] Verify browser continuation in Chromium/WebKit, email/logout interaction and mobile layout.
 - [x] Update and verify Telegram default menu URL.
 - [x] Integrate and verify selected-day race/empty-state clarification.
-- [ ] Integrate and verify authenticated scan/result/photo ownership and scoped repair.
-- [ ] Publish, run public checks and record remaining limits.
-- [ ] Compact mobile navigation/camera notice, verify gallery and publish.
+- [x] Integrate and verify authenticated scan/result/photo ownership and scoped repair.
+- [x] Publish, run public checks and record remaining limits.
+- [x] Compact mobile navigation/camera notice, verify gallery and publish.
