@@ -1,0 +1,149 @@
+{
+  "profiles": [
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "width": 1440,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "width": 1280,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "width": 920,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "width": 768,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "width": 375,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "width": 320,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "width": 1440,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "width": 375,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "width": 320,
+      "dialogs": 16,
+      "sourceAnchors": 40,
+      "allTargetsAtLeast44px": true,
+      "filters": true,
+      "reset": true,
+      "focusReturn": true,
+      "noOverflow": true,
+      "minimumTextContrast": 7.66,
+      "externalRequestsOnLoad": 0
+    }
+  ],
+  "canonical_sha256": "9b8b0612b545a4a9aef555b512fec4fd482243f7e3b1032a1783671ecad65349",
+  "html_sha256": "ccf4b7958758b216fbfa334bd1dba50a460fe99eb628f5b52817456b6807ebc9",
+  "pdf": {
+    "pages": 1,
+    "sha256": "06d51c2b6f33124c0a66092d8cc947aa1deeff0b585ae746630b4f2f44174400",
+    "size_mm": [
+      297.01,
+      209.89
+    ],
+    "allFeatureTitles": 16,
+    "allFocusActions": 3,
+    "beforePrintFilter": "blocked",
+    "filterRestored": true
+  },
+  "scope": "Авторская проверка локальных файлов. Клик по первой ссылке проверен с перехватом перехода. Содержимое внешних страниц и физические устройства в эту проверку не входят.",
+  "screenshots": {
+    "desktop-1440.png": "c9c864a7a6b7f7c023afbaf89ad991c9c169cd0960a2a0c259b769df463109e2",
+    "mobile-375.png": "3e66a5a183f24ebde4b53cf490b50d07a36324250c04aee64f55187a581db69f"
+  }
+}

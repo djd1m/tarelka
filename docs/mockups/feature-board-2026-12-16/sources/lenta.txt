@@ -1,0 +1,19 @@
+# QE: Lenta shopping
+
+QE-VERDICT: A
+
+- Independent legal content review plus mechanical JSON/DOCX/source reconstruction:
+  82/68 paragraphs, matching hashes, diary consent unchanged.
+- Live MCP returned real stores and cheese/crispbread/fat products; no profile token needed.
+- Production Playwright mobile journey completed all three API actions with HTTP200,
+  explicit store/SKU choices and a real lenta.com basket share link. Zero page errors;
+  widths 320/375/430 have no horizontal overflow. No checkout/payment performed.
+- Synthetic owned session/scan deleted after verification; recognition nutrition unchanged,
+  no diary/card artifacts created. Existing public card and legal pages HTTP200;
+  downloaded legal DOCX hashes match repository bytes.
+
+## Operational limits
+
+Drafts last15minutes and disappear on API restart. Current deployment uses one API
+process; no durable exactly-once claim. Lenta rechecks address/store/availability/price
+before checkout. Product choice remains explicit; the shopping flow makes no model calls.

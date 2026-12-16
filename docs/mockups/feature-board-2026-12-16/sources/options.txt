@@ -1,0 +1,12 @@
+- [ ] 5.1 A1 авторизованный opted-in test device, secret configuration/finite endpoints/subject.
+- [ ] 5.2 Реальная установка/permission/controlled send/click/disable/expiry на iPhone и browser matrix.
+- [ ] 5.3 Включение только явно выбранным пользователем категориям/временам; нет bulk enrollment.
+
+Original request explicitly asks meal questions and free-photo remainder in push. Neutral-only
+runtime restriction removed; frozen design/prototype/validation reports stay unchanged. Prior READY
+7a9b3e8 (main011c49c) applies only to old a07971bd…; fresh independent VALIDATE required before code.
+Typed≤512byte payload v1/event_id/expiry/category=lunch|dinner/optional free_remaining0..10; SW only
+code-owned Russian question/pluralization, never arbitrary title/body/URL/actions. Exact contract02.
+Read-only canonical budget snapshot under actor/global admission locks; no quota writes/ensureTrialBudget.
+
+- [x] Initial software release deployed9Dec runtime6ff6045/schema23 with push disabled; physical A1 remains unchecked.

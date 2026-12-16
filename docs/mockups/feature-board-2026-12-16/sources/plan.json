@@ -1,0 +1,97 @@
+[
+  {
+    "number": 1,
+    "id": "foundation",
+    "status": "done"
+  },
+  {
+    "number": 2,
+    "id": "scan-pipeline",
+    "status": "done"
+  },
+  {
+    "number": 3,
+    "id": "source-and-correct",
+    "status": "done"
+  },
+  {
+    "number": 4,
+    "id": "consent-and-telegram-auth",
+    "status": "done"
+  },
+  {
+    "number": 5,
+    "id": "diary-and-streak",
+    "status": "done"
+  },
+  {
+    "number": 6,
+    "id": "share-card-and-growth-events",
+    "status": "done"
+  },
+  {
+    "number": 7,
+    "id": "partner-codes-and-cabinet",
+    "status": "done"
+  },
+  {
+    "number": 8,
+    "id": "pro-interest-and-limits-ui",
+    "status": "done"
+  },
+  {
+    "number": 9,
+    "id": "subscription-and-commission",
+    "status": "done"
+  },
+  {
+    "number": 10,
+    "id": "partner-links-and-admin",
+    "status": "done"
+  },
+  {
+    "number": 11,
+    "id": "partner-notifications-and-payouts",
+    "status": "done"
+  },
+  {
+    "number": 12,
+    "id": "diary-dark-theme",
+    "status": "done"
+  },
+  {
+    "number": 13,
+    "id": "lifetime-free-trial",
+    "status": "done"
+  },
+  {
+    "number": 14,
+    "id": "pwa-install-and-reminders",
+    "status": "in_progress"
+  },
+  {
+    "number": 15,
+    "id": "pwa-email-verification-resend",
+    "status": "in_progress"
+  },
+  {
+    "number": 16,
+    "id": "settings-compact",
+    "status": "done"
+  },
+  {
+    "number": 17,
+    "id": "partner-cabinet-fixes",
+    "status": "done"
+  },
+  {
+    "number": 18,
+    "id": "calendar-photo-markers",
+    "status": "done"
+  },
+  {
+    "number": 19,
+    "id": "payments-readiness",
+    "status": "in_progress"
+  }
+]

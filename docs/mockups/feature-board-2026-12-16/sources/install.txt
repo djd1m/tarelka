@@ -1,0 +1,9 @@
+  return (
+    <section aria-label="Установка приложения" style={{ padding: '16px 0', color: '#252722' }}>
+      <h2 style={{ margin: '0 0 8px', fontSize: 17 }}>Тарелка на главном экране</h2>
+      {context?.standalone ? <p style={{ margin: 0 }}>Открыто как приложение.</p>
+        : context?.telegram ? <p style={{ margin: 0 }}>Откройте сайт во внешнем браузере через меню Telegram, затем добавьте на главный экран.</p>
+          : context?.ios ? <p style={{ margin: 0 }}>В Safari нажмите «Поделиться» → «На экран Домой». Если есть переключатель «Открывать как веб-приложение», включите его. Затем откройте значок «Тарелки».</p>
+            : prompt ? <button type="button" style={buttonStyle} onClick={() => void install()} disabled={busy}>Добавить на главный экран</button>
+              : <p style={{ margin: 0 }}>В меню браузера выберите «Установить приложение» или «На главный экран», если такой пункт доступен.</p>}
+      <p style={{ margin: '8px 0 0', fontSize: 14, color: '#665f52' }}>Без регистрации. Напоминания включаются отдельно по вашему выбору.</p>

@@ -1,0 +1,20 @@
+# PWA reminders operation and retirement
+
+Initial release uses `N4_PUSH_MODE=disabled`. Install/public offline assets work
+independently; disabled capability does not mean a user has granted notification
+permission. Real OS delivery remains unverified until a controlled opted-in
+device test. No test fixture hostname/resolver may enter production configuration.
+
+Live configuration belongs only to API: VAPID pair/key ID, HTTPS or mailto
+subject, nonempty subset of the code-owned provider hosts, AES keyring/active ID.
+Keys can be generated locally into protected files; no merchant/Resend key is
+needed for Web Push. Do not put keys in Git, web env or an image. The UI starts
+with lunch/dinner/quota choices off and requires an explicit native gesture.
+Provider accepted is not proof of OS display. An already admitted notification
+can arrive after opt-out; quotas are snapshots, and click refreshes identity.
+
+Before enabling delivery, validate complete config, use only a controlled device,
+choose one actual future local time outside quiet/pause, and observe permission,
+delivery, fixed click, fresh identity and disable. Record actual browser/device
+versions. WebKit/iPhone-UA tests are not physical iPhone evidence. Keep real
+email and real payment activation separate from this procedure.

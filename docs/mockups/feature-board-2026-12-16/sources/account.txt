@@ -1,0 +1,47 @@
+# Account, calendar and partner release — 2026-12-09
+
+Published to https://тарелка.site/ on2026-12-09. Application image source:
+`009051d752ee21666a36e7ea85e60bb3e4419e60`; proxy-policy correction: `11b5df7`.
+The three application images use tag `account-calendar-20261209-009051d7`.
+Subsequent documentation/test commits do not change their application bytes.
+
+Settings now uses the compact approved paper palette, grouped rows, one role-aware cabinet entry,
+accessible44px controls and native confirmation dialogs. Credential errors persist across background
+refresh; privacy operations cannot label another actor, including two Telegram accounts with the
+same visible flags. Checked logout supports anonymous continuation after accepted erasure and reload.
+The API exposes only an optional inactive-binding recovery boolean, with no identity/status disclosure;
+a nominal guest still requiring recovery is not announced as usable anonymous state.
+
+The diary date control opens an accessible monthly calendar. A subtle point marks owned successful
+recognitions with photo metadata by Moscow creation day. The selected day and today remain distinct;
+S3 photo expiry does not remove a historical mark. Account linking/logout/switching refreshes ownership
+without exposing the previous account's dates. There is no monthly bucket enumeration or signed URL.
+
+The partner cabinet exposes actual own referral links, complete ledger totals and bounded history.
+New accepted referral visits and first actual recognition events are deduplicated prospectively.
+First-paid attribution is fixed at account level, with explicit unresolved legacy history; no historical
+commission is invented. Selected report periods survive focus/visibility/actor refresh and stale replies.
+Existing rates, payouts, prices and subscription limits are unchanged.
+
+New email registration is mandatory-proof: issuance creates only a pending challenge, then explicit
+proof creates/links the account and transfers the existing diary/budget once. Opening in another
+anonymous browser requires the registration password. Existing email/Telegram login and anonymous use
+remain available. Native nonce bootstrap strips the fragment before framework/Telegram execution;
+confirmation pages have a dedicated document shell and no Telegram autologin.
+
+**Real sending is disabled because the owner has not configured a Resend sending domain.** The live
+API reports unavailable and rejects new registration503 before account/session/pending mutation;
+the UI displays that limitation before collecting new-registration credentials. This release does not
+claim successful mailbox delivery. Domain/DNS/From, a dedicated sending key and independent abuse HMAC
+key are needed for activation. Real payment mode remains `fake`; PWA/push and payment-readiness plans
+are separate work, with no new native permission request, actual push, charge, refund or payout.
+
+- Calendar/partner/settings have their own independent source and browser evidence in their feature
+  reports; a static mockup is not substituted for runtime checks.
+- Actual public HTTPS smoke passes9 groups with0 page errors: API/database health, disabled registration
+  without a new cookie, proof headers/native first script, support redirect, existing public shared JPEG,
+  and actual mobile375px Settings/proof pages in Chromium and WebKit. It uses no real user's login/data.
+
+Real-store physical erasure, live Telegram authorization, mailbox receipt, real payments and a physical
+iPhone were not newly established by these checks. Existing Cloud.ru storage configuration is retained;
+the known public shared JPEG is readable after rollout.

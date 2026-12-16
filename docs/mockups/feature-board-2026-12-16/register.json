@@ -1,0 +1,620 @@
+{
+  "schema_version": 1,
+  "project": "Тарелка",
+  "period": {
+    "start": "2026-12-09T18:41:36Z",
+    "end": "2026-12-16T14:58:14Z"
+  },
+  "snapshot_at": "2026-12-16T14:58:14Z",
+  "frozen_at": "2026-12-16T14:58:14Z",
+  "frozen": true,
+  "count_unit": "workstreams",
+  "title": "Готовим платный запуск",
+  "description": "«Тарелку» уже можно установить на телефон. Регистрация по почте пока закрыта, уведомления готовим к проверке. Оплата в деморежиме.",
+  "groups": {
+    "launch": "Что осталось подключить",
+    "food": "Еда и дневник",
+    "app": "Приложение и вход",
+    "service": "Сервис и партнёры"
+  },
+  "status_labels": {
+    "live": "В продукте",
+    "in_progress": "В работе",
+    "blocked": "Ждём ключей"
+  },
+  "technical_roadmap": {
+    "total": 19,
+    "done": 16,
+    "source": "plan"
+  },
+  "sources": [
+    {
+      "id": "runtime",
+      "title": "Выпуск PWA и проверка сайта",
+      "kind": "release",
+      "path": "sources/runtime.txt",
+      "sha256": "4324cd0604cf6a65ad2b92e7dd83e965454e50d24a05693a6bfb525c2168b68b",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/docs/operations/pwa-payments-release-2026-12-09.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "docs/operations/pwa-payments-release-2026-12-09.md",
+      "source_sha256": "ae2937f3262c104f78a37fd222188cba1fc0f4dbd5ad5530a00ac963b69ea596",
+      "selection": "Строки 1–4, 16–18, 24–28, 40–44, 48–48"
+    },
+    {
+      "id": "account",
+      "title": "Настройки, календарь и кабинет",
+      "kind": "release",
+      "path": "sources/account.txt",
+      "sha256": "cbf9a48900edfbc008c635d477c647df4ca88c36432c011e2ce284e845969e3c",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/docs/operations/account-calendar-partner-release-2026-12-09.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "docs/operations/account-calendar-partner-release-2026-12-09.md",
+      "source_sha256": "f39e2bd2a9a787dd57d29d43f2e9cde0a2e1883124f6c30a228679de2ac805b3",
+      "selection": "Строки 1–6, 10–39, 56–60, 83–85"
+    },
+    {
+      "id": "diary",
+      "title": "Дневник и бесплатные попытки",
+      "kind": "release",
+      "path": "sources/diary.txt",
+      "sha256": "a7a88e8d6911d3094bf03318a2df3d67f694724350cdc0c90a55ef803cb71e2b",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/docs/operations/diary-dark-theme-release-2026-12-09.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "docs/operations/diary-dark-theme-release-2026-12-09.md",
+      "source_sha256": "e470a0523e9451dd15fc560d322afa404d2bd7e8a17c517f899dd41bf4e49bab",
+      "selection": "Строки 1–24, 41–52"
+    },
+    {
+      "id": "web",
+      "title": "Вход, фотографии и карточки",
+      "kind": "release",
+      "path": "sources/web.txt",
+      "sha256": "81f4a58fe5ad62b8314e598eec8788709fcd6fe0e264a56c3a4fae20705550aa",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/docs/operations/web-diary-and-miniapp-release-2026-12-09.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "docs/operations/web-diary-and-miniapp-release-2026-12-09.md",
+      "source_sha256": "b0c1fdcda0041ba8058ad4e08163e0c4eff07ba998c47f5d03fc78f478f3d7dc",
+      "selection": "Строки 1–13, 21–25, 28–34"
+    },
+    {
+      "id": "lenta",
+      "title": "Проверка корзины и документов",
+      "kind": "release",
+      "path": "sources/lenta.txt",
+      "sha256": "132ab91b12b07594564c71aa10d715a3e7ab230be7abee0bf5205b7a03a5ccbf",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/features/lenta-shopping/08_qe_report.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "features/lenta-shopping/08_qe_report.md",
+      "source_sha256": "7001e1819f527b4c90a168239b79f6e980b18e1df0f1c318404cfa4998afd63a",
+      "selection": "Строки 1–3, 14–22, 50–54"
+    },
+    {
+      "id": "usage",
+      "title": "Распознавание и отчёт владельца",
+      "kind": "release",
+      "path": "sources/usage.txt",
+      "sha256": "8ed731ec3343a3f0905d55afceecc6ef007ab3623b79edf3a8b3544c190a5418",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/openspec/changes/pro-access-and-usage-analytics/verification.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "openspec/changes/pro-access-and-usage-analytics/verification.md",
+      "source_sha256": "8ed731ec3343a3f0905d55afceecc6ef007ab3623b79edf3a8b3544c190a5418",
+      "selection": "Строки 1–16"
+    },
+    {
+      "id": "photo",
+      "title": "Проверка загрузки фото и расчёта по USDA",
+      "kind": "release",
+      "path": "sources/photo.txt",
+      "sha256": "f8a402dcb3cc72d6743ade00e01ef33e014a57fc4ef66fd8bb4bc1928515cd2a",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/docs/legal/revision-2026-12-02.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "docs/legal/revision-2026-12-02.md",
+      "source_sha256": "aeffcbfcae052735d9410dd699ff7f7f2955b8243d144f309abf71e528637cd3",
+      "selection": "Строки 91–99"
+    },
+    {
+      "id": "push",
+      "title": "Настройка и проверка уведомлений",
+      "kind": "git",
+      "path": "sources/push.txt",
+      "sha256": "b8a316f43a9ee0b026a52863e0a2e42ed79f5f6ff6ca154eb8b45f606b8859b1",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/docs/operations/pwa-reminders-runbook.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "docs/operations/pwa-reminders-runbook.md",
+      "source_sha256": "bf26dd538b4e7b16600d1d55aaa43486f0af6ac2b113ffd3026507b69927a97d",
+      "selection": "Строки 1–20"
+    },
+    {
+      "id": "options",
+      "title": "Выбор напоминаний и остаток попыток",
+      "kind": "git",
+      "path": "sources/options.txt",
+      "sha256": "54f6295da114a822645b3ea381a9f66368774802e120d58390078afe774a2295",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/openspec/changes/pwa-reminders-runtime/tasks.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "openspec/changes/pwa-reminders-runtime/tasks.md",
+      "source_sha256": "e82e5314e405e7d76c7ecf7d047bfd39e7c3985991c2552f2e600c86bbae3bb5",
+      "selection": "Строки 42–44, 51–56, 68–68"
+    },
+    {
+      "id": "install",
+      "title": "Установка в Safari и других браузерах",
+      "kind": "git",
+      "path": "sources/install.txt",
+      "sha256": "f4e5c9a99fc05c00c06343998187d35eea72996d79a282d1a6f65ec24acf0e9c",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/apps/web/app/pwa/install-panel.tsx",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "apps/web/app/pwa/install-panel.tsx",
+      "source_sha256": "1d1c295aeb33d93bdc5bbbc824b2041ddd95e21514da99901d5479a8dd77d65c",
+      "selection": "Строки 61–69"
+    },
+    {
+      "id": "mail",
+      "title": "Этапы подключения Resend",
+      "kind": "git",
+      "path": "sources/mail.txt",
+      "sha256": "8659a3810f73aac9a6e1f8c877b4c9fe7f5ae7cfcb0af8d1f2beea944c59a3ad",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/openspec/changes/email-verification/tasks.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "openspec/changes/email-verification/tasks.md",
+      "source_sha256": "f9e3eb93761f00ee203bc5e6712e34718dc93fd1689f438dec538134b0a23a96",
+      "selection": "Строки 28–33"
+    },
+    {
+      "id": "pilot",
+      "title": "Кому доступны тестовые уведомления",
+      "kind": "git",
+      "path": "sources/pilot.txt",
+      "sha256": "4a0506a619e0ffc5f58c5e2de11892d3c11d9bd4239743f2f370f6d76338f0b9",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/openspec/changes/owner-push-pilot/design.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "openspec/changes/owner-push-pilot/design.md",
+      "source_sha256": "4a0506a619e0ffc5f58c5e2de11892d3c11d9bd4239743f2f370f6d76338f0b9",
+      "selection": "Строки 1–6"
+    },
+    {
+      "id": "resend",
+      "title": "Подключение домена Resend",
+      "kind": "git",
+      "path": "sources/resend.txt",
+      "sha256": "4f7821012fe0a4c9874091c93e850a7c39c96314b088f55de477a93633ff20a9",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/docs/operations/resend-activation.md",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "docs/operations/resend-activation.md",
+      "source_sha256": "6a863cf95a0320b9fdd1904aa652b7d92003a11d493c2ce2a6f8a93152c081e0",
+      "selection": "Строки 1–23"
+    },
+    {
+      "id": "letter",
+      "title": "Шаблон письма с подтверждением",
+      "kind": "git",
+      "path": "sources/letter.txt",
+      "sha256": "1013e1b076b79ea6d0fbb003c2452e63805f17873abf45f5b4a916d726bdf8fd",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/apps/api/src/email/mailer.ts",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": "apps/api/src/email/mailer.ts",
+      "source_sha256": "87a5e599ad81ab4300110a80ca07db7f79d019188c3cdaa21060756525a6bf9a",
+      "selection": "Строки 17–23"
+    },
+    {
+      "id": "plan",
+      "title": "Дорожная карта проекта",
+      "kind": "roadmap",
+      "path": "sources/plan.json",
+      "sha256": "a85212618fe5639b209b04d0846039bec8c7464e73653f7923662470d54fc545",
+      "captured_at": "2026-12-16T14:58:14Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/.claude/feature-roadmap.json",
+      "commit": "5895632f2eed0703bf899398ac77409342197984",
+      "origin": ".claude/feature-roadmap.json",
+      "source_sha256": "e93c988b1c2c4952b8010c53726389de33ad2220e6267297c7ec0d76699280e7",
+      "selection": "Из каждой записи features отобраны только поля number, id и status."
+    }
+  ],
+  "features": [
+    {
+      "id": "pwa-reminders",
+      "title": "Push-напоминания",
+      "group": "launch",
+      "icon": "bell",
+      "status": "in_progress",
+      "outcome": "Для пилотного запуска подготовлен режим, в котором подписаться может только владелец после входа. В настройках можно выбрать время напоминаний об обеде и ужине и решить, показывать ли остаток бесплатных попыток. Для уведомлений нужно разрешение.",
+      "next_action": "На тестовом iPhone разрешить уведомления, дождаться сообщения, открыть приложение из него и отключить напоминания.",
+      "owner": null,
+      "limitations": [
+        "Доставка на реальный iPhone пока не подтверждена. Для обычных пользователей отправка выключена.",
+        "При открытии приложение заново проверяет остаток попыток."
+      ],
+      "dependencies": [
+        "pwa-install"
+      ],
+      "evidence_ids": [
+        "pilot",
+        "runtime",
+        "push",
+        "options"
+      ],
+      "release_evidence_ids": [],
+      "short": "Проверить уведомления на iPhone владельца перед запуском для всех."
+    },
+    {
+      "id": "email-verification",
+      "title": "Почта через Resend",
+      "group": "launch",
+      "icon": "mail",
+      "status": "in_progress",
+      "outcome": "Подготовлено письмо с кнопкой для завершения регистрации. Ссылка действует 24 часа. Аккаунт создаётся только после подтверждения почты. Зарегистрированным пользователям доступен обычный вход.",
+      "next_action": "Подтвердить домен отправителя в Resend, подключить ключ отправки и пройти регистрацию по ссылке из тестового письма.",
+      "owner": null,
+      "limitations": [
+        "Пока отправка выключена, создать новый аккаунт по почте нельзя. Доступны вход через Telegram и работа без регистрации."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "resend",
+        "letter",
+        "account",
+        "mail"
+      ],
+      "release_evidence_ids": [],
+      "short": "Подтвердить домен и проверить регистрацию по ссылке из письма."
+    },
+    {
+      "id": "live-payments",
+      "title": "Оплата через ЮKassa",
+      "group": "launch",
+      "icon": "card",
+      "status": "blocked",
+      "outcome": "Опубликован код покупки Pro с чеком, ручного продления и обработки частичных возвратов. На сайте действует деморежим.",
+      "next_action": "После получения ключей проверить магазин, платёж, чек, уведомление об оплате и возврат.",
+      "owner": null,
+      "limitations": [
+        "Реальные деньги не списываются. Автопродления нет.",
+        "Проверка в деморежиме не подтверждает выдачу чека реальным магазином."
+      ],
+      "dependencies": [
+        "free-trial-pro"
+      ],
+      "evidence_ids": [
+        "runtime",
+        "plan"
+      ],
+      "release_evidence_ids": [],
+      "short": "Получить ключи магазина и проверить оплату, чек и возврат."
+    },
+    {
+      "id": "capture-recognition",
+      "title": "Калории и БЖУ по фото",
+      "group": "food",
+      "icon": "camera",
+      "status": "live",
+      "outcome": "После съёмки или выбора снимка в галерее видны состав, масса порций и источник расчёта по справочнику USDA.",
+      "next_action": "Проверить повторный выбор фото и съёмку на реальном iPhone.",
+      "owner": null,
+      "limitations": [
+        "Точность оценки порций зависит от фотографии."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "photo",
+        "usage",
+        "web"
+      ],
+      "release_evidence_ids": [
+        "web",
+        "usage",
+        "photo"
+      ]
+    },
+    {
+      "id": "result-sharing",
+      "title": "Карточка для отправки",
+      "group": "food",
+      "icon": "share",
+      "status": "live",
+      "outcome": "На карточке видны блюдо, калории и состав. Звёздочка отмечает продукт с наибольшей калорийностью на грамм. Подпись под фото больше не повторяется.",
+      "next_action": "Проверять вид карточки на блюдах с разным числом ингредиентов.",
+      "owner": null,
+      "limitations": [
+        "Для отправки с другого устройства пока нужна исходная сессия."
+      ],
+      "dependencies": [
+        "capture-recognition"
+      ],
+      "evidence_ids": [
+        "web",
+        "runtime"
+      ],
+      "release_evidence_ids": [
+        "runtime",
+        "web"
+      ]
+    },
+    {
+      "id": "diary-photos",
+      "title": "Дневник с фотографиями",
+      "group": "food",
+      "icon": "book",
+      "status": "live",
+      "outcome": "В дневнике можно посмотреть фотографии, калории и БЖУ за день, а затем открыть результат любого сохранённого разбора.",
+      "next_action": "Проверять переход к результату со второго устройства того же аккаунта.",
+      "owner": null,
+      "limitations": [
+        "Запись появляется после явного сохранения в дневник. Если фото больше недоступно, итоговые числа сохраняются."
+      ],
+      "dependencies": [
+        "capture-recognition"
+      ],
+      "evidence_ids": [
+        "diary",
+        "web"
+      ],
+      "release_evidence_ids": [
+        "diary",
+        "web"
+      ]
+    },
+    {
+      "id": "calendar-photo-markers",
+      "title": "Дни с фото в календаре",
+      "group": "food",
+      "icon": "calendar",
+      "status": "live",
+      "outcome": "Точки отмечают дни с успешно распознанными фотографиями. Даты считаются по московскому времени.",
+      "next_action": "Проверить выбор отмеченной даты на телефоне.",
+      "owner": null,
+      "limitations": [
+        "Точка означает, что снимок распознан. Если пользователь не сохранил блюдо в дневник, список за этот день может быть пустым."
+      ],
+      "dependencies": [
+        "capture-recognition"
+      ],
+      "evidence_ids": [
+        "account",
+        "web"
+      ],
+      "release_evidence_ids": [
+        "account",
+        "web"
+      ],
+      "new_since_previous": true
+    },
+    {
+      "id": "lenta-cart",
+      "title": "Корзина в «Ленте»",
+      "group": "food",
+      "icon": "basket",
+      "status": "live",
+      "outcome": "Можно выбрать магазин, подобрать похожие продукты и получить ссылку на корзину «Ленты».",
+      "next_action": "Проверять наличие товаров и переход к собранной корзине.",
+      "owner": null,
+      "limitations": [
+        "Покупку пользователь оформляет самостоятельно. Переход по ссылке не доказывает покупку.",
+        "Для действий с корзиной пока нужна исходная сессия."
+      ],
+      "dependencies": [
+        "capture-recognition"
+      ],
+      "evidence_ids": [
+        "lenta",
+        "web"
+      ],
+      "release_evidence_ids": [
+        "web",
+        "lenta"
+      ]
+    },
+    {
+      "id": "pwa-install",
+      "title": "Установка PWA на телефон",
+      "group": "app",
+      "icon": "mobile",
+      "status": "live",
+      "outcome": "В настройках есть раздел «Приложение и напоминания». Сайт можно добавить на домашний экран и открывать как приложение с собственной иконкой. На iPhone откройте сайт в Safari и выберите «Поделиться» → «На экран Домой».",
+      "next_action": "Проверить установку и запуск с домашнего экрана на реальном iPhone.",
+      "owner": null,
+      "limitations": [
+        "Установка не включает уведомления. Для распознавания нужна сеть."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "runtime",
+        "pilot",
+        "install"
+      ],
+      "release_evidence_ids": [
+        "runtime"
+      ],
+      "new_since_previous": true
+    },
+    {
+      "id": "settings-compact",
+      "title": "Компактные настройки",
+      "group": "app",
+      "icon": "settings",
+      "status": "live",
+      "outcome": "Вход, подписка, кабинет и управление данными собраны в компактном меню. Для важных действий появляются отдельные окна подтверждения.",
+      "next_action": "Проверить удобство управления одной рукой на телефоне.",
+      "owner": null,
+      "limitations": [
+        "На сайте проверены мобильные размеры в Chromium и WebKit."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "account",
+        "diary",
+        "runtime"
+      ],
+      "release_evidence_ids": [
+        "runtime",
+        "account",
+        "diary"
+      ],
+      "new_since_previous": true
+    },
+    {
+      "id": "web-telegram-auth",
+      "title": "Вход через Telegram",
+      "group": "app",
+      "icon": "send",
+      "status": "live",
+      "outcome": "После подтверждения Telegram можно продолжить работу в той же вкладке браузера. Меню бота ведёт на тарелка.site.",
+      "next_action": "Проверить вход на компьютере и переход из меню бота на телефоне.",
+      "owner": null,
+      "limitations": [
+        "Кнопки в старых сообщениях могут открывать прежний адрес. В последнем выпуске вход через личный аккаунт повторно не проверяли."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "web",
+        "account"
+      ],
+      "release_evidence_ids": [
+        "account",
+        "web"
+      ]
+    },
+    {
+      "id": "telegram-support",
+      "title": "Поддержка в Telegram",
+      "group": "app",
+      "icon": "chat",
+      "status": "live",
+      "outcome": "Ссылка поддержки ведёт в отдельный бот «Тарелки» в Telegram.",
+      "next_action": "Проверять переход в бот из приложения.",
+      "owner": null,
+      "limitations": [
+        "Проверен переход. Получение ответа от поддержки не проверяли."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "diary",
+        "runtime"
+      ],
+      "release_evidence_ids": [
+        "runtime",
+        "diary"
+      ]
+    },
+    {
+      "id": "free-trial-pro",
+      "title": "10 бесплатных попыток",
+      "group": "service",
+      "icon": "gift",
+      "status": "live",
+      "outcome": "Пользователю доступны десять попыток за всё время. В настройках есть пункт «Подписка». После исчерпания попыток приложение предлагает посмотреть условия Pro.",
+      "next_action": "Проверить переход к оплате после подключения ЮKassa.",
+      "owner": null,
+      "limitations": [
+        "Ежедневного пополнения бесплатных попыток нет. Неудачный ответ провайдера тоже может потратить попытку."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "diary",
+        "runtime"
+      ],
+      "release_evidence_ids": [
+        "runtime",
+        "diary"
+      ]
+    },
+    {
+      "id": "partner-dashboard",
+      "title": "Кабинет партнёра",
+      "group": "service",
+      "icon": "people",
+      "status": "live",
+      "outcome": "Партнёр видит свои ссылки, переходы, первые распознавания, суммы и историю начислений. Первая подходящая оплата закрепляет партнёра за аккаунтом.",
+      "next_action": "После подключения оплаты проследить путь от ссылки до начисления и частичного возврата.",
+      "owner": null,
+      "limitations": [
+        "Новые события считаются с момента внедрения. Исторические пропуски не заполняются оценками.",
+        "Реальная выплата в этой проверке не проводилась."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "account",
+        "runtime"
+      ],
+      "release_evidence_ids": [
+        "runtime",
+        "account"
+      ],
+      "new_since_previous": true
+    },
+    {
+      "id": "usage-analytics",
+      "title": "Аналитика владельца",
+      "group": "service",
+      "icon": "chart",
+      "status": "live",
+      "outcome": "Владелец может сравнивать расходы на распознавание, переходы к оплате и этапы сборки корзины в «Ленте».",
+      "next_action": "После запуска оплаты проверить отчёт по первым реальным покупкам.",
+      "owner": null,
+      "limitations": [
+        "В отчёте учитываются расходы, переданные провайдером распознавания. Недостающие данные остаются неизвестными."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "usage"
+      ],
+      "release_evidence_ids": [
+        "usage"
+      ]
+    },
+    {
+      "id": "domain-storage-legal",
+      "title": "Документы и хранение фото",
+      "group": "service",
+      "icon": "shield",
+      "status": "live",
+      "outcome": "На сайте доступны политика конфиденциальности и оферта. Доступ к снимкам в дневнике проверяется для текущего устройства или аккаунта.",
+      "next_action": "Повторить проверку удаления фото в отдельном тестовом хранилище.",
+      "owner": null,
+      "limitations": [
+        "Проверено чтение снимков. Повторный тест физического удаления файла в реальном хранилище не завершён."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "lenta",
+        "photo",
+        "diary",
+        "account"
+      ],
+      "release_evidence_ids": [
+        "account",
+        "diary",
+        "lenta",
+        "photo"
+      ]
+    }
+  ]
+}

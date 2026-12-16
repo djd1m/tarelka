@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "canonical": "register.json",
+  "canonical_sha256": "9b8b0612b545a4a9aef555b512fec4fd482243f7e3b1032a1783671ecad65349",
+  "counts": {
+    "live": 13,
+    "ready": 0,
+    "in_progress": 2,
+    "design": 0,
+    "backlog": 0,
+    "blocked": 1,
+    "unknown": 0
+  },
+  "artifacts": {
+    "index.html": "ccf4b7958758b216fbfa334bd1dba50a460fe99eb628f5b52817456b6807ebc9",
+    "desktop-1440.png": "c9c864a7a6b7f7c023afbaf89ad991c9c169cd0960a2a0c259b769df463109e2",
+    "mobile-375.png": "3e66a5a183f24ebde4b53cf490b50d07a36324250c04aee64f55187a581db69f",
+    "feature-board-onepager.pdf": "06d51c2b6f33124c0a66092d8cc947aa1deeff0b585ae746630b4f2f44174400",
+    "verification.json": "07cb0fa3ee3905b13a017b4f5c2a5c747acbf70394303d458815c2bfdfada5d4"
+  },
+  "rendered": [
+    {
+      "path": "index.html",
+      "format": "html_json",
+      "element_id": "feature-board-data"
+    }
+  ]
+}
