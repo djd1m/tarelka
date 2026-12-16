@@ -196,6 +196,90 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
   footer {margin-top:18px;padding:0}
   .roadmap {min-height:30px}
 }
+/* Изменения за день */
+#day {display:flex;align-items:center;width:100%;text-align:left;gap:18px;border:1px solid #3c544e;border-radius:14px;background:#1a2829;padding:12px 18px;margin:0 0 10px}
+#day:hover {border-color:var(--green)}
+#day svg {width:20px;height:20px;color:var(--green)}
+.delta,.day-label {display:flex; align-items:center;gap:10px}
+.delta {color:var(--green);font-size:14px;font-weight:600;white-space:nowrap;border-right:1px solid #41605a;padding-right:18px}
+.delta strong {font:620 20px/1.2 var(--display);letter-spacing:-.05em}
+.day-label strong {font-weight:620;font-size:15px}
+.day-label small {color:#b4cec7;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.print-stats {display:none}
+.day-shift {margin-left:auto;color:var(--green);font-size:14px;font-weight:550;white-space:nowrap}
+.tools {border-top:0;padding:5px 0 0}
+#focus-list {grid-template-columns:repeat(2,minmax(0,1fr))}
+#focus-list .feature {padding:15px 19px}
+#focus-list .short {max-width:none}
+#focus-list .feature-name {margin-top:11px}
+#focus-list .new {margin-left:2px}
+#focus-list li:only-child {grid-column:span 2}
+.detail-head {z-index:1}
+.period {font-size:13px;color:var(--sub)}
+.daily-stats {margin:14px 0 22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.daily-stats div {border:1px solid #4f4a57;border-radius:12px;padding:12px}
+.daily-stats span {display:block;font-size:13px;line-height:1.35;color:var(--sub)}
+.daily-stats strong {display:block;font:550 16px/1.2 var(--display);margin-top:8px;letter-spacing:-.04em;color:var(--tone)}
+.timeline {list-style:none;padding:0;margin:0}
+.timeline li {display:grid;grid-template-columns:49px 1fr;gap:10px}
+.timeline li div {padding:0 0 20px 20px;border-left:1px solid #58535d;position:relative}
+.timeline li:last-child div {border-left-color:transparent;padding-bottom:0}
+.timeline li div:before {content:'';position:absolute;left:-5px;top:6px;border-radius:50%;width:9px;height:9px;background:var(--green);box-shadow:0 0 0 4px var(--panel)}
+.timeline time {font-variant-numeric:tabular-nums;font-weight:650;font-size:14px;color:var(--green)}
+.timeline p {margin-top:4px}
+.today-note {padding:12px 16px;border:1px solid #4d594f;border-radius:12px;background:#1a2829;margin-bottom:16px}
+.today-note strong {font-size:13px;color:var(--green)}
+.today-note p {margin-top:4px;color:var(--light)}
+@media screen and (min-width:901px){
+  .hero {padding-block:21px 19px}
+  #launch+#available {margin-top:19px}
+  footer {margin-top:16px}
+  #launch {margin-top:13px}
+}
+@media screen and (max-width:900px){
+  #day {gap:12px;padding-inline:14px}
+  .delta {padding-right:12px}
+  .day-label {flex-direction:column;align-items:start;gap:3px}
+  #focus-list {grid-template-columns:1fr}
+  #focus-list li:only-child {grid-column:auto}
+}
+@media screen and (max-width:620px){
+  #day {display:grid;grid-template-columns:auto minmax(0,1fr) 18px;gap:4px 12px;padding:12px 13px}
+  .day-label {display:contents}
+  .day-label strong {grid-column:1/3;grid-row:1;font-size:14px}
+  .day-label small {grid-column:2;grid-row:2;font-size:12px}
+  .delta {grid-column:1;grid-row:2;font-size:12px;gap:4px;padding-right:9px}
+  .delta strong {font-size:14px}
+  #day svg {grid-column:3;grid-row:1/3}
+  .day-shift {display:block;grid-column:1;grid-row:2;margin:0;padding-left:28px;font-size:12px}
+  .delta {justify-self:start; border-right:0}
+  .delta span {display:none}
+  .daily-stats div {padding:8px 4px;text-align:center}
+  .daily-stats span {font-size:11px}
+  .daily-stats strong {font-size:clamp(12px,3.8vw,16px)}
+  .timeline li {grid-template-columns:41px minmax(0,1fr)}
+  .timeline li div {padding-left:14px}
+}
+@media print {
+  #day {margin:5px 0 8px;padding:6px 12px;min-height:0;border-radius:10px}
+  #day svg {display:none}
+  #day .delta strong {font-size:16px}
+  #day .day-label small {font-size:12px}
+  #day .day-label strong, .day-shift {display:none}
+  .print-stats {display:block; margin-left:auto; font-size:13px; white-space:pre; font-variant-numeric:tabular-nums}
+  #focus-list .feature {padding:10px 15px}
+  #focus-list .feature-name {margin-top:6px}
+  #launch+#available {margin-top:14px}
+  #launch {margin-top:12px}
+  footer {margin-top:12px}
+}
+.daily-stats div {display:grid;grid-template-rows:1fr auto}
+.daily-stats span {align-self:center}
+@media screen and (max-width:380px) {
+  .timeline li {grid-template-columns:42px minmax(0,1fr);gap:12px}
+  .timeline li div {padding-left:12px}
+  .timeline time {font-size:13px}
+}
 
   </style>
 </head>
@@ -219,6 +303,13 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
           <div class="bands" aria-hidden="true" id="bands"></div>
         </div>
       </div>
+      <button id="day" type="button" aria-haspopup="dialog" aria-controls="detail">
+        <span class="delta"><strong id="diff"></strong><span>функция</span></span>
+        <span class="day-label"><strong>Что изменилось сегодня</strong><small id="range"></small></span>
+        <span class="day-shift" id="shift"></span>
+        <span class="print-stats" id="print-stats"></span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
       <div class="tools">
         <div class="filters" role="group" aria-label="Выбрать статус"></div>
         <div class="tools-note"><span id="showing" role="status" aria-live="polite"></span><button id="reset" hidden>Сбросить ×</button></div>
@@ -230,7 +321,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       <section id="available" aria-labelledby="live-label">
         <div class="group-title">
           <h2 id="live-label">Уже на сайте</h2>
-          <p class="changes"><i aria-hidden="true"></i>Изменения после обзора 9 декабря</p>
+          <p class="changes"><i aria-hidden="true"></i>Изменено сегодня</p>
         </div>
         <div class="grid" id="live-list"></div>
       </section>
@@ -251,17 +342,17 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
   "schema_version": 1,
   "project": "Тарелка",
   "period": {
-    "start": "2026-12-09T18:41:36Z",
-    "end": "2026-12-16T14:58:14Z"
+    "start": "2026-12-15T21:00:00Z",
+    "end": "2026-12-16T18:09:00Z"
   },
-  "snapshot_at": "2026-12-16T14:58:14Z",
-  "frozen_at": "2026-12-16T14:58:14Z",
+  "snapshot_at": "2026-12-16T18:09:00Z",
+  "frozen_at": "2026-12-16T18:09:00Z",
   "frozen": true,
   "count_unit": "workstreams",
-  "title": "Готовим платный запуск",
-  "description": "«Тарелку» уже можно установить на телефон. Регистрация по почте пока закрыта, уведомления готовим к проверке. Оплата в деморежиме.",
+  "title": "Регистрация по почте открыта",
+  "description": "Сегодня обновили шесть направлений. Проверяем уведомления на iPhone и ждём ключи ЮKassa.",
   "groups": {
-    "launch": "Что осталось подключить",
+    "launch": "До платного запуска",
     "food": "Еда и дневник",
     "app": "Приложение и вход",
     "service": "Сервис и партнёры"
@@ -279,7 +370,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
   "sources": [
     {
       "id": "runtime",
-      "title": "Выпуск PWA и проверка сайта",
+      "title": "Выпуск PWA и проверка сайта · 9 декабря",
       "kind": "release",
       "path": "sources/runtime.txt",
       "sha256": "4324cd0604cf6a65ad2b92e7dd83e965454e50d24a05693a6bfb525c2168b68b",
@@ -293,7 +384,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     },
     {
       "id": "account",
-      "title": "Настройки, календарь и кабинет",
+      "title": "Настройки, календарь и кабинет · 9 декабря",
       "kind": "release",
       "path": "sources/account.txt",
       "sha256": "cbf9a48900edfbc008c635d477c647df4ca88c36432c011e2ce284e845969e3c",
@@ -307,7 +398,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     },
     {
       "id": "diary",
-      "title": "Дневник и бесплатные попытки",
+      "title": "Дневник и бесплатные попытки · 9 декабря",
       "kind": "release",
       "path": "sources/diary.txt",
       "sha256": "a7a88e8d6911d3094bf03318a2df3d67f694724350cdc0c90a55ef803cb71e2b",
@@ -321,7 +412,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     },
     {
       "id": "web",
-      "title": "Вход, фотографии и карточки",
+      "title": "Вход, фотографии и карточки · 9 декабря",
       "kind": "release",
       "path": "sources/web.txt",
       "sha256": "81f4a58fe5ad62b8314e598eec8788709fcd6fe0e264a56c3a4fae20705550aa",
@@ -377,7 +468,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     },
     {
       "id": "push",
-      "title": "Настройка и проверка уведомлений",
+      "title": "Настройка и проверка уведомлений · 9 декабря",
       "kind": "git",
       "path": "sources/push.txt",
       "sha256": "b8a316f43a9ee0b026a52863e0a2e42ed79f5f6ff6ca154eb8b45f606b8859b1",
@@ -391,7 +482,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     },
     {
       "id": "options",
-      "title": "Выбор напоминаний и остаток попыток",
+      "title": "Выбор напоминаний и остаток попыток · 9 декабря",
       "kind": "git",
       "path": "sources/options.txt",
       "sha256": "54f6295da114a822645b3ea381a9f66368774802e120d58390078afe774a2295",
@@ -418,20 +509,6 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "selection": "Строки 61–69"
     },
     {
-      "id": "mail",
-      "title": "Этапы подключения Resend",
-      "kind": "git",
-      "path": "sources/mail.txt",
-      "sha256": "8659a3810f73aac9a6e1f8c877b4c9fe7f5ae7cfcb0af8d1f2beea944c59a3ad",
-      "captured_at": "2026-12-16T14:58:14Z",
-      "publication": "unverified",
-      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/openspec/changes/email-verification/tasks.md",
-      "commit": "5895632f2eed0703bf899398ac77409342197984",
-      "origin": "openspec/changes/email-verification/tasks.md",
-      "source_sha256": "f9e3eb93761f00ee203bc5e6712e34718dc93fd1689f438dec538134b0a23a96",
-      "selection": "Строки 28–33"
-    },
-    {
       "id": "pilot",
       "title": "Кому доступны тестовые уведомления",
       "kind": "git",
@@ -444,20 +521,6 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "origin": "openspec/changes/owner-push-pilot/design.md",
       "source_sha256": "4a0506a619e0ffc5f58c5e2de11892d3c11d9bd4239743f2f370f6d76338f0b9",
       "selection": "Строки 1–6"
-    },
-    {
-      "id": "resend",
-      "title": "Подключение домена Resend",
-      "kind": "git",
-      "path": "sources/resend.txt",
-      "sha256": "4f7821012fe0a4c9874091c93e850a7c39c96314b088f55de477a93633ff20a9",
-      "captured_at": "2026-12-16T14:58:14Z",
-      "publication": "unverified",
-      "url": "https://github.com/djd1m/tarelka/blob/5895632f2eed0703bf899398ac77409342197984/docs/operations/resend-activation.md",
-      "commit": "5895632f2eed0703bf899398ac77409342197984",
-      "origin": "docs/operations/resend-activation.md",
-      "source_sha256": "6a863cf95a0320b9fdd1904aa652b7d92003a11d493c2ce2a6f8a93152c081e0",
-      "selection": "Строки 1–23"
     },
     {
       "id": "letter",
@@ -486,6 +549,34 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "origin": ".claude/feature-roadmap.json",
       "source_sha256": "e93c988b1c2c4952b8010c53726389de33ad2220e6267297c7ec0d76699280e7",
       "selection": "Из каждой записи features отобраны только поля number, id и status."
+    },
+    {
+      "id": "access",
+      "title": "Снимки на нескольких устройствах",
+      "kind": "release",
+      "path": "sources/access.txt",
+      "sha256": "89187c2bde065ed7c054ed514b986d7dedac80455e2c6ac59a34d05ce22d058a",
+      "captured_at": "2026-12-16T18:09:00Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/1fd91c523d2a36316f1f4bfa1f1c54084be4de61/docs/operations/pwa-pilot-2026-12-16.md#L5-L12",
+      "commit": "1fd91c523d2a36316f1f4bfa1f1c54084be4de61",
+      "origin": "docs/operations/pwa-pilot-2026-12-16.md",
+      "source_sha256": "018b0def22484e2c5ae3ee2b2551ec4d2ef2f8043604772683e11fb0dd72efb1",
+      "selection": "Строки 5–12"
+    },
+    {
+      "id": "today",
+      "title": "Итоги выпуска 16 декабря",
+      "kind": "release",
+      "path": "sources/today.md",
+      "sha256": "3789e79e50353825b5823ccc362f1ca29ee7dc0cf469c4a2c24af08a8af2392c",
+      "captured_at": "2026-12-16T18:09:00Z",
+      "publication": "unverified",
+      "url": "https://github.com/djd1m/tarelka/blob/main/docs/mockups/feature-board-2026-12-16/sources/today.md",
+      "commit": null,
+      "origin": "docs/mockups/feature-board-2026-12-16/sources/today.md",
+      "source_sha256": "3789e79e50353825b5823ccc362f1ca29ee7dc0cf469c4a2c24af08a8af2392c",
+      "selection": "Полная запись о выпусках и проверках за день."
     }
   ],
   "features": [
@@ -495,7 +586,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "group": "launch",
       "icon": "bell",
       "status": "in_progress",
-      "outcome": "Для пилотного запуска подготовлен режим, в котором подписаться может только владелец после входа. В настройках можно выбрать время напоминаний об обеде и ужине и решить, показывать ли остаток бесплатных попыток. Для уведомлений нужно разрешение.",
+      "outcome": "Пилот включён для владельца после входа. Можно указать время обеда и ужина и выбрать, показывать ли остаток бесплатных попыток. Для уведомлений нужно разрешение устройства.",
       "next_action": "На тестовом iPhone разрешить уведомления, дождаться сообщения, открыть приложение из него и отключить напоминания.",
       "owner": null,
       "limitations": [
@@ -506,35 +597,19 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
         "pwa-install"
       ],
       "evidence_ids": [
+        "today",
         "pilot",
         "runtime",
         "push",
         "options"
       ],
-      "release_evidence_ids": [],
-      "short": "Проверить уведомления на iPhone владельца перед запуском для всех."
-    },
-    {
-      "id": "email-verification",
-      "title": "Почта через Resend",
-      "group": "launch",
-      "icon": "mail",
-      "status": "in_progress",
-      "outcome": "Подготовлено письмо с кнопкой для завершения регистрации. Ссылка действует 24 часа. Аккаунт создаётся только после подтверждения почты. Зарегистрированным пользователям доступен обычный вход.",
-      "next_action": "Подтвердить домен отправителя в Resend, подключить ключ отправки и пройти регистрацию по ссылке из тестового письма.",
-      "owner": null,
-      "limitations": [
-        "Пока отправка выключена, создать новый аккаунт по почте нельзя. Доступны вход через Telegram и работа без регистрации."
+      "release_evidence_ids": [
+        "today"
       ],
-      "dependencies": [],
-      "evidence_ids": [
-        "resend",
-        "letter",
-        "account",
-        "mail"
-      ],
-      "release_evidence_ids": [],
-      "short": "Подтвердить домен и проверить регистрацию по ссылке из письма."
+      "short": "Проверить уведомления на iPhone владельца перед запуском для всех.",
+      "today": true,
+      "change": "Открыли пилот напоминаний для владельца.",
+      "previous_status": "in_progress"
     },
     {
       "id": "live-payments",
@@ -557,7 +632,10 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
         "plan"
       ],
       "release_evidence_ids": [],
-      "short": "Получить ключи магазина и проверить оплату, чек и возврат."
+      "short": "Получить ключи магазина и проверить оплату, чек и возврат.",
+      "today": false,
+      "change": null,
+      "previous_status": "blocked"
     },
     {
       "id": "capture-recognition",
@@ -581,7 +659,10 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
         "web",
         "usage",
         "photo"
-      ]
+      ],
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     },
     {
       "id": "result-sharing",
@@ -589,23 +670,29 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "group": "food",
       "icon": "share",
       "status": "live",
-      "outcome": "На карточке видны блюдо, калории и состав. Звёздочка отмечает продукт с наибольшей калорийностью на грамм. Подпись под фото больше не повторяется.",
+      "outcome": "Блюдо можно изменить, отправить или открыть для подбора товаров с другого устройства в том же аккаунте. Повторная отправка возвращает действующую ссылку. На карточке звёздочкой отмечен продукт с наибольшей калорийностью на грамм.",
       "next_action": "Проверять вид карточки на блюдах с разным числом ингредиентов.",
       "owner": null,
       "limitations": [
-        "Для отправки с другого устройства пока нужна исходная сессия."
+        "Гостю нужна исходная сессия. Отозванная карточка остаётся закрытой.",
+        "Сохранённое изображение карточки после изменения порции автоматически не обновляется."
       ],
       "dependencies": [
         "capture-recognition"
       ],
       "evidence_ids": [
-        "web",
-        "runtime"
+        "today",
+        "access",
+        "web"
       ],
       "release_evidence_ids": [
-        "runtime",
+        "today",
+        "access",
         "web"
-      ]
+      ],
+      "today": true,
+      "change": "Делиться и редактировать можно с другого устройства в том же аккаунте.",
+      "previous_status": "live"
     },
     {
       "id": "diary-photos",
@@ -629,7 +716,10 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "release_evidence_ids": [
         "diary",
         "web"
-      ]
+      ],
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     },
     {
       "id": "calendar-photo-markers",
@@ -654,7 +744,10 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
         "account",
         "web"
       ],
-      "new_since_previous": true
+      "new_since_previous": true,
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     },
     {
       "id": "lenta-cart",
@@ -662,24 +755,56 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "group": "food",
       "icon": "basket",
       "status": "live",
-      "outcome": "Можно выбрать магазин, подобрать похожие продукты и получить ссылку на корзину «Ленты».",
-      "next_action": "Проверять наличие товаров и переход к собранной корзине.",
+      "outcome": "Если ничего не нашлось, «Тарелка» предлагает другие магазины из списка поблизости. Нажмите на адрес, чтобы повторить поиск. Если варианты закончились, можно изменить адрес или список продуктов.",
+      "next_action": "Проверить переход к корзине с товарами после смены магазина на реальном телефоне.",
       "owner": null,
       "limitations": [
-        "Покупку пользователь оформляет самостоятельно. Переход по ссылке не доказывает покупку.",
-        "Для действий с корзиной пока нужна исходная сессия."
+        "На другом устройстве того же аккаунта можно начать новый подбор. Черновики и выбранный магазин между устройствами не переносятся.",
+        "Покупка оформляется в «Ленте». Ссылка на корзину не подтверждает заказ."
       ],
       "dependencies": [
         "capture-recognition"
       ],
       "evidence_ids": [
+        "today",
+        "access",
         "lenta",
         "web"
       ],
       "release_evidence_ids": [
+        "today",
+        "access",
         "web",
         "lenta"
-      ]
+      ],
+      "today": true,
+      "change": "При пустом подборе можно выбрать другой магазин и сохранить список.",
+      "previous_status": "live"
+    },
+    {
+      "id": "email-verification",
+      "title": "Регистрация по почте",
+      "group": "app",
+      "icon": "mail",
+      "status": "live",
+      "outcome": "В «Настройках» выберите «Войти» → «Регистрация». Письмо отправляет Resend. Для создания аккаунта откройте ссылку и нажмите «Подтвердить регистрацию». Для следующих входов нужен пароль.",
+      "next_action": "Проверить переход из почтового приложения в Safari при регистрации из установленной PWA.",
+      "owner": null,
+      "limitations": [
+        "Ссылка одноразовая, действует 24 часа. В другом браузере потребуется пароль регистрации.",
+        "Доставка во входящие подтверждена одним письмом с закрытого стенда. На сайте дополнительно проверили доступность формы без повторной отправки."
+      ],
+      "dependencies": [],
+      "evidence_ids": [
+        "today",
+        "letter"
+      ],
+      "release_evidence_ids": [
+        "today"
+      ],
+      "today": true,
+      "change": "После проверки доставки через Resend открыли регистрацию на сайте.",
+      "previous_status": "in_progress"
     },
     {
       "id": "pwa-install",
@@ -687,7 +812,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "group": "app",
       "icon": "mobile",
       "status": "live",
-      "outcome": "В настройках есть раздел «Приложение и напоминания». Сайт можно добавить на домашний экран и открывать как приложение с собственной иконкой. На iPhone откройте сайт в Safari и выберите «Поделиться» → «На экран Домой».",
+      "outcome": "Приложение с новым значком можно добавить на домашний экран. На iPhone откройте сайт в Safari и выберите «Поделиться» → «На экран Домой».",
       "next_action": "Проверить установку и запуск с домашнего экрана на реальном iPhone.",
       "owner": null,
       "limitations": [
@@ -695,14 +820,19 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       ],
       "dependencies": [],
       "evidence_ids": [
+        "today",
         "runtime",
         "pilot",
         "install"
       ],
       "release_evidence_ids": [
+        "today",
         "runtime"
       ],
-      "new_since_previous": true
+      "new_since_previous": true,
+      "today": true,
+      "change": "Обновили значки приложения и восстановление настроек уведомлений после входа.",
+      "previous_status": "live"
     },
     {
       "id": "settings-compact",
@@ -727,7 +857,10 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
         "account",
         "diary"
       ],
-      "new_since_previous": true
+      "new_since_previous": true,
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     },
     {
       "id": "web-telegram-auth",
@@ -749,7 +882,10 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "release_evidence_ids": [
         "account",
         "web"
-      ]
+      ],
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     },
     {
       "id": "telegram-support",
@@ -771,7 +907,10 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "release_evidence_ids": [
         "runtime",
         "diary"
-      ]
+      ],
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     },
     {
       "id": "free-trial-pro",
@@ -793,7 +932,10 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
       "release_evidence_ids": [
         "runtime",
         "diary"
-      ]
+      ],
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     },
     {
       "id": "partner-dashboard",
@@ -817,27 +959,36 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
         "runtime",
         "account"
       ],
-      "new_since_previous": true
+      "new_since_previous": true,
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     },
     {
       "id": "usage-analytics",
-      "title": "Аналитика владельца",
+      "title": "Кабинет владельца",
       "group": "service",
       "icon": "chart",
       "status": "live",
-      "outcome": "Владелец может сравнивать расходы на распознавание, переходы к оплате и этапы сборки корзины в «Ленте».",
-      "next_action": "После запуска оплаты проверить отчёт по первым реальным покупкам.",
+      "outcome": "Владелец видит расходы на распознавание, переходы к оплате и этапы сборки корзины. В разделе «Партнёры» можно выдать код и приглашение.",
+      "next_action": "Согласовать макеты кабинета для телефона и компьютера. Проверить ширину полей и читаемость сумм.",
       "owner": null,
       "limitations": [
-        "В отчёте учитываются расходы, переданные провайдером распознавания. Недостающие данные остаются неизвестными."
+        "Новый доступ к кабинету не переходит другому аккаунту при повторной регистрации с тем же адресом.",
+        "Изменения интерфейса проходят аудит. Дизайн рабочего кабинета пока прежний."
       ],
       "dependencies": [],
       "evidence_ids": [
+        "today",
         "usage"
       ],
       "release_evidence_ids": [
+        "today",
         "usage"
-      ]
+      ],
+      "today": true,
+      "change": "Доступ владельца закрепили за подтверждённой учётной записью.",
+      "previous_status": "live"
     },
     {
       "id": "domain-storage-legal",
@@ -863,12 +1014,83 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
         "diary",
         "lenta",
         "photo"
-      ]
+      ],
+      "today": false,
+      "change": null,
+      "previous_status": "live"
     }
-  ]
+  ],
+  "day": {
+    "timezone": "Europe/Moscow",
+    "date": "2026-12-16",
+    "baseline_at": "2026-12-16T14:58:14Z",
+    "before": {
+      "live": 13,
+      "in_progress": 2,
+      "blocked": 1
+    },
+    "after": {
+      "live": 14,
+      "in_progress": 1,
+      "blocked": 1
+    },
+    "events": [
+      {
+        "time": "17:57",
+        "title": "Обновили PWA и напоминания",
+        "detail": "Подготовили новые значки и пилот уведомлений для владельца. Доставка на iPhone ещё не проверена.",
+        "feature_ids": [
+          "pwa-install",
+          "pwa-reminders"
+        ]
+      },
+      {
+        "time": "19:14",
+        "title": "Блюдо можно изменить с другого устройства",
+        "detail": "В одном аккаунте можно редактировать блюдо, делиться им и начинать подбор товаров.",
+        "feature_ids": [
+          "result-sharing",
+          "lenta-cart"
+        ]
+      },
+      {
+        "time": "20:37",
+        "title": "Проверили письмо Resend",
+        "detail": "Одно письмо с закрытого стенда попало во входящие. Проверили подтверждение адреса и вход по паролю.",
+        "feature_ids": [
+          "email-verification"
+        ]
+      },
+      {
+        "time": "20:41",
+        "title": "Открыли регистрацию по почте",
+        "detail": "На сайте можно создать аккаунт после подтверждения адреса. Доступны 14 из 16 направлений.",
+        "feature_ids": [
+          "email-verification"
+        ]
+      },
+      {
+        "time": "21:02",
+        "title": "Уточнили права владельца",
+        "detail": "Новый доступ привязан к конкретному подтверждённому аккаунту. Повторная регистрация его не наследует.",
+        "feature_ids": [
+          "usage-analytics"
+        ]
+      },
+      {
+        "time": "21:08",
+        "title": "Предложили другие магазины «Ленты»",
+        "detail": "Если товаров нет, можно повторить поиск по тому же списку в другом магазине.",
+        "feature_ids": [
+          "lenta-cart"
+        ]
+      }
+    ]
+  }
 }
 </script>
   <script>
+
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -910,10 +1132,19 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  const day = data.day;
   const time = new Date(data.snapshot_at);
+  const hhmm = iso=>new Intl.DateTimeFormat('ru-RU',{hour:'2-digit', minute:'2-digit',timeZone:day.timezone}).format(new Date(iso));
+  const baseline = hhmm(day.baseline_at);
+  const current = hhmm(data.snapshot_at);
+  const period = baseline+' и '+current+' МСК';
+  $('range').textContent = baseline+' → '+current+' МСК';
+  $('diff').textContent = '+'+(day.after.live-day.before.live);
+  $('shift').textContent = day.before.live+' → '+day.after.live+' на сайте';
+  $('print-stats').textContent = Object.keys(labels).map(key=>labels[key]+'  '+day.before[key]+' → '+day.after[key]).join('    ·    ');
   for (const [id, options] of [['snapshot',{day:'numeric', month:'long', year:'numeric'}], ['timestamp',{day:'numeric', month:'short',hour:'2-digit',minute:'2-digit'}]]) {
     $(id).dateTime = data.snapshot_at;
-    $(id).textContent = new Intl.DateTimeFormat('ru-RU', {...options,timeZone:'UTC'}).format(time) + (id === 'timestamp' ? ' UTC' : '');
+    $(id).textContent = new Intl.DateTimeFormat('ru-RU', {...options,timeZone:day.timezone}).format(time) + (id === 'timestamp' ? ' МСК' : '');
   }
   $('stage').textContent = data.title;
   $('subtitle').textContent = data.description;
@@ -950,6 +1181,11 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     $('detail-title').textContent = f.title;
     const root = $('body');
     root.replaceChildren(el('p','outcome',f.outcome),el('h3','','Следующий шаг'),el('p','',f.next_action));
+    if (f.today && f.change) {
+      const note = el('div','today-note');
+      note.append(el('strong','','Сегодня'),el('p','',f.change));
+      root.prepend(note);
+    }
     const limits = el('ul','limits');
     for (const note of f.limitations) limits.append(el('li','',note));
     root.append(el('h3','','Что учитывать'),limits);
@@ -969,6 +1205,31 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     modal.showModal();
     modal.scrollTop = 0;
   }
+  $('day').addEventListener('click',()=>{
+    trigger = $('day');
+    const status = modal.querySelector('.status');
+    status.className = 'status live';
+    status.textContent = $('snapshot').textContent + ' · МСК';
+    $('detail-title').textContent = 'Что изменилось сегодня';
+    const list = el('ol','timeline');
+    for (const event of day.events) {
+      const row = el('li');
+      const when = el('time','',event.time);
+      const note = el('div');
+      note.append(el('strong','',event.title),el('p','',event.detail));
+      row.append(when,note);
+      list.append(row);
+    }
+    const stats=el('div','daily-stats');
+    for(const key of Object.keys(labels)){
+      const stat=el('div',key);
+      stat.append(el('span','',labels[key]),el('strong','',day.before[key]+' → '+day.after[key]));
+      stats.append(stat);
+    }
+    $('body').replaceChildren(el('p','period','Статусы на '+period),stats,list);
+    modal.showModal();
+    modal.scrollTop=0;
+  });
   $('close').addEventListener('click',()=>modal.close());
   modal.addEventListener('click',event=>{
     if (event.target!==modal) return;
@@ -988,14 +1249,16 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
     row.dataset.status = f.status;
     const button = el('button','feature');
     button.setAttribute('aria-haspopup','dialog');
-    const fresh = !!f.new_since_previous;
-    button.setAttribute('aria-label', [f.title, labels[f.status],fresh?'Изменения после обзора 9 декабря':'',f.short].filter(Boolean).join('. '));
+    const fresh = !!f.today;
+    button.setAttribute('aria-label', [f.title, labels[f.status],fresh?'Изменено сегодня':'',f.short].filter(Boolean).join('. '));
     const title = el('strong','feature-name',f.title);
     const arrow = glyph('arrow');
     arrow.classList.add('arrow');
     button.append(glyph(f.icon));
     if (f.group==='launch') {
-      button.append(el('span','status',labels[f.status]),arrow,title,el('span','short',f.short));
+      const state=el('span','status',labels[f.status]);
+      if(fresh) state.append(el('i','new'));
+      button.append(state,arrow,title,el('span','short',f.short));
     } else {
       button.append(title);
       if (fresh) button.append(el('i','new'));
@@ -1036,6 +1299,7 @@ dialog p,.limits {font-size:14px;color:#d4cedc;line-height:1.55}
   document.documentElement.dataset.boardReady = 'true';
 })();
 
+  
   </script>
   <style>
 /*
@@ -1059,7 +1323,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded,
+fonts, including any derivative works, can be bundled, embedded, 
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The
@@ -1156,7 +1420,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded,
+fonts, including any derivative works, can be bundled, embedded, 
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The

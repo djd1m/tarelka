@@ -1,6 +1,0 @@
-## 4. Owner activation (не блокирует disabled/test реализацию)
-
-- [ ] 4.1 Владелец выбирает From/domain, публикует реальные DNS из Resend и получает verified.
-- [ ] 4.2 Отдельные restricted sending key и HMAC secret, явный resend, config checks.
-- [ ] 4.3 Отдельно авторизованный live-email receipt/confirm; никаких token/key в evidence.
-- [ ] 4.4 Физический iPhone: Mail/Safari/installedPWA, expiry/logout и ordinary login после pendingcomplete.
