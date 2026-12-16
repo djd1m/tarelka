@@ -16,6 +16,7 @@ export interface PwaRouteRepository {
   disable(proof: Mutation, expectedGeneration: number): Promise<PwaDisabledState>;
 }
 export interface PwaRouteDeps {
+  readonly isPilotOwner?: (request: FastifyRequest) => Promise<boolean>;
   readonly repository: PwaRouteRepository; readonly config: PushConfig; readonly appOrigin: string;
   /** Existing Caddy-aware, truncated prefix resolver; never trust a new client actor/IP field. */
   readonly ipKeyOf: (request: FastifyRequest) => string;
@@ -58,6 +59,8 @@ export function registerPwaRoutes(app: FastifyInstance, deps: PwaRouteDeps): voi
   const origin = new URL(deps.appOrigin);
   if (origin.protocol !== 'https:' || origin.origin !== deps.appOrigin || origin.username || origin.password) throw new Error('pwa_invalid_origin');
   const consume = mutationLimiter();
+  const pilotAllows = async (request: FastifyRequest) => deps.config.mode !== 'pilot'
+    || (proof(request) !== null && await deps.isPilotOwner?.(request) === true);
   app.register(async scope => {
     scope.addHook('onRequest', async (request, reply) => {
       headers(reply);
@@ -71,6 +74,10 @@ export function registerPwaRoutes(app: FastifyInstance, deps: PwaRouteDeps): voi
       const site = request.headers['sec-fetch-site'];
       if (request.headers.origin !== deps.appOrigin || (site !== undefined && site !== 'same-origin' && site !== 'none')) return reply.code(403).send(fail('origin_forbidden', 'Откройте настройки в приложении.'));
       if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers['content-type'] ?? '')) return reply.code(422).send(fail('pwa_invalid_body', 'Неверный формат запроса.'));
+      // A user may always turn off an existing subscription, even after losing pilot access.
+      if (request.method !== 'DELETE' && !await pilotAllows(request)) {
+        return reply.code(503).send(fail('pwa_push_unavailable', 'Напоминания пока выключены.'));
+      }
     });
     scope.setErrorHandler((error: unknown, _request, reply) => {
       if (typeof error === 'object' && error !== null && 'code' in error && 'status' in error
@@ -85,7 +92,7 @@ export function registerPwaRoutes(app: FastifyInstance, deps: PwaRouteDeps): voi
       }
       return reply.code(503).send(fail('pwa_unavailable', 'Напоминания сейчас недоступны.'));
     });
-    scope.get('/api/v1/pwa/capabilities', async (_request, reply) => reply.send(ok(deps.config.mode === 'disabled'
+    scope.get('/api/v1/pwa/capabilities', async (request, reply) => reply.send(ok(deps.config.mode === 'disabled' || !await pilotAllows(request)
       ? { available: false, reason: 'disabled' }
       : { available: true, reason: 'available', public_key: deps.config.publicKey, vapid_key_id: deps.config.vapidKeyId })));
     scope.post('/api/v1/pwa/installations/current', { bodyLimit: 8192 }, async (request, reply) => {
@@ -101,7 +108,7 @@ export function registerPwaRoutes(app: FastifyInstance, deps: PwaRouteDeps): voi
     });
     scope.put('/api/v1/pwa/current/opt-in', { bodyLimit: 8192 }, async (request, reply) => {
       const p = requestProof(request); if (!p) return reply.code(proof(request) ? 422 : 401).send(fail('unauthorized', 'Нужна сессия и ключ запроса.'));
-      if (deps.config.mode !== 'live') return reply.code(503).send(fail('pwa_push_unavailable', 'Напоминания пока выключены.'));
+      if (deps.config.mode === 'disabled') return reply.code(503).send(fail('pwa_push_unavailable', 'Напоминания пока выключены.'));
       const input = parsePwaOptIn(request.body, deps.config); return reply.send(ok(await deps.repository.optIn(p, input)));
     });
     scope.put('/api/v1/pwa/current/preferences', { bodyLimit: 8192 }, async (request, reply) => {

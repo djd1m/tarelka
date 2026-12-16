@@ -12,7 +12,7 @@ export interface PushRequest {
 }
 /** Copy and validate local config once; callers retain no mutable key buffers. */
 export function copyLivePushConfig(config: LivePushConfig): LivePushConfig {
-  return buildPushConfig({ N4_PUSH_MODE: 'live', N4_PUSH_VAPID_PUBLIC_KEY: config.publicKey, N4_PUSH_VAPID_PRIVATE_KEY: config.privateKey,
+  return buildPushConfig({ N4_PUSH_MODE: config.mode, N4_PUSH_VAPID_PUBLIC_KEY: config.publicKey, N4_PUSH_VAPID_PRIVATE_KEY: config.privateKey,
     N4_PUSH_VAPID_KEY_ID: config.vapidKeyId, N4_PUSH_SUBJECT: config.subject, N4_PUSH_ALLOWED_HOSTS: config.allowedHosts.join(','),
     N4_PUSH_DATA_ACTIVE_KEY_ID: config.activeKeyId, N4_PUSH_DATA_KEYRING: JSON.stringify(Object.fromEntries([...config.keyring].map(([key, value]) => [key, value.toString('base64url')]))) }) as LivePushConfig;
 }

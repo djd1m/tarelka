@@ -21,14 +21,14 @@ function outcome(result: PushTransportResult): PwaDispatchOutcome {
 }
 interface RuntimeOptions { readonly config: PushConfig; readonly repository: PwaDispatchRepository<PwaSealedSecret> }
 function runtime(options: RuntimeOptions, injected?: PushTransport): PwaPushRuntime {
-  const config = options.config.mode === 'live' ? copyLivePushConfig(options.config) : options.config;
-  const sender = config.mode === 'live' ? injected ?? createPushTransport(config) : null;
+  const config = options.config.mode !== 'disabled' ? copyLivePushConfig(options.config) : options.config;
+  const sender = config.mode !== 'disabled' ? injected ?? createPushTransport(config) : null;
   const stop = new AbortController(); let running: Promise<PwaPassCounts> | null = null;
   async function pass(batch = 50): Promise<PwaPassCounts> {
     const counts = { scheduled: 0, claimed: 0, admitted: 0, transportInvocations: 0 };
     if (stop.signal.aborted) return counts;
-    counts.scheduled = await options.repository.enqueueDue(config.mode === 'live', batch);
-    if (config.mode !== 'live' || !sender) {
+    counts.scheduled = await options.repository.enqueueDue(config.mode !== 'disabled', batch);
+    if (config.mode === 'disabled' || !sender) {
       await options.repository.claim(false, randomUUID(), batch); return counts;
     }
     let left = batch;

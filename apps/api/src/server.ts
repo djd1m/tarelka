@@ -31,7 +31,7 @@ import { registerShareCardInternalRoute } from './routes/share-card-internal.js'
 import { registerSubscriptionRoutes } from './routes/subscription.js';
 import { registerPaymentsWebhookRoute } from './routes/payments-webhook.js';
 import { registerEarningsRoute } from './routes/earnings.js';
-import { registerAdminRoutes } from './routes/admin.js';
+import { isOwnerAccount, requireOwner, registerAdminRoutes } from './routes/admin.js';
 import { registerAuthEmailRoutes } from './routes/auth-email.js';
 import { registerPartnerInvitesRoutes } from './routes/partner-invites.js';
 import { registerAdminPartnersRoutes } from './routes/admin-partners.js';
@@ -121,11 +121,17 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   emailCleanupTimer.unref();
   app.addHook('onClose', async () => { clearInterval(emailCleanupTimer); });
 
-  const pwaRepository = createPwaRepository(deps.pool, { sealSecret: (subscription, id, generation) => {
-    if (pushConfig.mode !== 'live') throw new Error('push_disabled');
-    return sealPushSecret(pushConfig, subscription, id, generation);
-  } });
-  registerPwaRoutes(app, { repository: pwaRepository, config: pushConfig, appOrigin: deps.config.appOrigin, ipKeyOf: keyOf });
+  const pwaRepository = createPwaRepository(deps.pool, {
+    eligible: pushConfig.mode === 'pilot' ? actor => isOwnerAccount(actor, deps) : undefined,
+    sealSecret: (subscription, id, generation) => {
+      if (pushConfig.mode === 'disabled') throw new Error('push_disabled');
+      return sealPushSecret(pushConfig, subscription, id, generation);
+    },
+  });
+  registerPwaRoutes(app, {
+    repository: pwaRepository, config: pushConfig, appOrigin: deps.config.appOrigin, ipKeyOf: keyOf,
+    isPilotOwner: async request => (await requireOwner(request, { pool: deps.pool, owners: deps })) !== null,
+  });
   let pwaCleanup: Promise<unknown> | null = null;
   const pwaCleanupTimer = setInterval(() => {
     if (pwaCleanup !== null) return;

@@ -3,6 +3,7 @@ import type { PwaCurrentState, PwaInstallationMetadata, PwaOptInInput, PwaPrefer
 import { lockScanBudget } from '../free-trial.js';
 import { lockIdentityParticipants } from '../identity-participants.js';
 import { withTransaction, type DbClient, type DbPool } from '../pool.js';
+import { eligibleForPush } from './audience.js';
 import { nextPwaOccurrence } from './time.js';
 import { PwaStateError, type PwaMutation, type PwaProof, type PwaRepository, type PwaRepositoryOptions } from './types.js';
 
@@ -122,6 +123,7 @@ export function createPwaRepository(pool: DbPool, options: PwaRepositoryOptions)
       try {
         return await withTransaction(pool, async db => {
           const owner = await actor(db, proof.sessionHash, proof.installHash), i = await installation(db, proof, owner);
+          if (!await eligibleForPush(db, owner.account_id, options.eligible)) throw new PwaStateError(503, 'pwa_push_unavailable');
           const old = await replay<PwaCurrentState>(db, i, owner, proof, 'PUT', 'opt-in'); if (old) return old.data;
           generation(i, input.expected_generation);
           const replaced = (await db.query<{ id: string }>(`SELECT id FROM pwa_installation WHERE device_session_id=$1 AND id<>$2 AND state='active' ORDER BY id`, [owner.id, i.id])).rows.map(row => row.id);
@@ -147,6 +149,7 @@ export function createPwaRepository(pool: DbPool, options: PwaRepositoryOptions)
     async preferences(proof, input: PwaPreferenceInput) {
       return withTransaction(pool, async db => {
         const owner = await actor(db, proof.sessionHash, proof.installHash), i = await installation(db, proof, owner);
+        if (!await eligibleForPush(db, owner.account_id, options.eligible)) throw new PwaStateError(503, 'pwa_push_unavailable');
         const old = await replay<PwaCurrentState>(db, i, owner, proof, 'PUT', 'preferences'); if (old) return old.data;
         generation(i, input.expected_generation);
         if (i.state !== 'active') throw new PwaStateError(409, 'pwa_no_active_subscription');

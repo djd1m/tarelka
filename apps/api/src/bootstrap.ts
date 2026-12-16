@@ -12,6 +12,7 @@ import { createPool, createPwaDispatchRepository } from '@n4/db';
 import { API_REQUIRED_VARIABLES, loadApiConfig } from './env.js';
 import { startKnownPaymentMaintenance } from './billing/maintenance.js';
 import { selectPaymentProvider } from './payments/select-provider.js';
+import { isOwnerAccount } from './routes/admin.js';
 import { buildServer } from './server.js';
 import { createPhotoObjectLister } from './photo/storage-object-lister.js';
 import { purgeOrphanObjects } from './photo/purge-orphans.js';
@@ -43,7 +44,7 @@ async function main(): Promise<void> {
     allowedFields: SERVICE_LOG_FIELDS,
     // Секреты затираются по значению, даже если попадут в чужое поле.
     secrets: [config.storage.secretKey, config.storage.accessKey, ...(config.mail.mode === 'resend' ? [config.mail.apiKey, config.mail.abuseKey] : config.mail.mode === 'test' ? [config.mail.abuseKey] : []),
-      ...(pushConfig.mode === 'live' ? [pushConfig.privateKey, ...[...pushConfig.keyring.values()].map(key => key.toString('base64url'))] : [])],
+      ...(pushConfig.mode !== 'disabled' ? [pushConfig.privateKey, ...[...pushConfig.keyring.values()].map(key => key.toString('base64url'))] : [])],
   });
 
   // Событие старта печатает ИМЕНА проверенных переменных и три потолка — без значений
@@ -74,7 +75,8 @@ async function main(): Promise<void> {
   });
   const payments = selectPaymentProvider(config.payments);
   const app = buildServer({ config, pushConfig, pool, logger, payments });
-  const pushLoop = startPwaPushLoop(createPwaPushRuntime({ config: pushConfig, repository: createPwaDispatchRepository(pool) }), {
+  const dispatch = createPwaDispatchRepository(pool, pushConfig.mode === 'pilot' ? actor => isOwnerAccount(actor, {}) : undefined);
+  const pushLoop = startPwaPushLoop(createPwaPushRuntime({ config: pushConfig, repository: dispatch }), {
     onError: () => logger.warn('pwa_push_pass_failed', { route: 'pwa_push' }),
   });
 

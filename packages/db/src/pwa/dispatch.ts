@@ -1,3 +1,4 @@
+import { eligibleForPush, type PwaEligibility } from './audience.js';
 import type { PwaDispatchClaim, PwaDispatchOutcome, PwaDispatchRepository, PwaPushPayload, PwaSendAdmission } from '@n4/shared';
 import { lockScanBudget, trialView } from '../free-trial.js';
 import { withTransaction, type DbClient, type DbPool } from '../pool.js';
@@ -94,7 +95,7 @@ function matching(job: Job, claim: PwaDispatchClaim): boolean {
   return job.id === claim.dispatchId && job.installation_id === claim.installationId && job.lease_owner === claim.leaseOwner && job.lease_fence === claim.leaseFence;
 }
 
-export function createPwaDispatchRepository(pool: DbPool): PwaDispatchRepository<PwaSealedSecret> {
+export function createPwaDispatchRepository(pool: DbPool, eligible?: PwaEligibility): PwaDispatchRepository<PwaSealedSecret> {
   return {
     async enqueueDue(enabled, batch = 50) {
       batchSize(batch); if (!enabled) return 0;
@@ -154,6 +155,7 @@ export function createPwaDispatchRepository(pool: DbPool): PwaDispatchRepository
         if (job.binding_generation !== i.generation || job.preference_version !== c.preference?.version || i.vapid_key_id !== vapidKeyId) why = 'stale_preferences';
         if (!job.leased_until || job.leased_until <= now || job.expires_at <= now) why = 'expired';
         if (job.attempts >= 3) why = 'retry_exhausted';
+        if (!why && !await eligibleForPush(db, c.sessionAccount, eligible)) why = 'disabled';
         if (!why && s) why = await admissionCap(db, c, s, job, now);
         if (why) { await skip(db, job.id, why, now); return null; }
         if (!i.endpoint_digest || !i.secret_ciphertext || !i.secret_key_id || !i.secret_nonce || !i.secret_tag || !i.vapid_key_id) { await skip(db, job.id, 'revoked', now); return null; }

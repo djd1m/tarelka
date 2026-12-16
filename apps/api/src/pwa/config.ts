@@ -4,7 +4,7 @@ import { createECDH, ECDH } from 'node:crypto';
 export const PUSH_PROVIDER_POLICY = 'webpush-providers-20261209-v1';
 export const PUSH_PROVIDER_HOSTS = Object.freeze(['web.push.apple.com', 'fcm.googleapis.com', 'updates.push.services.mozilla.com'] as const);
 export interface LivePushConfig {
-  readonly mode: 'live'; readonly publicKey: string; readonly privateKey: string; readonly vapidKeyId: string;
+  readonly mode: 'live' | 'pilot'; readonly publicKey: string; readonly privateKey: string; readonly vapidKeyId: string;
   readonly subject: string; readonly allowedHosts: readonly string[];
   readonly keyring: ReadonlyMap<string, Buffer>; readonly activeKeyId: string;
 }
@@ -31,7 +31,7 @@ export function selectedPushHosts(raw: unknown, policy: unknown = PUSH_PROVIDER_
 export function buildPushConfig(env: Readonly<Record<string, string | undefined>>): PushConfig {
   const mode = env.N4_PUSH_MODE;
   if (mode === undefined || mode === 'disabled') return Object.freeze({ mode: 'disabled' });
-  if (mode !== 'live') throw new Error('push_invalid_mode');
+  if (mode !== 'live' && mode !== 'pilot') throw new Error('push_invalid_mode');
   const publicKey = env.N4_PUSH_VAPID_PUBLIC_KEY, privateKey = env.N4_PUSH_VAPID_PRIVATE_KEY;
   const pub = validateP256(publicKey), priv = decodeBase64Url(privateKey, 32);
   const ecdh = createECDH('prime256v1');
@@ -57,7 +57,7 @@ export function buildPushConfig(env: Readonly<Record<string, string | undefined>
     keyring.set(id, decodeBase64Url(value, 32));
   }
   if (!keyring.has(activeKeyId)) throw new Error('push_invalid_keyring');
-  return Object.freeze({ mode: 'live', publicKey: publicKey!, privateKey: privateKey!, vapidKeyId, subject, allowedHosts: selectedPushHosts(env.N4_PUSH_ALLOWED_HOSTS), keyring, activeKeyId });
+  return Object.freeze({ mode, publicKey: publicKey!, privateKey: privateKey!, vapidKeyId, subject, allowedHosts: selectedPushHosts(env.N4_PUSH_ALLOWED_HOSTS), keyring, activeKeyId });
 }
 
 /** Pure check, before any DNS. Retain the complete opaque endpoint path. */

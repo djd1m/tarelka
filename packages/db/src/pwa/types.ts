@@ -12,6 +12,7 @@ export interface PwaSealedSecret {
   readonly nonce: Buffer; readonly tag: Buffer; readonly vapidKeyId: string;
 }
 export interface PwaRepositoryOptions {
+  readonly eligible?: import('./audience.js').PwaEligibility;
   readonly sealSecret: (input: PwaOptInInput['subscription'], installationId: string, generation: number) => PwaSealedSecret;
 }
 export interface PwaRepository {
