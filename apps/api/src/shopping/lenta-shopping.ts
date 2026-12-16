@@ -7,7 +7,8 @@ const DEADLINE_MS = 30_000;
 const MAX_ENTRIES = 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FOOD_FORMATS = new Set(['super', 'hyper', 'econom', 'mm', 'dy']);
-interface Scope { readonly sessionId: string; readonly scanId: string }
+// A scan can belong to an account across devices. A shopping flow stays private to this login and device.
+interface Scope { readonly sessionId: string; readonly accountId: string | null; readonly scanId: string }
 interface Scan { readonly status: string; readonly items: unknown }
 interface Snapshot { readonly revision: string; readonly items: readonly LentaSourceItem[] }
 interface Draft extends Scope, Snapshot { readonly id: string; readonly expiresAt: number; readonly stores: readonly LentaHub[] }
@@ -41,7 +42,9 @@ function indices(value: unknown, allowEmpty = false): number[] {
   if (!value.every((n: unknown) => Number.isSafeInteger(n) && Number(n) >= 0) || new Set(value).size !== value.length) invalid();
   return [...value] as number[];
 }
-function sameScope(left: Scope, right: Scope): boolean { return left.scanId === right.scanId && left.sessionId === right.sessionId; }
+function sameScope(left: Scope, right: Scope): boolean {
+  return left.scanId === right.scanId && left.sessionId === right.sessionId && left.accountId === right.accountId;
+}
 function safeUrl(value: string): boolean {
   try { const u = new URL(value); return u.protocol === 'https:' && u.hostname === 'lenta.com' && !u.port && !u.username && !u.password; } catch { return false; }
 }
@@ -55,10 +58,17 @@ function validQuantity(quantity: number, product: LentaProduct): boolean {
   return Number.isSafeInteger(quantity) && quantity > 0 && [min, max, step].every((n) => Number.isSafeInteger(n) && n > 0) &&
     min <= max && Number.isFinite(product.stock) && quantity >= min && quantity <= max && quantity <= product.stock && quantity % step === 0;
 }
-async function parallel<T, R>(values: readonly T[], fn: (value: T) => Promise<R>): Promise<R[]> {
+async function parallel<T, R>(values: readonly T[], fn: (value: T) => Promise<R>, recheck: () => Promise<void>): Promise<R[]> {
   const result = new Array<R>(values.length); let cursor = 0;
-  await Promise.all(Array.from({ length: Math.min(3, values.length) }, async () => {
-    for (;;) { const index = cursor++; if (index >= values.length) return; result[index] = await fn(values[index]!); }
+  const width = Math.min(3, values.length);
+  await Promise.all(Array.from({ length: width }, async () => {
+    for (;;) {
+      const index = cursor++;
+      if (index >= values.length) return;
+      // The first batch uses the initial snapshot. A queued lookup follows an external await.
+      if (index >= width) await recheck();
+      result[index] = await fn(values[index]!);
+    }
   }));
   return result;
 }
@@ -155,7 +165,7 @@ export class LentaShoppingService {
             const products = await this.options.lenta.searchProducts(item.label, store.alias_id, signal); active(signal);
             return { ...item, products: products.slice(0, 3).map((p) => structuredClone(p)), unavailable: products.length === 0 };
           } catch { failed++; return { ...item, products: [], unavailable: true }; }
-        });
+        }, async () => this.fresh(draft, await this.snapshot(scope)));
         active(signal);
         if (failed === draft.items.length) throw new LentaUpstreamError();
         this.fresh(draft, await this.snapshot(scope)); active(signal);
@@ -204,13 +214,14 @@ export class LentaShoppingService {
     if (quote.state === 'creating') throw new LentaShoppingError(409, 'in_progress', 'Ссылка уже создаётся. Дождитесь ответа.');
     quote.state = 'creating'; quote.operation = { id: body.operation_id, fingerprint };
     let dispatched = false;
+    let url: string;
     try {
-      const url = await budget(async (signal) => {
+      url = await budget(async (signal) => {
         const fresh = await parallel([...groups.values()], async (group) => {
           active(signal); const product = await this.options.lenta.getProduct(group.product.id, quote.response.store.alias_id, signal); active(signal);
           if (!equalTerms(group.product, product) || !validQuantity(group.quantity, product)) changed();
           return { id: product.id, quantity: group.quantity };
-        });
+        }, async () => this.fresh(quote, await this.snapshot(scope)));
         active(signal);
         // Final database read is AFTER all awaited details and directly before dispatch.
         this.fresh(quote, await this.snapshot(scope)); active(signal);
@@ -222,8 +233,6 @@ export class LentaShoppingService {
         if (!safeUrl(result)) throw new LentaUpstreamError();
         return result;
       });
-      quote.state = 'completed'; quote.url = url;
-      return { url, status: 'created' };
     } catch (error) {
       if (dispatched) {
         quote.state = 'uncertain';
@@ -233,5 +242,9 @@ export class LentaShoppingService {
       if (error instanceof LentaShoppingError) throw error;
       throw new LentaUpstreamError();
     }
+    // Keep a successful operation idempotent, but never deliver its link to a changed login.
+    quote.state = 'completed'; quote.url = url;
+    this.fresh(quote, await this.snapshot(scope));
+    return { url, status: 'created' };
   }
 }

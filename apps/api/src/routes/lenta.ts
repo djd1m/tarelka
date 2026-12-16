@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
 import { recordServiceEvent } from '../analytics/record-event.js';
+import { scanOwnerSql } from '../scan-access.js';
 import { requireSession } from './scans.js';
 import type { LentaGateway } from '../shopping/lenta-mcp.js';
 import { LentaShoppingError, LentaShoppingService } from '../shopping/lenta-shopping.js';
@@ -12,15 +13,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function registerLentaShoppingRoutes(app: FastifyInstance, { pool, lenta, logger }: Deps): void {
   const service = new LentaShoppingService({
     lenta,
-    async loadScan({ scanId, sessionId }) {
-      const result = await pool.query<{ status: string; items: unknown; account_status: string | null }>(
-        `SELECT r.status::text AS status, r.items, a.status::text AS account_status
-         FROM recognition r JOIN device_session ds ON ds.id = r.device_session_id
-         LEFT JOIN account a ON a.id = ds.account_id
-         WHERE r.id = $1 AND r.device_session_id = $2`, [scanId, sessionId],
+    async loadScan({ scanId, sessionId, accountId }) {
+      const result = await pool.query<{ status: string; items: unknown }>(
+        `SELECT r.status::text AS status, r.items FROM recognition r
+         WHERE r.id = $1 AND ${scanOwnerSql('r', '$2', '$3')}`, [scanId, sessionId, accountId],
       );
       const row = result.rows[0];
-      if (row && row.account_status !== null && row.account_status !== 'active') throw new LentaShoppingError(403, 'account_erasing', 'Аккаунт удаляется. Подбор недоступен.');
+      // Preserve the erasure response during an in-flight lookup only for the caller's own account.
+      if (!row && accountId !== null) {
+        const erasing = await pool.query(
+          `SELECT 1 FROM device_session ds JOIN account a ON a.id = ds.account_id
+           WHERE ds.id = $1 AND a.id = $2 AND a.status <> 'active'`, [sessionId, accountId],
+        );
+        if (erasing.rowCount) throw new LentaShoppingError(403, 'account_erasing', 'Аккаунт удаляется. Подбор недоступен.');
+      }
       return row ?? null;
     },
   });
@@ -31,7 +37,7 @@ export function registerLentaShoppingRoutes(app: FastifyInstance, { pool, lenta,
       if (!session) return reply.code(401).send(fail('unauthenticated', 'Сессия отсутствует.'));
       if (!UUID.test(request.params.id)) return reply.code(404).send(fail('not_found', 'Скан не найден.'));
       if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(403).send(fail('account_erasing', 'Аккаунт удаляется. Подбор недоступен.'));
-      const result = await service[method]({ scanId: request.params.id, sessionId: session.deviceSessionId }, request.body);
+      const result = await service[method]({ scanId: request.params.id, sessionId: session.deviceSessionId, accountId: session.accountId }, request.body);
       const event = ({ stores: 'lenta_stores_ready', products: 'lenta_products_ready', cartLink: 'lenta_cart_ready' } as const)[method];
       const available = method === 'stores' ? 'stores' in result && result.stores.length > 0
         : method === 'products' ? 'lines' in result && result.lines.some((line) => line.products.length > 0) : true;

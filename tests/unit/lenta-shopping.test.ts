@@ -7,7 +7,7 @@ import { LentaUpstreamError } from '../../apps/api/src/shopping/lenta-mcp.js';
 const hub: LentaHub = { alias_id: 1342, name: 'Лента', address: 'Адрес магазина', format: 'super', distance: 300 };
 const product = (id = 1, overrides: Partial<LentaProduct> = {}): LentaProduct => ({ id, name: `Товар ${id}`, url: `https://lenta.com/product/${id}/`, price: 100, price_regular: 120, price_type: 'card', stock: 10, package_label: '400 г', is_weight: true, weight_grams: 400, sale_limit: { min: 1, max: 10, step: 1 }, ...overrides });
 function fixture() {
-  const scope = { scanId: randomUUID(), sessionId: randomUUID() };
+  const scope = { scanId: randomUUID(), sessionId: randomUUID(), accountId: null };
   const scan = { status: 'done', items: [{ label_ru: 'Сыр', mass_g: 50, source_snapshot: { kcal_per_100g: 350 } }, { label_ru: 'Сало', mass_g: 25, source_snapshot: { kcal_per_100g: 800 } }] };
   let time = 1_000_000;
   const lenta = {
@@ -16,7 +16,7 @@ function fixture() {
     getProduct: vi.fn(async (id: number, _store: number, _signal?: AbortSignal) => product(id)),
     createCartLink: vi.fn(async (_items: readonly { id: number; quantity: number }[], _signal?: AbortSignal) => 'https://lenta.com/basket/?share_id=public'),
   };
-  const loadScan = vi.fn(async (_scope: { scanId: string; sessionId: string }) => scan);
+  const loadScan = vi.fn(async (_scope: { scanId: string; sessionId: string; accountId: string | null }) => scan);
   const service = new LentaShoppingService({ lenta, loadScan, now: () => time });
   const stores = (indices: number[] = [0, 1]) => service.stores(scope, { address: 'Москва, адрес пользователя 123', selected_indices: indices, transfer_confirmed: true });
   const quote = async (indices: number[] = [0, 1]) => { const draft = await stores(indices); return service.products(scope, { draft_id: draft.draft_id, store_id: hub.alias_id }); };
@@ -217,7 +217,7 @@ describe('Lenta shopping state and trust boundaries', () => {
 
   it('caps global draft/quote entries before making an extra upstream call', async () => {
     const f = fixture();
-    for (let n = 0; n < 1000; n++) await f.service.stores({ scanId: randomUUID(), sessionId: randomUUID() }, { address: 'Москва 123', selected_indices: [0], transfer_confirmed: true });
+    for (let n = 0; n < 1000; n++) await f.service.stores({ scanId: randomUUID(), sessionId: randomUUID(), accountId: null }, { address: 'Москва 123', selected_indices: [0], transfer_confirmed: true });
     await expect(f.stores()).rejects.toMatchObject({ code: 'shopping_busy' });
     expect(f.lenta.resolveStores).toHaveBeenCalledTimes(1000);
   });

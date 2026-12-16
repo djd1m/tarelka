@@ -46,7 +46,11 @@ async function account() {
 async function scan(owner: { id: string }, status = 'done') {
   const item = (label: string, mass: number) => ({ label_ru: label, mass_g: mass, original_mass_g: mass, candidates: [], food_item_id: randomUUID(), unmatched: false,
     source_snapshot: { source: 'USDA-FDC', source_id: 'test-food', name_en: 'test', kcal_per_100g: 200, protein_per_100g: 10, fat_per_100g: 8, carb_per_100g: 20, portion_g: mass, import_snapshot_date: '2026-04-30' }, kcal: mass * 2, protein: mass / 10, fat: mass * .08, carb: mass / 5 });
-  const result = await pool.query<{ id: string }>(`INSERT INTO recognition(device_session_id,status,items,confidence,db_kcal_total,finished_at) VALUES($1,$2::recognition_status,$3::jsonb,0.9,150,now()) RETURNING id`, [owner.id, status, JSON.stringify([item('Сыр', 50), item('Сало', 25)])]);
+  const result = await pool.query<{ id: string }>(
+    `INSERT INTO recognition(device_session_id,account_id,status,items,confidence,db_kcal_total,finished_at)
+     SELECT id,account_id,$2::recognition_status,$3::jsonb,0.9,150,now() FROM device_session WHERE id=$1 RETURNING id`,
+    [owner.id, status, JSON.stringify([item('Сыр', 50), item('Сало', 25)])],
+  );
   return result.rows[0]!.id;
 }
 function post(id: string, action: string, cookie: string | undefined, payload: unknown) {
@@ -83,10 +87,91 @@ describe('Lenta shopping HTTP + real PostgreSQL boundaries', () => {
     expect(lenta.resolveStores).not.toHaveBeenCalled();
   });
 
-  it('does not broaden scan ownership to a different device of the same account', async () => {
+  it('lets a second session of the owner shop independently but never carry over a draft or quote', async () => {
     const a = await account(); const first = await session(a); const second = await session(a); const id = await scan(first);
-    expect((await post(id, 'stores', second.cookie, {})).statusCode).toBe(404);
+    const d = await draft(id, first.cookie, [0]);
+    const choose = { draft_id: d.draft_id, store_id: hub.alias_id };
+    expect((await post(id, 'products', second.cookie, choose)).statusCode).toBe(404);
+    expect(lenta.searchProducts).not.toHaveBeenCalled();
+    const firstOffer = await post(id, 'products', first.cookie, choose);
+    expect(firstOffer.statusCode).toBe(200);
+    const request = cart(firstOffer.json().data);
+    expect((await post(id, 'cart-link', second.cookie, request)).statusCode).toBe(404);
+    expect(lenta.getProduct).not.toHaveBeenCalled();
+    expect(lenta.createCartLink).not.toHaveBeenCalled();
+    const secondOffer = await quote(id, second.cookie, [1]);
+    const result = await post(id, 'cart-link', second.cookie, cart(secondOffer));
+    expect(result.statusCode).toBe(200);
+    expect(lenta.createCartLink.mock.calls.map(([items]) => items)).toEqual([[{ id: 2, quantity: 1 }]]);
+  });
+
+  it('rejects a foreign account, logout and account switch on the uploader device before MCP', async () => {
+    const a = await account(); const b = await account();
+    const first = await session(a); const second = await session(a); const foreign = await session(b);
+    const id = await scan(first);
+    const payload = { address: ADDRESS, selected_indices: [0], transfer_confirmed: true, account_id: a };
+    expect((await post(id, 'stores', foreign.cookie, payload)).statusCode).toBe(404);
+    for (const actor of [null, b]) {
+      await pool.query('UPDATE device_session SET account_id=$1 WHERE id=$2', [actor, first.id]);
+      expect((await post(id, 'stores', first.cookie, payload)).statusCode).toBe(404);
+    }
     expect(lenta.resolveStores).not.toHaveBeenCalled();
+    // The scan's account owner still has access after another user signs in on the uploader device.
+    await draft(id, second.cookie);
+  });
+
+  it('isolates an anonymous shopping draft when login links the scan to an account on the same device', async () => {
+    const first = await session(); const id = await scan(first); const d = await draft(id, first.cookie);
+    const a = await account();
+    await pool.query('UPDATE device_session SET account_id=$1 WHERE id=$2', [a, first.id]);
+    await pool.query('UPDATE recognition SET account_id=$1 WHERE id=$2', [a, id]);
+    const result = await post(id, 'products', first.cookie, { draft_id: d.draft_id, store_id: hub.alias_id });
+    expect(result.statusCode).toBe(404);
+    expect(lenta.searchProducts).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the requesting session before cart creation if it logs out during the product lookup', async () => {
+    const a = await account(); const first = await session(a); const second = await session(a); const id = await scan(first);
+    const q = await quote(id, second.cookie, [0]);
+    lenta.getProduct.mockImplementationOnce(async (sku) => {
+      await pool.query('UPDATE device_session SET account_id=NULL WHERE id=$1', [second.id]);
+      return product(sku);
+    });
+    const result = await post(id, 'cart-link', second.cookie, cart(q));
+    expect(result.statusCode).toBe(404);
+    expect(lenta.createCartLink).not.toHaveBeenCalled();
+  });
+
+  it('does not send queued product names after the shopping device signs out', async () => {
+    const owner = await session(await account()); const id = await scan(owner);
+    await pool.query('UPDATE recognition SET items=items||items WHERE id=$1', [id]);
+    const d = await draft(id, owner.cookie, [0, 1, 2, 3]);
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    lenta.searchProducts.mockImplementation(async () => { await wait; return [product(1)]; });
+    const pending = post(id, 'products', owner.cookie, { draft_id: d.draft_id, store_id: hub.alias_id });
+    await vi.waitFor(() => expect(lenta.searchProducts).toHaveBeenCalledTimes(3));
+    await pool.query('UPDATE device_session SET account_id=NULL WHERE id=$1', [owner.id]);
+    release();
+    expect((await pending).statusCode).toBe(404);
+    expect(lenta.searchProducts).toHaveBeenCalledTimes(3);
+  });
+
+  it('withholds the URL on account switch during creation and never repeats the external mutation', async () => {
+    const a = await account(); const b = await account(); const owner = await session(a); const id = await scan(owner);
+    const body = cart(await quote(id, owner.cookie, [0]));
+    const url = 'https://lenta.com/basket/?share_id=private';
+    lenta.createCartLink.mockImplementationOnce(async () => {
+      await pool.query('UPDATE device_session SET account_id=$1 WHERE id=$2', [b, owner.id]);
+      return url;
+    });
+    const result = await post(id, 'cart-link', owner.cookie, body);
+    expect(result.statusCode).toBe(404);
+    expect(result.body).not.toContain(url);
+    await pool.query('UPDATE device_session SET account_id=$1 WHERE id=$2', [a, owner.id]);
+    const replay = await post(id, 'cart-link', owner.cookie, body);
+    expect(replay.json().data).toEqual({ url, status: 'existing' });
+    expect(lenta.createCartLink).toHaveBeenCalledTimes(1);
   });
 
   it.each(['queued', 'failed'])('rejects owned non-finished scan %s before MCP', async (status) => {
