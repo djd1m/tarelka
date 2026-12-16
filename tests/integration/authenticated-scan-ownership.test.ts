@@ -95,6 +95,56 @@ describe('authenticated upload ownership across devices', () => {
     }
     expect(presigned).toHaveLength(calls);
   });
+  it('keeps the original cookie from reopening an account scan after logout or a switch of account', async () => {
+    const original = await login();
+    const otherDevice = await login();
+    const scanId = await upload(original.token);
+    await finishRecognition(scanId);
+    await grantConsent(app, original.token);
+    expect((await patchDiary(app, original.token, scanId, { op: 'confirm' })).statusCode).toBe(200);
+    const openOrder = (token: string) => app.inject({
+      method: 'POST', url: '/api/v1/analytics/events', headers: cookie(token),
+      payload: { event: 'lenta_open', scan_id: scanId },
+    });
+    const checkOriginalDenied = async () => {
+      const reads = presigned.length;
+      expect((await result(original.token, scanId)).statusCode).toBe(404);
+      expect((await photo(original.token, scanId)).statusCode).toBe(404);
+      expect((await openOrder(original.token)).statusCode).toBe(404);
+      expect((await patchDiary(app, original.token, scanId, { op: 'confirm' })).statusCode).toBe(404);
+      expect(presigned).toHaveLength(reads);
+    };
+    expect((await app.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: cookie(original.token) })).statusCode).toBe(200);
+    await grantConsent(app, original.token);
+    await checkOriginalDenied();
+    const switched = await app.inject({
+      method: 'POST', url: '/api/v1/auth/telegram', headers: cookie(original.token),
+      payload: { init_data: buildInitData('910003', { queryId: randomUUID() }) },
+    });
+    expect(switched.statusCode).toBe(200);
+    expect(switched.json().data.account_id).not.toBe(original.accountId);
+    await grantConsent(app, original.token);
+    await checkOriginalDenied();
+
+    expect((await result(otherDevice.token, scanId)).statusCode).toBe(200);
+    expect((await photo(otherDevice.token, scanId)).rawPayload).toEqual(jpeg);
+    expect((await openOrder(otherDevice.token)).statusCode).toBe(200);
+    expect((await patchDiary(app, otherDevice.token, scanId, { op: 'confirm' })).statusCode).toBe(200);
+    expect((await pool.query('SELECT owner_key FROM diary_entry')).rows).toEqual([{ owner_key: original.accountId }]);
+  });
+
+  it('never returns another diary owner’s entry on an inconsistent legacy conflict', async () => {
+    const owner = await login();
+    const foreign = await login('910002');
+    const scanId = await upload(owner.token);
+    await finishRecognition(scanId);
+    await grantConsent(app, owner.token);
+    expect((await patchDiary(app, owner.token, scanId, { op: 'confirm' })).statusCode).toBe(200);
+    await pool.query('UPDATE diary_entry SET owner_key=$2 WHERE recognition_id=$1', [scanId, foreign.accountId]);
+    expect((await patchDiary(app, owner.token, scanId, { op: 'confirm' })).statusCode).toBe(404);
+    expect((await pool.query('SELECT owner_key FROM diary_entry')).rows).toEqual([{ owner_key: foreign.accountId }]);
+  });
+
   it('keeps anonymous uploads owned by the original device and rejects inactive account reads', async () => {
     const anonymous = await deviceSession(app, pool, '203.0.113.52');
     const other = await deviceSession(app, pool, '203.0.113.53');

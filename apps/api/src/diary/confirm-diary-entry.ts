@@ -5,6 +5,7 @@
 // вставка/идемпотентное чтение — в `diary-entry-repository.ts` (`createDiaryEntryGuarded`),
 // единственном месте, создающем строки `diary_entry` (03_architecture.md).
 
+import { scanOwnerSql } from '../scan-access.js';
 import type { DbPool } from '@n4/db';
 import type { MealSlot } from '@n4/shared';
 import { moscowDay } from '../quota/keys.js';
@@ -29,7 +30,7 @@ interface RecognitionRow {
 const SELECT_OWNED_RECOGNITION = `
   SELECT id, status, items, failure_reason
   FROM recognition
-  WHERE id = $1 AND (device_session_id = $2 OR ($3::uuid IS NOT NULL AND account_id = $3))
+  WHERE id = $1 AND ${scanOwnerSql('recognition', '$2', '$3')}
 `;
 
 /**
@@ -95,6 +96,7 @@ export async function confirmDiaryEntry(deps: ConfirmDiaryEntryDeps): Promise<Co
   // владельца: закрывает гонку «проверили тут, отозвали до записи».
   const created = await createDiaryEntryGuarded(deps.pool, {
     owner: deps.owner,
+    actor: { deviceSessionId: deps.deviceSessionId, accountId: deps.accountId },
     recognitionId: deps.recognitionId,
     eatenOn,
     mealSlot,
@@ -105,7 +107,7 @@ export async function confirmDiaryEntry(deps: ConfirmDiaryEntryDeps): Promise<Co
     carbTotal: totals.carb,
     sourceSnapshot: snapshots,
   });
-  if (created.outcome === 'refused') return { outcome: 'refused', reason: 'consent_required' };
+  if (created.outcome !== 'created') return created;
 
   const dayTotals = await recomputeDayTotals(deps.pool, created.entry.owner_key, created.entry.eaten_on);
   return { outcome: 'created', entry: created.entry, totals: dayTotals };

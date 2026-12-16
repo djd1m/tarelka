@@ -1,3 +1,4 @@
+import { scanOwnerSql } from '../scan-access.js';
 import type { FastifyInstance } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { fail, ok } from '@n4/shared';
@@ -19,7 +20,7 @@ export function registerAnalyticsRoutes(app: FastifyInstance, pool: DbPool, owne
     if (data.event === 'pro_view' && data.scan_id === undefined) {
       await recordServiceEvent(pool, 'pro_view', session.deviceSessionId);
     } else if ((data.event === 'lenta_open' || data.event === 'lenta_cart_open') && typeof data.scan_id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(data.scan_id)) {
-      const scan = await pool.query(`SELECT 1 FROM recognition WHERE id = $1 AND device_session_id = $2 AND status = 'done'`, [data.scan_id, session.deviceSessionId]);
+      const scan = await pool.query(`SELECT 1 FROM recognition WHERE id = $1 AND ${scanOwnerSql('recognition', '$2', '$3')} AND status = 'done'`, [data.scan_id, session.deviceSessionId, session.accountId]);
       if (scan.rowCount !== 1) return reply.code(404).send(fail('not_found', 'Скан не найден.'));
       await recordServiceEvent(pool, data.event, session.deviceSessionId, data.scan_id);
     } else return reply.code(422).send(fail('invalid_event', 'Некорректное событие.'));

@@ -18,6 +18,7 @@
 // класс дефекта, что и в самом `delete-diary-entry.ts`, только между МОДУЛЯМИ чтения, а не
 // чтением и записью).
 
+import { scanOwnerSql } from '../scan-access.js';
 import type { DbClient, DbPool } from '@n4/db';
 import { moscowDay } from '../quota/keys.js';
 import { recomputeDayTotals, type DayTotalsResult } from './day-totals.js';
@@ -49,9 +50,7 @@ const EARLIEST_DATE = '2020-01-01';
 
 const SELECT_DAY_ENTRIES = `
   SELECT d.*,
-    CASE WHEN (r.device_session_id = $3::uuid OR ($4::uuid IS NOT NULL AND r.account_id = $4))
-      AND (r.account_id IS NULL OR EXISTS (SELECT 1 FROM account a WHERE a.id = r.account_id AND a.status = 'active'))
-      AND ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM account a WHERE a.id = $4 AND a.status = 'active'))
+    CASE WHEN ${scanOwnerSql('r', '$3', '$4')}
       AND p.file_state = 'present' AND p.normalized_object_key IS NOT NULL
       THEN '/api/v1/scans/' || r.id::text || '/photo' ELSE NULL END AS photo_url
   FROM diary_entry d

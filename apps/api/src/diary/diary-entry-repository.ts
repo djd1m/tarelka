@@ -29,6 +29,7 @@
 // ошибка.
 
 import { withTransaction, type DbClient, type DbPool } from '@n4/db';
+import { lockCompletedScan, type ScanActor } from '../scan-access.js';
 import { enforceConsentBeforeDiaryWrite, type ConsentOwnerRef } from '../consent/enforce-before-diary-write.js';
 
 export interface DiaryEntryRow {
@@ -49,10 +50,12 @@ export interface DiaryEntryRow {
 
 export type CreateDiaryEntryResult =
   | { readonly outcome: 'created'; readonly entry: DiaryEntryRow }
+  | { readonly outcome: 'not_found' }
   | { readonly outcome: 'refused'; readonly reason: 'consent_required' };
 
 export interface CreateDiaryEntryInput {
   readonly owner: ConsentOwnerRef;
+  readonly actor?: ScanActor;
   readonly recognitionId: string;
   readonly eatenOn: string;
   readonly mealSlot: 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -72,7 +75,7 @@ const INSERT_DIARY_ENTRY_SQL = `
   RETURNING *
 `;
 
-const SELECT_BY_RECOGNITION_ID = `SELECT * FROM diary_entry WHERE recognition_id = $1`;
+const SELECT_BY_RECOGNITION_ID = `SELECT * FROM diary_entry WHERE recognition_id = $1 AND owner_key = $2`;
 
 /**
  * ЕДИНСТВЕННЫЙ путь записи `diary_entry` в этом каталоге: проверяет согласие ПЕРЕД `INSERT`,
@@ -85,6 +88,11 @@ export async function createDiaryEntryGuarded(pool: DbPool, input: CreateDiaryEn
   return withTransaction(pool, async (client: DbClient) => {
     const enforcement = await enforceConsentBeforeDiaryWrite(client, input.owner);
     if (enforcement.outcome === 'refused') return { outcome: 'refused', reason: 'consent_required' };
+
+    // A login may have changed between the screen read and the consent lock.
+    if (!await lockCompletedScan(client, input.recognitionId, enforcement.ownerKey, input.actor)) {
+      return { outcome: 'not_found' };
+    }
 
     const result = await client.query<DiaryEntryRow>(INSERT_DIARY_ENTRY_SQL, [
       // `enforcement.ownerKey` — КАНОНИЧЕСКИЙ владелец, за которого guard реально проверил
@@ -106,9 +114,9 @@ export async function createDiaryEntryGuarded(pool: DbPool, input: CreateDiaryEn
 
     // Конфликт по `recognition_id`: строка уже создана РАНЕЕ конкурентным/повторным вызовом.
     // Повторный `confirm` идемпотентен — читаем и возвращаем ту же строку, а не поднимаем ошибку.
-    const existing = await client.query<DiaryEntryRow>(SELECT_BY_RECOGNITION_ID, [input.recognitionId]);
+    const existing = await client.query<DiaryEntryRow>(SELECT_BY_RECOGNITION_ID, [input.recognitionId, enforcement.ownerKey]);
     const existingRow = existing.rows[0];
-    if (existingRow === undefined) throw new Error('конфликт recognition_id без существующей строки diary_entry');
+    if (existingRow === undefined) return { outcome: 'not_found' };
     return { outcome: 'created', entry: existingRow };
   });
 }

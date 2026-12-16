@@ -9,6 +9,7 @@
 // там карточка публичная и владения не проверяет, здесь кадр приватный — владение
 // проверяется тем же кодом, что и `GET /scans/{id}` (`requireSession`).
 
+import { scanOwnerSql } from '../scan-access.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { fail, type Logger } from '@n4/shared';
@@ -23,8 +24,7 @@ export interface ScansPhotoRouteDeps {
 }
 
 const SELECT_PHOTO_ID = `SELECT photo_id FROM recognition WHERE id = $1
-  AND (device_session_id = $2 OR ($3::uuid IS NOT NULL AND account_id = $3))
-  AND (account_id IS NULL OR EXISTS (SELECT 1 FROM account a WHERE a.id = recognition.account_id AND a.status = 'active'))`;
+  AND ${scanOwnerSql('recognition', '$2', '$3')}`;
 
 export function registerScansPhotoRoute(app: FastifyInstance, deps: ScansPhotoRouteDeps): void {
   app.get('/api/v1/scans/:id/photo', async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {

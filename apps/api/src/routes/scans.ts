@@ -1,3 +1,4 @@
+import { scanOwnerSql } from '../scan-access.js';
 import { recordFirstInstall } from '../growth/record-install.js';
 // `POST /api/v1/scans` и `GET /api/v1/scans/{id}` — `EnqueueScanForFeature` и
 // `GetScanStatus` (`02_pseudocode.md`). Требует активную сессию устройства (cookie
@@ -21,8 +22,7 @@ export const SELECT_SCAN_ROW = `
          db_kcal_total, discrepancy_ratio, conflict_flag, conflict_choice, conflict_choice_at, user_corrected, finished_at, created_at,
          photo_id, quota_details
   FROM recognition WHERE id = $1
-    AND (device_session_id = $2 OR ($3::uuid IS NOT NULL AND account_id = $3))
-    AND (account_id IS NULL OR EXISTS (SELECT 1 FROM account a WHERE a.id = recognition.account_id AND a.status = 'active'))
+    AND ${scanOwnerSql('recognition', '$2', '$3')}
 `;
 
 export interface ScansRouteDeps {
