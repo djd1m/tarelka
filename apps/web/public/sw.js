@@ -2,7 +2,7 @@
 /* global self, caches, fetch, Request, Response, URL, TextEncoder */
 (() => {
 'use strict';
-const PUBLIC_CACHE_NAME = "n4-tarelka-public-v1-9710191af1486ee4";
+const PUBLIC_CACHE_NAME = "n4-tarelka-public-v1-e718363f9f0e2fde";
 const PUBLIC_ASSET_PATHS = ["/offline.html","/icons/icon-192.png","/icons/icon-512.png","/icons/apple-touch-icon.png","/fonts/Onest-wght.ttf","/fonts/Unbounded-wght.ttf"];
 const PUBLIC_OFFLINE_DOCUMENT = "<!doctype html>\n<html lang=\"ru\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light\"><title>Тарелка · Нет подключения</title>\n<style>body{margin:0;background:#f5f0e5;color:#252722;font:18px/1.5 system-ui,sans-serif;display:grid;min-height:100svh;place-items:center}main{max-width:28rem;padding:28px}h1{font-size:28px}a{display:inline-flex;align-items:center;min-height:44px;background:#252722;color:#fff;border-radius:16px;padding:4px 20px;text-decoration:none}a:focus-visible{outline:3px solid #936930;outline-offset:4px}</style></head>\n<body><main><p>Тарелка</p><h1>Нет подключения</h1><p>Подключитесь к интернету, чтобы сделать снимок или открыть приложение.</p><a href=\"/\">Попробовать снова</a></main></body>\n</html>\n";
 /**

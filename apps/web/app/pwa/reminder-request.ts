@@ -5,7 +5,7 @@ export class ReminderUiError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); this.name = 'ReminderUiError'; }
 }
 export interface ReminderActor { readonly resetRequired: boolean; readonly remaining?: number }
-export type PreparedReminder = { readonly available: false } | {
+export type PreparedReminder = { readonly available: false; readonly needsBrowser?: true } | {
   readonly available: true; readonly capabilities: Extract<PwaCapabilities, {available:true}>;
   readonly actor: ReminderActor; readonly current: PwaCurrentState;
 };
@@ -97,7 +97,7 @@ export async function freshReminderActor(signal?:AbortSignal,fetcher:typeof fetc
   return parseReminderActor(await reminderRequest('/api/v1/auth/me',{signal},fetcher));
 }
 /** Called only after explicit preferences opening. Disabled capabilities never write. */
-export async function prepareReminderUi(signal?:AbortSignal,fetcher:typeof fetch=fetch):Promise<PreparedReminder> {
+export async function prepareReminderUi(signal?:AbortSignal,fetcher:typeof fetch=fetch,allowBootstrap=true):Promise<PreparedReminder> {
   const capabilities=parseReminderCapabilities(await reminderRequest('/api/v1/pwa/capabilities',{signal},fetcher));
   if(!capabilities.available)return {available:false};
   let actor=await freshReminderActor(signal,fetcher);
@@ -106,6 +106,9 @@ export async function prepareReminderUi(signal?:AbortSignal,fetcher:typeof fetch
   try{current=parseReminderCurrent(await reminderRequest(REMINDER_CURRENT,{signal},fetcher));}
   catch(error){
     if(!(error instanceof ReminderUiError)||![401,404].includes(error.status))throw error;
+    // An unsupported device may still need to disconnect an existing binding.
+    // A missing binding is no reason to create a device or installation there.
+    if(!allowBootstrap)return {available:false,needsBrowser:true};
     await reminderRequest('/api/v1/auth/device',{method:'POST',body:{},signal},fetcher);
     actor=await freshReminderActor(signal,fetcher);
     if(actor.resetRequired)throw new ReminderUiError(409,'session_reset_required');

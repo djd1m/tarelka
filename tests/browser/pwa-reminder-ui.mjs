@@ -34,7 +34,7 @@ const server=createServer({key:await readFile(out+'/key.pem'),cert:await readFil
    if(url.pathname.endsWith('/auth/me'))return send(reset?{authenticated:false,session_reset_required:true}:{authenticated:pro,tier:pro?'pro':undefined,free_trial:{limit:10,used:remaining===null?null:10-remaining,remaining,historical_coverage:remaining===null?'partial':'complete'}});
    if(url.pathname.endsWith('/auth/device'))return send({status:'existing'});
    if(url.pathname.endsWith('/installations/current'))return send({generation:current.generation,state:current.state,preference_version:current.preference_version});
-   if(req.method==='GET'&&url.pathname.endsWith('/current')){const snapshot=structuredClone(current);if(holdCurrent){holdCurrent=false;held.push(()=>send(snapshot));return;}return send(snapshot);}
+   if(req.method==='GET'&&url.pathname.endsWith('/current')){if(scenario==='no-install')return send('not_found',404);const snapshot=structuredClone(current);if(holdCurrent){holdCurrent=false;held.push(()=>send(snapshot));return;}return send(snapshot);}
    if(url.pathname.endsWith('/opt-in')){if(scenario==='conflict'){current={...unbound(),state:'revoked',generation:2};return send('pwa_generation_conflict',409);}current={generation:current.generation,state:'active',preference_version:1,preferences:input.preferences,subscription_active:true,prompt_category:null};return send(current);}
    if(url.pathname.endsWith('/preferences')){assert.equal(input.expected_generation,current.generation);assert.equal(input.expected_version,current.preference_version);current={...current,preference_version:current.preference_version+1,preferences:input.preferences};return send(current);}
    if(req.method==='DELETE'){current={...unbound(),generation:current.generation+1,state:'revoked'};return send({enabled:false,generation:current.generation});}
@@ -58,8 +58,9 @@ async function contextFor(browser,profile,width){
   const registration={scope:location.origin+'/',active:{scriptURL:location.origin+'/sw.js'},pushManager:manager};
   Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{register:async()=>registration,ready:Promise.resolve(registration)}});
   Object.defineProperty(window,'PushManager',{configurable:true,value:class PushManager{}});
-  class Notifications{static get permission(){return window.fixturePermission;}static requestPermission(){window.nativeCounts.permission++;window.nativeCounts.activation.push(navigator.userActivation?.isActive??null);return Promise.resolve(window.fixturePermission==='default'?'granted':window.fixturePermission);}}
+  class Notifications{static get permission(){return window.fixturePermission;}static requestPermission(){window.nativeCounts.permission++;window.nativeCounts.activation.push(navigator.userActivation?.isActive??null);if(window.fixturePermission==='default')window.fixturePermission='granted';return Promise.resolve(window.fixturePermission);}}
   Object.defineProperty(window,'Notification',{configurable:true,value:Notifications});
+  if(profile==='telegram')window.Telegram={WebApp:{initData:'instrumented'}};
   if(profile==='iphone-standalone')Object.defineProperty(navigator,'standalone',{value:true});
  },{key,auth,profile});
  await context.route('**/*',route=>{if(new URL(route.request().url()).origin!==base){external.push(route.request().url());return route.abort();}return route.continue();});
@@ -72,46 +73,123 @@ try{
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){
   const browser=await engine.launch({headless:true,...(name==='chromium'?{args:['--no-sandbox','--ignore-certificate-errors']}: {})});
   try{
-   const profiles=name==='chromium'?[['browser',320],['browser',375],['browser',1280],['iphone-browser',375],['iphone-standalone',375]]:[['browser',320],['browser',375],['browser',1280]];
+   const profiles=[['browser',320],['browser',375],['browser',1280],['iphone-browser',375],['iphone-standalone',375],['telegram',320]];
    for(const [profile,width]of profiles){
     resetFixture();const context=await contextFor(browser,profile,width);const page=await context.newPage();page.on('pageerror',error=>errors.push({name,profile,message:error.message}));
     try{
      const before=requests.filter(r=>r.path.startsWith('/api/')).length;await page.goto(base+'/settings');assert.equal(requests.filter(r=>r.path.startsWith('/api/')).length,before,'closed panel no API/bootstrap');
      assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[0,0]);
+     if(profile==='iphone-browser'||profile==='telegram'){
+      scenario='no-install';
+      await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();
+      await page.getByText('Проверяем настройки…').waitFor({state:'hidden'});
+      await page.locator('section[aria-busy="false"]').waitFor();
+      assert.equal(requests.filter(r=>r.path.startsWith('/api/')).slice(before).some(r=>r.method!=='GET'),false,'no device or installation in unsupported context');
+      assert.match(await page.locator('main').innerText(),profile==='telegram'?/браузере вне Telegram/:/со значка на экране «Домой»/);
+      assert.equal(await page.locator('form').count(),0);
+      assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[0,0]);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      await page.screenshot({path:`${out}/${name}-${profile}-${width}.png`,fullPage:true});
+      results.push({name,profile,width,unsupportedNoWrite:'pass'});continue;
+     }
      await open(page);assert.equal(await page.getByRole('checkbox',{name:'Обед',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Ужин',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).isChecked(),false);
      await page.getByRole('checkbox',{name:'Обед',exact:true}).check();await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).check();assert.match(await preview(page),/Осталось 3 бесплатных снимка/);
      assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[0,0]);
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${name}/${profile}/${width} overflow`);
      const enable=page.getByRole('button',{name:'Включить выбранные напоминания',exact:true});
-     if(profile==='iphone-browser'){assert.equal(await enable.isDisabled(),true);assert.match(await page.locator('main').innerText(),/со значка на главном экране iPhone/);}
-     else{
-      const box=await enable.boundingBox();assert(box&&box.height>=44&&box.width>=44);await enable.focus();await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');assert.equal(await enable.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'),true);
-      await enable.click();await page.getByRole('button',{name:'Сохранить выбор',exact:true}).waitFor();await page.getByText('Выбранные напоминания включены. Время доставки зависит от браузера.',{exact:true}).waitFor();
-      assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[1,1]);if(name==='chromium')assert.deepEqual(await page.evaluate(()=>window.nativeCounts.activation),[true]);
-      await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).uncheck();assert.doesNotMatch(await preview(page),/бесплатных сним/);await page.getByRole('button',{name:'Сохранить выбор',exact:true}).click();await page.getByText('Выбор сохранён.',{exact:true}).waitFor();assert.equal(current.preferences.show_remaining,false);assert.equal(await page.evaluate(()=>window.nativeCounts.permission),1);
-      await page.getByRole('button',{name:'Отключить напоминания',exact:true}).click();await page.getByText('Напоминания отключены. Уже подготовленное уведомление ещё может прийти.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.nativeCounts.unsubscribe),1);assert.equal(await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).isChecked(),false);
-     }
+     const lunchTime=page.getByLabel('Время обеда',{exact:true});
+     await lunchTime.fill('22:00');
+     await page.getByText(/попадает в тихие часы/).waitFor();
+     await lunchTime.fill('09:00');
+     assert.equal(await page.getByText(/попадает в тихие часы/).count(),0);
+     await lunchTime.fill('12:30');
+     const box=await enable.boundingBox();assert(box&&box.height>=44&&box.width>=44);await enable.focus();await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');assert.equal(await enable.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'),true);
+     await enable.click();await page.getByRole('button',{name:'Сохранить выбор',exact:true}).waitFor();await page.getByText('Выбранные напоминания включены. Время доставки зависит от браузера.',{exact:true}).waitFor();
+     await page.getByText(/Обед в 12:30/).waitFor();
+     assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[1,1]);if(name==='chromium')assert.deepEqual(await page.evaluate(()=>window.nativeCounts.activation),[true]);
+     await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).uncheck();assert.doesNotMatch(await preview(page),/бесплатных сним/);await page.getByRole('button',{name:'Сохранить выбор',exact:true}).click();await page.getByText('Выбор сохранён.',{exact:true}).waitFor();assert.equal(current.preferences.show_remaining,false);assert.equal(await page.evaluate(()=>window.nativeCounts.permission),1);
+     await page.getByRole('button',{name:'Отключить напоминания',exact:true}).click();await page.getByText('Напоминания отключены. Уже подготовленное уведомление ещё может прийти.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.nativeCounts.unsubscribe),1);assert.equal(await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).isChecked(),false);
      await page.screenshot({path:`${out}/${name}-${profile}-${width}.png`,fullPage:true});results.push({name,profile,width,promptOnlyGestureAndChoices:'pass'});
     }finally{await context.close();}
    }
    if(name==='chromium'){
     // Additional actor/unknown/budget/denied/entry/stale-response controls.
-    for(const mode of ['disabled','denied','unknown','pro','zero','conflict','entry','inactive-entry','stale']){
+    for(const mode of ['disabled','denied','unknown','pro','zero','conflict','entry','inactive-entry','stale','owner-login','local-loss','ios-denied','lost-on-enable']){
      resetFixture(mode);if(mode==='unknown')remaining=null;if(mode==='pro')pro=true;if(mode==='zero')remaining=0;
-     if(mode==='entry')current={...unbound(),state:'active',preference_version:1,preferences:{...defaults,lunch:{enabled:true,time:'12:30'},show_remaining:true},subscription_active:true,prompt_category:'lunch'};
+     if(mode==='entry'||mode==='local-loss')current={...unbound(),state:'active',preference_version:1,preferences:{...defaults,lunch:{enabled:true,time:'12:30'},show_remaining:true},subscription_active:true,prompt_category:'lunch'};
      if(mode==='inactive-entry')reset=true;
-     const context=await contextFor(browser,'browser',375),page=await context.newPage();page.on('pageerror',error=>errors.push({mode,message:error.message}));
+     const context=await contextFor(browser,mode==='ios-denied'?'iphone-standalone':'browser',375),page=await context.newPage();page.on('pageerror',error=>errors.push({mode,message:error.message}));
      try{
       await page.goto(base+(mode.includes('entry')?'/?reminder=1':'/settings'));
       if(mode==='entry'){await page.getByText('А что у тебя на обед?\nОсталось 3 бесплатных снимка.',{exact:true}).waitFor();assert.equal(new URL(page.url()).search,'');}
       else if(mode==='inactive-entry'){await page.getByText('Не удалось проверить актуальные напоминания. Камерой можно пользоваться; настройки доступны в меню.',{exact:true}).waitFor();assert.doesNotMatch(await page.locator('main').innerText(),/бесплатных снимка/);}
       else if(mode==='disabled'){await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();await page.getByText('Напоминания пока недоступны. Установкой приложения можно пользоваться без них.',{exact:true}).waitFor();}
+      else if(mode==='owner-login'){
+       scenario='disabled';
+       await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();
+       const unavailable=page.getByText(/Напоминания пока недоступны/);
+       await unavailable.waitFor();
+       await page.evaluate(()=>window.setFixtureBusy(true));
+       await page.locator('section[aria-busy="true"]').waitFor();
+       const before=requests.length;
+       await page.evaluate(()=>window.dispatchEvent(new Event('n4-auth-state-changed')));
+       await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+       await page.evaluate(()=>new Promise(resolve=>window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>resolve()))));
+       assert.equal(requests.slice(before).some(r=>r.path.endsWith('/capabilities')),false,'defer capability reads while login is in flight');
+       scenario='normal';
+       await page.evaluate(()=>window.setFixtureBusy(false));
+       await page.getByRole('checkbox',{name:'Обед',exact:true}).check();
+       assert(requests.slice(before).some(r=>r.path.endsWith('/capabilities')));
+       scenario='disabled';
+       await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+       await unavailable.waitFor();
+       assert.equal(await page.locator('form').count(),0);
+       scenario='normal';
+       await page.evaluate(()=>window.dispatchEvent(new Event('n4-auth-state-changed')));
+       assert.equal(await page.getByRole('checkbox',{name:'Обед',exact:true}).isChecked(),false);
+       assert.equal(await page.evaluate(()=>window.nativeCounts.permission),0);
+      }
+      else if(mode==='lost-on-enable'){
+       await open(page);
+       await page.getByRole('checkbox',{name:'Обед',exact:true}).check();
+       await page.evaluate(async()=>{
+        const {pushManager}=await navigator.serviceWorker.ready;
+        pushManager.getSubscription=async()=>null;
+       });
+       await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).click();
+       await page.getByText(/в браузере нет действующей подписки/).waitFor();
+       await page.locator('section[aria-busy="false"]').waitFor();
+       assert.equal(await page.getByText(/Выбранные напоминания включены/).count(),0);
+       assert.equal(await page.evaluate(()=>window.nativeCounts.subscribe),1);
+      }
+      else if(mode==='local-loss'){
+       await page.evaluate(()=>{window.fixturePermission='granted';});
+       await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();
+       await page.getByText(/в браузере нет действующей подписки/).waitFor();
+       assert.equal(await page.getByRole('button',{name:'Сохранить выбор'}).count(),0);
+       assert.equal(await page.evaluate(()=>window.nativeCounts.subscribe),0);
+       await page.getByRole('button',{name:'Отключить напоминания',exact:true}).click();
+       assert.equal(await page.getByRole('checkbox',{name:/Включить заново/}).isChecked(),false);
+       assert.equal(current.state,'revoked');
+      }
+      else if(mode==='denied'||mode==='ios-denied'){
+       scenario='no-install';
+       await page.evaluate(()=>{window.fixturePermission='denied';});
+       const before=requests.length;
+       await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();
+       await page.getByText(mode==='ios-denied'?/«Уведомления» → «Тарелка»/:/разрешение в настройках сайта/).waitFor();
+       assert.equal(requests.slice(before).some(r=>r.method!=='GET'),false);
+       assert.equal(await page.locator('form').count(),0);
+       assert.equal(await page.evaluate(()=>window.nativeCounts.permission),0);
+       scenario='normal';
+       await page.evaluate(()=>{window.fixturePermission='default';window.dispatchEvent(new Event('focus'));});
+       await page.getByRole('checkbox',{name:'Обед',exact:true}).waitFor();
+       assert.equal(await page.evaluate(()=>window.nativeCounts.permission),0);
+      }
       else{
-       if(mode==='denied')await page.evaluate(()=>{window.fixturePermission='denied';});
        await open(page);await page.getByRole('checkbox',{name:'Обед',exact:true}).check();await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).check();
        if(mode==='unknown'||mode==='pro')assert.doesNotMatch(await preview(page),/Осталось|Остался|закончились/);
        if(mode==='zero')assert.match(await preview(page),/Бесплатные снимки закончились/);
-       if(mode==='denied'){assert.equal(await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).isDisabled(),true);assert.equal(await page.evaluate(()=>window.nativeCounts.permission),0);}
        if(mode==='conflict'){await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).click();await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).isDisabled(),true);assert.equal(await page.evaluate(()=>window.nativeCounts.unsubscribe),0);}
        if(mode==='stale'){
         holdCurrent=true;const refreshing=page.getByRole('button',{name:'Обновить настройки',exact:true}).click();await refreshing;
