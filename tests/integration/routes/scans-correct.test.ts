@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { DbPool } from '@n4/db';
+import { withTransaction, type DbPool } from '@n4/db';
 import { createLogger } from '@n4/shared';
 import { buildServer } from '../../../apps/api/src/server.js';
 import { generateSessionToken, hashSessionToken, SESSION_COOKIE_NAME } from '../../../apps/api/src/session/create-device-session.js';
@@ -267,7 +267,11 @@ describe('AC-source-and-correct-23: чужой скан недостижим и 
     ]);
     const before = await pool.query('SELECT items, db_kcal_total FROM recognition WHERE id = $1', [scanId]);
 
-    for (const op of [{ op: 'set_portion', index: 0, mass_g: 100 }, { op: 'delete_item', index: 0 }, { op: 'resolve_conflict', choice: 'take_db' }, { op: 'replace_item', index: 0, food_item_id: rice.id }]) {
+    for (const op of [
+      { op: 'set_portion', index: 0, mass_g: 100 }, { op: 'delete_item', index: 0 },
+      { op: 'resolve_conflict', choice: 'take_db' }, { op: 'replace_item', index: 0, food_item_id: rice.id },
+      { op: 'replace_item', query: 'рис' },
+    ]) {
       const foreignResponse = await app.inject({ method: 'POST', url: `/api/v1/scans/${scanId}/correct`, headers: { cookie: `${SESSION_COOKIE_NAME}=${strangerCookie}`, 'content-type': 'application/json' }, payload: JSON.stringify(op) });
       expect(foreignResponse.statusCode, JSON.stringify(op)).toBe(404);
     }
@@ -277,6 +281,92 @@ describe('AC-source-and-correct-23: чужой скан недостижим и 
     const after = await pool.query('SELECT items, db_kcal_total FROM recognition WHERE id = $1', [scanId]);
     expect(after.rows[0]).toEqual(before.rows[0]);
   }, 30_000);
+});
+
+describe('Правка блюда с нескольких устройств', () => {
+  const search = { op: 'replace_item', query: 'рис' };
+  const remove = { op: 'delete_item', index: 1 };
+
+  async function seedAccount() {
+    const result = await pool.query<{ id: string }>('INSERT INTO account (telegram_user_id) VALUES ($1) RETURNING id', [randomUUID()]);
+    return result.rows[0]!.id;
+  }
+
+  async function setup() {
+    const owner = await seedAccount();
+    const original = await seedSession();
+    const second = await seedSession();
+    await pool.query('UPDATE device_session SET account_id = $1 WHERE cookie_token_hash IN ($2, $3)', [
+      owner, hashSessionToken(original), hashSessionToken(second),
+    ]);
+    const item = { label_ru: 'блюдо', mass_g: 150, food_item_id: null, source_snapshot: null, kcal: null, protein: null, fat: null, carb: null, unmatched: true };
+    const scanId = await seedDoneScan(original, [item, item]);
+    await pool.query('UPDATE recognition SET account_id = $1 WHERE id = $2', [owner, scanId]);
+    const correct = async (cookie: string, payload: Record<string, unknown>) => app.inject({
+      method: 'POST', url: `/api/v1/scans/${scanId}/correct`, headers: { cookie: `${SESSION_COOKIE_NAME}=${cookie}` }, payload,
+    });
+    const read = async () => (await pool.query(
+      'SELECT account_id, device_session_id, items, corrections FROM recognition WHERE id = $1', [scanId],
+    )).rows[0];
+    return { owner, original, second, correct, read };
+  }
+
+  it('второе устройство владельца ищет замену и меняет блюдо даже после смены аккаунта на первом', async () => {
+    const { original, second, correct, read } = await setup();
+    const before = await read();
+    await pool.query('UPDATE device_session SET account_id = $1 WHERE cookie_token_hash = $2', [await seedAccount(), hashSessionToken(original)]);
+
+    const lookup = await correct(second, search);
+    expect(lookup.statusCode).toBe(200);
+    expect(lookup.json().data.candidates).toBeInstanceOf(Array);
+    expect(await read()).toEqual(before);
+    const rice = await findFoodItem('168878');
+    expect((await correct(second, { op: 'replace_item', index: 0, food_item_id: rice.id })).statusCode).toBe(200);
+    expect((await correct(second, { op: 'set_portion', index: 0, mass_g: 200 })).statusCode).toBe(200);
+    expect((await correct(second, remove)).statusCode).toBe(200);
+    expect(await read()).toMatchObject({
+      account_id: before.account_id, device_session_id: before.device_session_id,
+      items: [{ food_item_id: rice.id, mass_g: 200, kcal: rice.kcal_per_100g * 2 }],
+    });
+  });
+
+  it('после выхода, смены аккаунта или начала удаления поиск и правки закрыты даже на первом устройстве', async () => {
+    const { owner, original, second, correct, read } = await setup();
+    const before = await read();
+    const denied = async (cookie: string) => {
+      for (const payload of [search, remove]) {
+        const response = await correct(cookie, payload);
+        expect(response.statusCode).toBe(404);
+        expect(response.json().error.code).toBe('not_found');
+      }
+    };
+    await pool.query('UPDATE device_session SET account_id = NULL WHERE cookie_token_hash = $1', [hashSessionToken(original)]);
+    await denied(original);
+    await pool.query('UPDATE device_session SET account_id = $1 WHERE cookie_token_hash = $2', [await seedAccount(), hashSessionToken(original)]);
+    await denied(original);
+    await pool.query("UPDATE account SET status = 'erasing' WHERE id = $1", [owner]);
+    await denied(second);
+    expect(await read()).toEqual(before);
+  });
+
+  it('выход, начавшийся до блокировки сессии, отменяет конкурентную правку', async () => {
+    const { second, correct, read } = await setup();
+    const before = await read();
+    const { request } = await withTransaction(pool, async (logout) => {
+      const { rows } = await logout.query<{ pid: number }>(
+        'UPDATE device_session SET account_id = NULL WHERE cookie_token_hash = $1 RETURNING pg_backend_pid() AS pid',
+        [hashSessionToken(second)],
+      );
+      // requireSession ещё видит прежний аккаунт. Дождёмся попытки заблокировать строку до COMMIT выхода.
+      const pending = correct(second, remove);
+      await expect.poll(async () => (await pool.query(
+        'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [rows[0]!.pid],
+      )).rowCount, { timeout: 5000 }).toBe(1);
+      return { request: pending };
+    });
+    expect((await request).statusCode).toBe(404);
+    expect(await read()).toEqual(before);
+  });
 });
 
 describe('AC-source-and-correct-26: чужой текст не исполняется', () => {

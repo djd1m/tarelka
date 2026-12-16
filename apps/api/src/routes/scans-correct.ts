@@ -7,7 +7,8 @@ import type { DbPool } from '@n4/db';
 import { withTransaction } from '@n4/db';
 import { searchFoodCandidatesForReplace } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
-import { requireSession } from './scans.js';
+import { requireSession, SELECT_SCAN_ROW } from './scans.js';
+import { lockScanActor, scanOwnerSql } from '../scan-access.js';
 import { buildScanResponse, parseItems, type ScanRow } from '../correct/response.js';
 import { applyCorrectOp, type CurrentScanRow } from '../correct/apply-op.js';
 import { validateOp, validateQuery, type CorrectRequestBody } from '../correct/validate-input.js';
@@ -25,22 +26,23 @@ export interface ScansCorrectRouteDeps {
 
 const SELECT_FOR_CORRECT = `
   SELECT id, status::text AS status, items, confidence, escalated, model_estimate_kcal, failure_reason::text AS failure_reason,
-         db_kcal_total, discrepancy_ratio, conflict_flag, conflict_choice, conflict_choice_at, user_corrected, corrections, finished_at, created_at
-  FROM recognition WHERE id = $1 AND device_session_id = $2
+         db_kcal_total, discrepancy_ratio, conflict_flag, conflict_choice, conflict_choice_at, user_corrected, corrections, finished_at, created_at, photo_id
+  FROM recognition WHERE id = $1 AND ${scanOwnerSql('recognition', '$2', '$3')}
   FOR UPDATE
 `;
 
+// Обновляем только строку, уже проверенную и заблокированную SELECT_FOR_CORRECT.
 const UPDATE_AFTER_CORRECT = `
   UPDATE recognition
-  SET items = $3::jsonb,
-      corrections = $4::jsonb,
-      db_kcal_total = $5,
-      discrepancy_ratio = $6,
-      conflict_flag = $7,
-      conflict_choice = $8,
-      conflict_choice_at = $9,
-      user_corrected = $10
-  WHERE id = $1 AND device_session_id = $2
+  SET items = $2::jsonb,
+      corrections = $3::jsonb,
+      db_kcal_total = $4,
+      discrepancy_ratio = $5,
+      conflict_flag = $6,
+      conflict_choice = $7,
+      conflict_choice_at = $8,
+      user_corrected = $9
+  WHERE id = $1
   RETURNING id, status::text AS status, items, confidence, escalated, model_estimate_kcal, failure_reason::text AS failure_reason,
             db_kcal_total, discrepancy_ratio, conflict_flag, conflict_choice, conflict_choice_at, user_corrected, finished_at, created_at,
             photo_id
@@ -54,6 +56,8 @@ export function registerScansCorrectRoute(app: FastifyInstance, deps: ScansCorre
   app.post('/api/v1/scans/:id/correct', async (request: FastifyRequest<{ Params: { id: string }; Body: CorrectRequestBody }>, reply: FastifyReply) => {
     const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
+    if (session.accountId !== null && session.accountStatus !== 'active') return reply.code(404).send(fail('not_found', 'скан не найден'));
+    const scanParams = [request.params.id, session.deviceSessionId, session.accountId];
 
     const body = (request.body ?? {}) as CorrectRequestBody;
     const opResult = validateOp(body);
@@ -66,19 +70,11 @@ export function registerScansCorrectRoute(app: FastifyInstance, deps: ScansCorre
     if (op === 'replace_item' && typeof body.query === 'string') {
       const queryResult = validateQuery(body);
       if (!queryResult.ok) return reply.code(422).send(fail(queryResult.error.code, queryResult.error.message));
-      const owned = await deps.pool.query<{ status: string }>(`SELECT status::text AS status FROM recognition WHERE id = $1 AND device_session_id = $2`, [request.params.id, session.deviceSessionId]);
-      const ownedRow = owned.rows[0];
-      if (ownedRow === undefined) return reply.code(404).send(fail('not_found', 'скан не найден'));
-      if (ownedRow.status !== 'done') return reply.code(409).send(fail('scan_not_done', 'скан ещё не завершён'));
+      const scanResult = await deps.pool.query<ScanRow>(SELECT_SCAN_ROW, scanParams);
+      const scanRow = scanResult.rows[0];
+      if (scanRow === undefined) return reply.code(404).send(fail('not_found', 'скан не найден'));
+      if (scanRow.status !== 'done') return reply.code(409).send(fail('scan_not_done', 'скан ещё не завершён'));
       const candidates = await searchFoodCandidatesForReplace(deps.pool, queryResult.value);
-      const scanResult = await deps.pool.query<ScanRow>(
-        `SELECT id, status::text AS status, items, confidence, escalated, model_estimate_kcal, failure_reason::text AS failure_reason,
-                db_kcal_total, discrepancy_ratio, conflict_flag, conflict_choice, conflict_choice_at, user_corrected, finished_at, created_at,
-                photo_id
-         FROM recognition WHERE id = $1`,
-        [request.params.id],
-      );
-      const scanRow = scanResult.rows[0] as ScanRow;
       // Чистый поиск не меняет скан — кадр тот же, что и в GET (FR-LOOK-007/DEC-A-050).
       const photo = await resolveScanPhotoResponse(deps.pool, deps.storage, scanRow.id, scanRow.photo_id);
       return reply.code(200).send(ok(buildScanResponse(scanRow, { candidates, photo })));
@@ -86,7 +82,8 @@ export function registerScansCorrectRoute(app: FastifyInstance, deps: ScansCorre
 
     try {
       const updated = await withTransaction(deps.pool, async (client) => {
-        const current = await client.query<CorrectRow>(SELECT_FOR_CORRECT, [request.params.id, session.deviceSessionId]);
+        if (!(await lockScanActor(client, session))) throw new RouteError(404, 'not_found', 'скан не найден');
+        const current = await client.query<CorrectRow>(SELECT_FOR_CORRECT, scanParams);
         const currentRow = current.rows[0];
         // Чужой И несуществующий `id` — ОДИН и тот же `404` (AC-source-and-correct-23).
         if (currentRow === undefined) throw new RouteError(404, 'not_found', 'скан не найден');
@@ -106,8 +103,7 @@ export function registerScansCorrectRoute(app: FastifyInstance, deps: ScansCorre
 
         const userCorrected = currentRow.user_corrected || applied.result.userCorrected;
         const result = await client.query<ScanRow>(UPDATE_AFTER_CORRECT, [
-          request.params.id,
-          session.deviceSessionId,
+          currentRow.id,
           JSON.stringify(applied.result.items),
           JSON.stringify(applied.result.corrections),
           applied.result.dbKcalTotal,
