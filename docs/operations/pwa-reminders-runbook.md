@@ -1,6 +1,6 @@
 # PWA reminders operation and retirement
 
-Initial release uses `N4_PUSH_MODE=disabled`. Install/public offline assets work
+The [16 December owner pilot](pwa-pilot-2026-12-16.md) uses `N4_PUSH_MODE=pilot`. The initial 9 December release used `N4_PUSH_MODE=disabled`. Install/public offline assets work
 independently; disabled capability does not mean a user has granted notification
 permission. Real OS delivery remains unverified until a controlled opted-in
 device test. No test fixture hostname/resolver may enter production configuration.
