@@ -36,6 +36,7 @@
 // проверяет именно это для файлов этой фичи.
 
 import type { DbClient, DbPool } from '@n4/db';
+import { scanOwnerSql, type ScanActor } from '../scan-access.js';
 import type { Kcal, Macro, ShareCardItem } from '@n4/shared';
 
 interface RawSourceSnapshot {
@@ -258,21 +259,24 @@ export function computeCardSnapshotFromItems(items: readonly RawRecognitionItem[
   };
 }
 
-export interface RecognitionForCard {
-  readonly id: string;
-  readonly deviceSessionId: string;
+interface RecognitionForCard {
   readonly status: string;
   readonly photoId: string | null;
+  readonly cardId: string | null;
+  readonly cardOwner: string | null;
+  readonly revoked: boolean;
 }
 
-export async function findOwnedRecognition(executor: DbPool | DbClient, recognitionId: string): Promise<RecognitionForCard | null> {
-  const result = await executor.query<{ id: string; device_session_id: string; status: string; photo_id: string | null; items: unknown }>(
-    'SELECT id, device_session_id, status, photo_id, items FROM recognition WHERE id = $1',
-    [recognitionId],
+// Проверяем сессию, скан и уже выпущенную ссылку одним снимком БД.
+export async function findOwnedRecognition(executor: DbPool | DbClient, recognitionId: string, actor: ScanActor): Promise<RecognitionForCard | null> {
+  const result = await executor.query<RecognitionForCard>(
+    `SELECT r.status, r.photo_id AS "photoId", c.id AS "cardId", c.owner_key AS "cardOwner",
+            c.revoked_at IS NOT NULL AS revoked
+     FROM recognition r LEFT JOIN share_card c ON c.recognition_id = r.id
+     WHERE r.id = $1 AND ${scanOwnerSql('r', '$2', '$3')}`,
+    [recognitionId, actor.deviceSessionId, actor.accountId],
   );
-  const row = result.rows[0];
-  if (row === undefined) return null;
-  return { id: row.id, deviceSessionId: row.device_session_id, status: row.status, photoId: row.photo_id };
+  return result.rows[0] ?? null;
 }
 
 export async function readRecognitionSnapshot(executor: DbPool | DbClient, recognitionId: string): Promise<RecognitionCardSnapshot | null> {

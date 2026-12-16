@@ -4,8 +4,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { fail, ok, type Logger } from '@n4/shared';
-import { createHash } from 'node:crypto';
-import { SESSION_COOKIE_NAME } from '../session/create-device-session.js';
+import { requireSession } from './scans.js';
 import { createShareCard, recordShareClickForCaller, type CreateShareCardDeps } from '../share/create-share-card.js';
 import type { PhotoStorage } from '../photo/store-original.js';
 
@@ -13,21 +12,6 @@ export interface ShareCardsRouteDeps {
   readonly pool: DbPool;
   readonly storage: PhotoStorage;
   readonly logger: Logger;
-}
-
-interface CallerSession {
-  readonly deviceSessionId: string;
-  readonly accountId: string | null;
-}
-
-async function requireCallerSession(request: FastifyRequest, pool: DbPool): Promise<CallerSession | null> {
-  const token = request.cookies[SESSION_COOKIE_NAME];
-  if (token === undefined || token.trim() === '') return null;
-  const hash = createHash('sha256').update(token, 'utf8').digest('hex');
-  const result = await pool.query<{ id: string; account_id: string | null }>('SELECT id, account_id FROM device_session WHERE cookie_token_hash = $1', [hash]);
-  const row = result.rows[0];
-  if (row === undefined) return null;
-  return { deviceSessionId: row.id, accountId: row.account_id };
 }
 
 interface ShareCardsBody {
@@ -38,7 +22,7 @@ export function registerShareCardsRoute(app: FastifyInstance, deps: ShareCardsRo
   const createDeps: CreateShareCardDeps = { pool: deps.pool, storage: deps.storage };
 
   app.post<{ Body: ShareCardsBody }>('/api/v1/share-cards', async (request: FastifyRequest<{ Body: ShareCardsBody }>, reply: FastifyReply) => {
-    const session = await requireCallerSession(request, deps.pool);
+    const session = await requireSession(request, deps.pool);
     if (session === null) return reply.code(401).send(fail('unauthenticated', 'сессия отсутствует'));
 
     const recognitionId = request.body?.recognition_id;

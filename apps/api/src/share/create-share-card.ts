@@ -77,36 +77,26 @@ export function shareCardObjectKey(recognitionId: string): string {
  * «первый вызов маршрута» и «десятый» — это дело маршрута, не создания.
  */
 export async function createShareCard(deps: CreateShareCardDeps, input: CreateShareCardInput): Promise<CreateShareCardOutcome> {
-  const recognition = await findOwnedRecognition(deps.pool, input.recognitionId);
-  // Владение — КАК ВО ВСЕХ маршрутах канона: чужое и несуществующее неразличимы (404).
-  if (recognition === null || recognition.deviceSessionId !== input.callerDeviceSessionId) {
-    return { kind: 'not_found' };
-  }
-  if (recognition.status !== 'done') return { kind: 'not_done' };
+  const actor = { deviceSessionId: input.callerDeviceSessionId, accountId: input.callerAccountId };
+  const initial = await findOwnedRecognition(deps.pool, input.recognitionId, actor);
+  if (initial === null) return { kind: 'not_found' };
+  if (initial.status !== 'done') return { kind: 'not_done' };
 
-  // Идемпотентность — быстрый путь ВНЕ транзакции (шаг 3 псевдокода): не пересобирает файл
-  // и не трогает БД лишний раз, если карточка уже есть. Гонку ДВУХ одновременных первых
-  // вызовов закрывает `ON CONFLICT DO NOTHING` в `createShareCardGuarded` (AC-17), этот
-  // ранний выход — оптимизация повторных вызовов, а не единственная защита.
-  const existingResult = await deps.pool.query<{ id: string }>('SELECT id FROM share_card WHERE recognition_id = $1', [input.recognitionId]);
-  const existingRow = existingResult.rows[0];
-  if (existingRow !== undefined) return { kind: 'existing', cardId: existingRow.id };
-
-  // ИСПРАВЛЕНИЕ (ревизия после гибели предыдущей сессии, DEC-A-034 «отложенная сборка»):
-  // предварительная, НЕ авторитетная проверка согласия — ДО чтения Snapshot, ДО фетча фото и
-  // ДО рендера/загрузки файла в бакет. Без неё для КАЖДОГО скана без согласия (типичный первый
-  // анонимный скан, E14) собирался и клался в бакет JPEG с полным составом блюда (ккал, белки,
-  // жиры, углеводы, название) ДО какого-либо решения о согласии — а DEC-A-034 разрешает сборку
-  // ДО согласия только когда карточка НЕ несёт данных о питании, что здесь неверно. Это ПРОСТОЙ
-  // `pool.query` (без `FOR UPDATE`, без транзакции) — он не участвует в атомарной защите от
-  // гонки с отзывом (FR-9, ниже, в `createShareCardGuarded`) и не обязан участвовать: это только
-  // фильтр «не делать дорогую и небезопасную работу, когда согласия точно нет», а не источник
-  // истины. Гонка «согласие было, но отозвано МЕЖДУ этой проверкой и `createShareCardGuarded`»
-  // остаётся — и остаётся ЗАКОННО: она уже закрыта на уровне СТРОКИ (FR-9) и не создаёт открытую
-  // карточку дольше момента коммита отзыва; здесь речь только про артефакт в бакете для случая,
-  // когда согласия НЕ БЫЛО НИКОГДА, а не про узкое окно гонки.
-  const preCheck = await enforceConsentBeforeDiaryWrite(deps.pool, ownerRefFor(input));
+  // Предварительное согласие нужно и для повторной выдачи ссылки. Вставка новой
+  // карточки защищена повторной проверкой под блокировкой после рендера (DEC-A-034).
+  const owner = ownerRefFor(input);
+  const preCheck = await enforceConsentBeforeDiaryWrite(deps.pool, owner);
   if (preCheck.outcome === 'refused') return { kind: 'refused', reason: 'consent_required' };
+  if (preCheck.ownerKey !== owner.id) return { kind: 'not_found' };
+
+  // Пока проверка согласия ждала FOR UPDATE, могла смениться привязка
+  // сессии. Читаем актуальную карточку перед выдачей ссылки или рендером.
+  const recognition = await findOwnedRecognition(deps.pool, input.recognitionId, actor);
+  if (recognition === null || recognition.status !== 'done') return { kind: 'not_found' };
+  if (recognition.cardId !== null) {
+    if (recognition.revoked || recognition.cardOwner !== preCheck.ownerKey) return { kind: 'not_found' };
+    return { kind: 'existing', cardId: recognition.cardId };
+  }
 
   const snapshot = await readRecognitionSnapshot(deps.pool, input.recognitionId);
   if (snapshot === null) {
@@ -140,13 +130,16 @@ export async function createShareCard(deps: CreateShareCardDeps, input: CreateSh
   await deps.storage.putOriginal(objectKey, imageBuffer, 'image/jpeg');
 
   const created = await createShareCardGuarded(deps.pool, {
-    owner: ownerRefFor(input),
+    owner,
+    actor,
     recognitionId: input.recognitionId,
     objectKey,
     badgeRendered: payload.badgeRendered,
   });
 
-  if (created.outcome === 'refused') return { kind: 'refused', reason: 'consent_required' };
+  if (created.outcome === 'refused') {
+    return created.reason === 'not_found' ? { kind: 'not_found' } : { kind: 'refused', reason: 'consent_required' };
+  }
   return created.outcome === 'created' ? { kind: 'created', cardId: created.id } : { kind: 'existing', cardId: created.id };
 }
 
