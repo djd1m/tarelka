@@ -26,6 +26,12 @@ describe('email configuration is explicit and API-only',()=>{
     expect(()=>mailConfig({...env,N4_RESEND_API_KEY:'re_bad\nkey'},'https://tarelka.test')).toThrow();
     expect(()=>mailConfig(env,'http://tarelka.test')).toThrow('APP_ORIGIN');
   });
+  it('accepts the proposed ASCII domain and Cyrillic sender with independent synthetic credentials',()=>{
+    const from = 'Тарелка <noreply@mail.xn--80aaoue2am.site>';
+    expect(mailConfig({...env, N4_MAIL_FROM:from}, 'https://xn--80aaoue2am.site'))
+      .toEqual({mode:'resend', from, abuseKey:secret, apiKey:env.N4_RESEND_API_KEY});
+    expect(new URL('https://mail.тарелка.site').hostname).toBe('mail.xn--80aaoue2am.site');
+  });
 });
 describe('bounded Resend adapter without real network',()=>{
   it('uses fixed endpoint, server credentials, row idempotency key and escaped body',async()=>{
@@ -34,6 +40,67 @@ describe('bounded Resend adapter without real network',()=>{
     expect(await mailer.send(message,'row-id')).toBe('accepted');
     expect(fetcher.mock.calls[0]![0]).toBe('https://api.resend.com/emails');
     expect(fetcher.mock.calls[0]![1]).toMatchObject({method:'POST',redirect:'error',headers:{'Idempotency-Key':'n4-verify/row-id',authorization:'Bearer re_synthetic_key'}});
+  });
+  it.each([
+    ['confirm-registration', 'Завершите регистрацию', 'пароль', 'Подтвердить регистрацию'],
+    ['verify-email', 'Подтвердите почту', 'тот же аккаунт', 'Подтвердить адрес'],
+  ])('sends one direct, private %s link in each format, with the right next step',async (path, title, hint, action)=>{
+    const url = 'https://xn--80aaoue2am.site/auth/'+path+'#token='+'A_b-'.repeat(10)+'xyz';
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response('{"id":"receipt-1"}'));
+    expect(await new VerificationMailer(config,undefined,fetcher).send({...message,url},'row')).toBe('accepted');
+    const init=fetcher.mock.calls[0]![1]!;
+    expect(init).toMatchObject({method:'POST', headers:{'cache-control':'no-store'}, redirect:'error'});
+    const body=JSON.parse(String(init.body));
+    expect(body).toMatchObject({from:env.N4_MAIL_FROM, to:[message.to], subject:expect.stringContaining(title)});
+    expect(body.subject).not.toContain('token');
+    for (const content of [body.text, body.html]) {
+      expect(content).toContain(hint);
+      expect(content).toContain(action);
+      expect(content).toContain('24 часа');
+      expect(content.split(url)).toHaveLength(2);
+      expect(content).not.toContain(message.to);
+      expect(content).not.toContain(env.N4_RESEND_API_KEY);
+      expect(content).not.toContain(secret);
+    }
+    expect(body.html).toContain('lang="ru"');
+    expect(body.html).toContain('href="'+url+'"');
+    expect(body.html.match(/<a\b/g)).toHaveLength(1);
+    expect(body.html).not.toMatch(/<(script|img|form|iframe|link)\b|url\(/i);
+  });
+  it.each([
+    'http://tarelka.test/auth/verify-email#token=synthetic',
+    'https://user@tarelka.test/auth/verify-email#token=synthetic',
+    'https://tarelka.test/auth/verify-email?token=synthetic',
+    'https://tarelka.test/auth/verify-email#token=abc" onclick="alert(1)',
+    'https://tarelka.test/auth/verify-email#token=abc\nCc: somebody@example.test',
+    'https://tarelka.test/other#token=synthetic',
+    'not a URL',
+  ])('rejects unusable proof links before contacting Resend (%s)',async url=>{
+    const fetcher=vi.fn<typeof fetch>();
+    expect(await new VerificationMailer(config,undefined,fetcher).send({...message,url},'row')).toBe('failed');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('cannot accept a provider receipt from a malformed UTF-8 envelope or a redirected response',async()=>{
+    const badBytes=Buffer.concat([Buffer.from('{"id":"one","extra":"'),Buffer.from([255]),Buffer.from('"}')]);
+    const redirected = Object.defineProperty(new Response('{"id":"one"}'), 'redirected', {value:true});
+    const foreign = Object.defineProperty(new Response('{"id":"one"}'), 'url', {value:'https://other.example.test/'});
+    for (const response of [new Response(badBytes), redirected, foreign]) {
+      const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response);
+      expect(await new VerificationMailer(config,undefined,fetcher).send(message,'row')).toBe('unknown');
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    }
+  });
+  it('cancels a stalled response body after the same 8s budget without retrying',async()=>{
+    vi.useFakeTimers();
+    const cancel=vi.fn();
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response(new ReadableStream({cancel})));
+    const mailer=new VerificationMailer(config,undefined,fetcher);
+    const pending=mailer.send(message,'row');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await pending).toBe('unknown');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(mailer.full).toBe(false);
   });
   it.each(['{}','{"id":""}','{"id":"white space"}','invalid','{"id":22}'])('ambiguous successful response is unknown: %s',body=>new VerificationMailer(config,undefined,vi.fn<typeof fetch>().mockResolvedValue(new Response(body))).send(message,'row').then(x=>expect(x).toBe('unknown')));
   it.each(['\u00a0','\u0085','\u202f','\u200b','\u202e','\u2066','\ufeff','\u001b','\u007f'])('Unicode space/control receipt is unknown: %j',async forbidden=>{
