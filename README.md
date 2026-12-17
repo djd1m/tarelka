@@ -1,9 +1,9 @@
 # 04. ИИ-трекер калорий по фото — «Тарелка»
 
 > **Неделя 04** · `vision` · референс: **[Cal AI](https://www.calai.app/) — 15M загрузок, ~$30M годовой выручки менее чем за 2 года**
-> [Открыть Тарелку](https://xn--80aaoue2am.site/) · [Обзор функций на 16 декабря](docs/mockups/feature-board-2026-12-16/) · [Скачать PDF](docs/mockups/feature-board-2026-12-16/feature-board-onepager.pdf)
+> [Открыть Тарелку](https://xn--80aaoue2am.site/) · [Интерактивный фичаборд](https://raw.githack.com/djd1m/tarelka/main/docs/mockups/feature-board-2026-12-17/index.html) · [Обзор на 17 декабря](docs/mockups/feature-board-2026-12-17/) · [Скачать PDF](docs/mockups/feature-board-2026-12-17/feature-board-onepager.pdf)
 >
-> PWA доступна для установки. Напоминания проверяет владелец, регистрация по почте ожидает настройки Resend, оплата в деморежиме. [Что работает и как проверить](docs/operations/pwa-pilot-2026-12-16.md).
+> Регистрация по почте открыта. На поддерживаемых устройствах напоминания можно включить и без регистрации. Оплата пока в деморежиме. [Что изменилось с вечера 16 декабря](docs/mockups/feature-board-2026-12-17/sources/release.md).
 
 ## Лицензия и права
 
