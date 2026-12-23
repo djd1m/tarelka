@@ -1,9 +1,9 @@
 # N4 «Тарелка» — контекст проекта
 
-> Выпуск 16 декабря 2026 на https://тарелка.site/. API собран из `63f3ad5`, веб-приложение из `5895632`, обработчик фото из `6ff6045`, схема БД 23.
-> Включён пилот уведомлений только для владельца. Доставка на физическом iPhone ещё не подтверждена.
-> Почта выключена до настройки Resend. Платежи остаются в деморежиме.
-> [Текущий выпуск](docs/operations/pwa-pilot-2026-12-16.md) и [обзор функций](docs/mockups/feature-board-2026-12-16/).
+> На 23 декабря 2026 года на https://тарелка.site/ работает сборка от 16 декабря `aef6ab5` со схемой БД 25.
+> Регистрация через Resend и добровольные напоминания доступны. Доставка на физическом iPhone ожидает проверки. Платежи остаются в деморежиме.
+> Закрыто 17 из 19 технических задач. См. [проверки и порядок следующей сборки](docs/operations/release-audit-2026-12-23.md) и [обзор функций](docs/mockups/feature-board-2026-12-17/).
+> Публичная сборка не выдаёт права владельца. Для рабочего выпуска нужен отдельный проверенный список в закрытой копии исходников API.
 > Старые датированные сведения ниже относятся к предыдущим этапам проекта.
 
 Прочитать корневой `CLAUDE.md`, применимые `../../.claude/rules/`, политику моделей и телеметрию
@@ -172,7 +172,7 @@ bash scripts/check-env-wiring.sh   # страж №1 deployment-seams: 17.09.202
 `/feature` прогонять `bash ../../scripts/complexity-router.sh`: код `1` означает L/XL и остановку на
 плане у владельца, код `2` — «проверка не выполнена», а не тир T.
 
-[`.claude/feature-roadmap.json`](.claude/feature-roadmap.json) — одиннадцать фич в линейном порядке
+[`.claude/feature-roadmap.json`](.claude/feature-roadmap.json) — первые одиннадцать фич в линейном порядке
 зависимостей: `foundation` → `scan-pipeline` → `source-and-correct` → `consent-and-telegram-auth` →
 `diary-and-streak` → `share-card-and-growth-events` → `partner-codes-and-cabinet` →
 `pro-interest-and-limits-ui` → `subscription-and-commission` → `partner-links-and-admin` →

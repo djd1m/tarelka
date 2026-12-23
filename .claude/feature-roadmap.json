@@ -13,7 +13,7 @@
   "notes": {
     "complexity_field": "Закрытый набор пакетной схемы simple|medium|complex (тиры S|M|L). Тира XL в схеме нет: scan-pipeline записан complex, но по .claude/rules/complexity-router.md он XL (трогает деньги) и требует остановки на плане у владельца. Фактический тир изменения решает bash ../../scripts/complexity-router.sh по реальному диффу.",
     "experiment": "EXP-N4-001 (docs/development/telemetry/experiments/2026-09-12-n4-profile-ab.md): контролируемые пары — diary-and-streak и share-card-and-growth-events (обе medium). Остальные MVP-фичи чередуются по порядковому номеру: нечётный → плечо A (claude-opus-5), чётный → плечо B (claude-sonnet-5).",
-    "state": "Приложение опубликовано; исторические MVP done не подтверждают реальные платежи. Текущий код и выпуск сверять с новыми feature/release evidence.",
+    "state": "На 23 декабря 2026 года закрыто 17 из 19 технических задач. Версия от 16 декабря включает регистрацию по почте и общедоступные напоминания. Остаются проверка на физическом iPhone и приём реальных платежей. См. docs/operations/release-audit-2026-12-23.md.",
     "release_20261209": "Новые done подтверждены выпуском; PWA/email остаются planned с явными блокерами. Исторические done не означают, что реальные платежи включены.",
     "batch_20261209": "По поручению владельца ведутся отдельные рои settings-compact, email-verification, partner-cabinet-fixes, calendar-photo-markers; далее PWA и реальный платёжный контур. PLAN/VALIDATE завершены, source runtime implementation начат в изолированных ветках для первых трёх; текущий production пока прежний857f770."
   },
@@ -491,12 +491,12 @@
       "id": "pwa-install-and-reminders",
       "number": 14,
       "name": "PWA: иконка, установка и добровольные напоминания",
-      "description": "16 декабря опубликованы значки и режим pilot для владельца. Подписка и отключение проверены на тестовом стенде с имитацией разрешения. Общий доступ ожидает проверки доставки, открытия и отключения на физическом iPhone.",
+      "description": "На поддерживаемых устройствах напоминания включаются с согласия пользователя, в том числе без регистрации. Есть разовый режим, повтор по будням и таймер готовки. Проверены браузерные сценарии с имитацией системного разрешения.",
       "priority": "medium",
       "status": "in_progress",
       "complexity": "complex",
       "blockers": [
-        "До включения доставки проверить реальное opted-in устройство и конфигурацию WebPush; первоначальная публикация с push disabled."
+        "Подтвердить установку PWA, доставку, открытие и отключение уведомления на физическом iPhone."
       ],
       "depends_on": [
         "diary-dark-theme",
@@ -506,7 +506,8 @@
         "docs/backlog/pwa-install-and-meal-reminders.md",
         "docs/features/pwa-install-and-reminders/01_specification.md",
         "docs/features/pwa-reminders-runtime/01_specification.md",
-        "docs/features/pwa-reminders-runtime/review-report.md"
+        "docs/features/pwa-reminders-runtime/review-report.md",
+        "docs/operations/release-audit-2026-12-23.md"
       ],
       "expected_files": [
         "docs/mockups/pwa-2026-12-09/index.html",
@@ -518,20 +519,19 @@
       "id": "pwa-email-verification-resend",
       "number": 15,
       "name": "Обязательное подтверждение новой email-регистрации через Resend",
-      "description": "Код опубликован. 16 декабря обновлены оба шаблона Resend и проверка ответа. До явного подтверждения аккаунт не создаётся. Отправка и новая регистрация по почте выключены до подтверждения домена, настройки ключа и проверки реального письма. Вход в существующий аккаунт и Telegram доступны.",
+      "description": "Регистрация по почте через Resend открыта 16 декабря. Получатель подтвердил доставку контрольного письма. Проверены одноразовое подтверждение адреса, вход по паролю и недействительность использованной ссылки.",
       "priority": "medium",
-      "status": "in_progress",
+      "status": "done",
       "complexity": "complex",
-      "blockers": [
-        "Для включения реальной отправки нужны verified sending domain/DNS, From и отдельный серверный Resend key; код/test/disabled выпуск этим не блокируется."
-      ],
+      "blockers": [],
       "depends_on": [
         "consent-and-telegram-auth"
       ],
       "source_ids": [
         "docs/features/email-verification/01_specification.md",
         "docs/features/email-verification/validation-report.md",
-        "openspec/changes/email-verification/proposal.md"
+        "openspec/changes/email-verification/proposal.md",
+        "docs/operations/release-audit-2026-12-23.md"
       ],
       "expected_files": [
         "docs/backlog/pwa-email-verification-resend.md"
@@ -559,7 +559,7 @@
       "id": "partner-cabinet-fixes",
       "number": 17,
       "name": "Ссылки, полные суммы, события и закрепление партнёра",
-      "description": "Опубликовано9Dec: свои ссылки, prospective referral/install события, полные ledger sums и keyset history, account-first-paid lock; период обновляется без stale replies. Независимый REVIEW закрыт, ставки/реальные выплаты не менялись.",
+      "description": "Кабинеты владельца и партнёра обновлены. Коды генерируются автоматически, в отчётах есть фильтры по периоду и коду. Сквозная проверка от приглашения до корректировки комиссии после частичного возврата пройдена в деморежиме.",
       "priority": "high",
       "status": "done",
       "complexity": "complex",
@@ -571,7 +571,8 @@
       ],
       "source_ids": [
         "docs/features/partner-cabinet-fixes/01_specification.md",
-        "docs/features/partner-cabinet-fixes/validation-report.md"
+        "docs/features/partner-cabinet-fixes/validation-report.md",
+        "docs/operations/release-audit-2026-12-23.md"
       ]
     },
     {
@@ -595,12 +596,12 @@
       "id": "payments-readiness",
       "number": 19,
       "name": "Подготовка реальной оплаты: чеки, ручное продление и точные возвраты",
-      "description": "Опубликован код9Dec runtime6ff6045/schema23, независимо принят6AC: чеки/immutable provenance, ограниченный dispatch, ручное продление, точные частичные возвраты и versioned owner review. Исправлена преждевременная first-paid attribution. Maintenance только GET известных ID. Production fake; собственные ключи магазина ожидаются от владельцев кассы.",
+      "description": "Реальные платежи по решению владельца выключены. Покупка, повторная доставка события, частичный возврат, проверка владельцем и учёт корректировок проверены в изолированном контуре. Демооперации исключены из отчёта о реальных продажах.",
       "priority": "high",
       "status": "in_progress",
       "complexity": "complex",
       "blockers": [
-        "Для реального приёма платежей нужны собственные shop/key и подтверждение целевого магазина/фискализации; код публикуется в fake без реальных списаний."
+        "Подключение ЮKassa отложено владельцем. Реальные списания, выдача чека и возвраты не проверялись."
       ],
       "depends_on": [
         "subscription-and-commission",
@@ -609,7 +610,8 @@
       "source_ids": [
         "docs/features/payments-readiness/01_specification.md",
         "docs/features/payments-readiness/validation-report.md",
-        "docs/features/payments-readiness/05_completion.md"
+        "docs/features/payments-readiness/05_completion.md",
+        "docs/operations/release-audit-2026-12-23.md"
       ]
     }
   ]
