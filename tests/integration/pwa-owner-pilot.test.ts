@@ -35,6 +35,7 @@ function input(): PwaOptInInput {
 }
 const headers = () => ({ origin, 'content-type': 'application/json', 'idempotency-key': randomUUID() });
 const base = '/api/v1/pwa/';
+const diagnostics = base + 'current/diagnostics';
 const isPilot = (a: { email: string | null }) => a.email === owner;
 
 describe('Owner push pilot', () => {
@@ -73,8 +74,102 @@ describe('Owner push pilot', () => {
       const cookies = { ...session, n4_pwa_install: start.cookies.find(c => c.name === 'n4_pwa_install')!.value };
       const result = await app.inject({ method: 'PUT', url: base+'current/opt-in', headers: headers(), cookies, payload: input() });
       expect(result.json().data?.state).toBe('active');
+      expect((await app.inject({ url: diagnostics, cookies })).statusCode).toBe(mode.mode === 'pilot' ? 200 : 404);
       const stop = await app.inject({ method: 'DELETE', url: base+'current/subscription', headers: headers(), cookies, payload: { expected_generation: 1 } });
       expect(stop.json().data.enabled).toBe(false);
+      expect((await app.inject({ url: diagnostics, cookies })).statusCode).toBe(404);
+    } finally { await app.close(); }
+  });
+  it('shows only this schedule and the latest provider result, without sending or touching the binding', async () => {
+    const a = await actor(owner), data = input();
+    const app = buildServer({ pool, config: testApiConfig(), logger, pushConfig: pilot, ownerEmails: [owner] });
+    try {
+      const session = { n4_session: a.token };
+      const start = await app.inject({ method: 'POST', url: base+'installations/current', headers: headers(), cookies: session, payload: {} });
+      const cookies = { ...session, n4_pwa_install: start.cookies.find(c => c.name === 'n4_pwa_install')!.value };
+      const read = () => app.inject({ url: diagnostics, cookies });
+      expect((await read()).statusCode).toBe(404);
+      const result = await app.inject({ method: 'PUT', url: base+'current/opt-in', headers: headers(), cookies, payload: data });
+      expect(result.statusCode).toBe(200);
+      const before = (await pool.query('SELECT last_client_seen_at::text FROM pwa_installation')).rows;
+      const upcoming = (await pool.query<{ next_due_at: Date }>('SELECT next_due_at FROM pwa_schedule WHERE enabled')).rows[0]!;
+      const first = await read();
+      expect(first.statusCode).toBe(200);
+      expect(first.headers['cache-control']).toContain('no-store');
+      expect(first.headers['set-cookie']).toBeUndefined();
+      expect(first.json().data).toEqual({ generation: 1, preference_version: 1, last: null,
+        next: { category: 'lunch', scheduled_at: upcoming.next_due_at.toISOString() } });
+      expect((await pool.query('SELECT 1 FROM pwa_dispatch')).rowCount).toBe(0);
+
+      await pool.query("UPDATE pwa_schedule SET next_due_at=clock_timestamp()-interval '1 second' WHERE enabled");
+      const queue = createPwaDispatchRepository(pool, isPilot);
+      expect(await queue.enqueueDue(true)).toBe(1);
+      const [lease] = await queue.claim(true, randomUUID());
+      expect((await read()).json().data.last.status).toBe('queued');
+      expect(await queue.admit(lease!, true, pilot.vapidKeyId)).not.toBeNull();
+      expect((await read()).json().data.last.status).toBe('sending');
+      await queue.complete(lease!, { kind: 'accepted' });
+      const accepted = await read();
+      expect(accepted.json().data.last).toEqual({ category: 'lunch', scheduled_at: expect.any(String), status: 'accepted', reason: null });
+      expect(accepted.body).not.toMatch(/https:|endpoint|event_id|free_remaining|payload|token|key|@/);
+      expect((await pool.query('SELECT last_client_seen_at::text FROM pwa_installation')).rows).toEqual(before);
+
+      await pool.query("UPDATE pwa_dispatch SET status='skipped',terminal_reason='quiet'");
+      expect((await read()).json().data.last.reason).toBe('quiet');
+      await pool.query("UPDATE pwa_dispatch SET terminal_reason='stale_preferences'");
+      expect((await read()).json().data.last.reason).toBeNull();
+      await pool.query('UPDATE pwa_dispatch SET binding_generation=2');
+      expect((await read()).json().data.last).toBeNull();
+      await pool.query('UPDATE pwa_dispatch SET binding_generation=1,preference_version=2');
+      expect((await read()).json().data.last).toBeNull();
+    } finally { await app.close(); }
+  });
+
+  it('live opens enrollment to non-owners while keeping diagnostics private', async () => {
+    const app = buildServer({ pool, config: testApiConfig(), logger, pushConfig: live, ownerEmails: [owner] });
+    try {
+      const session = { n4_session: (await actor('ordinary@fixture.test')).token };
+      expect((await app.inject({ url: base+'capabilities', cookies: session })).json().data.available).toBe(true);
+      const start = await app.inject({ method: 'POST', url: base+'installations/current', headers: headers(), cookies: session, payload: {} });
+      const cookies = { ...session, n4_pwa_install: start.cookies.find(c => c.name === 'n4_pwa_install')!.value };
+      const payload = input();
+      const at = new Date(Date.now()+900000).toISOString();
+      const preferences = { ...payload.preferences, lunch: { enabled: true, mode: 'once', once_at: at, time: at.slice(11,16) } };
+      const enabled = await app.inject({ method: 'PUT', url: base+'current/opt-in', headers: headers(), cookies, payload: { ...payload, preferences } });
+      expect(enabled.json().data?.preferences.lunch).toEqual(preferences.lunch);
+      expect((await app.inject({ url: diagnostics, cookies })).statusCode).toBe(404);
+    } finally { await app.close(); }
+  });
+
+  it('refuses diagnostics without the exact active pilot binding, including a different session of the owner', async () => {
+    const a = await actor(owner), data = input();
+    const app = buildServer({ pool, config: testApiConfig(), logger, pushConfig: pilot, ownerEmails: [owner] });
+    const modes = [live, { mode: 'disabled' as const }];
+    try {
+      const session = { n4_session: a.token };
+      const start = await app.inject({ method: 'POST', url: base+'installations/current', headers: headers(), cookies: session, payload: {} });
+      const cookies = { ...session, n4_pwa_install: start.cookies.find(c => c.name === 'n4_pwa_install')!.value };
+      await app.inject({ method: 'PUT', url: base+'current/opt-in', headers: headers(), cookies, payload: data });
+      const read = () => app.inject({ url: diagnostics, cookies });
+      expect((await read()).statusCode).toBe(200);
+      for (const pushConfig of modes) {
+        const other = buildServer({ pool, config: testApiConfig(), logger, pushConfig, ownerEmails: [owner] });
+        try { expect((await other.inject({ url: diagnostics, cookies })).statusCode).toBe(pushConfig.mode === 'live' ? 200 : 404); }
+        finally { await other.close(); }
+      }
+      const second = await actor();
+      await pool.query('UPDATE device_session SET account_id=$1 WHERE cookie_token_hash=$2', [a.account, hash(second.token)]);
+      for (const proof of [session, { ...cookies, n4_session: second.token }, { ...cookies, n4_session: (await actor()).token }]) {
+        expect((await app.inject({ url: diagnostics, cookies: proof })).statusCode).toBe(404);
+      }
+      await pool.query("UPDATE pwa_installation SET subscription_expires_at=clock_timestamp()-interval '1 second'");
+      expect((await read()).statusCode).toBe(404);
+      await pool.query("UPDATE pwa_installation SET subscription_expires_at=NULL,last_client_seen_at=clock_timestamp()-interval '91 days'");
+      expect((await read()).statusCode).toBe(404);
+      expect((await pool.query('SELECT state FROM pwa_installation')).rows[0].state).toBe('active');
+      await pool.query("UPDATE pwa_installation SET last_client_seen_at=clock_timestamp()");
+      await pool.query("UPDATE account SET email='other@fixture.test' WHERE id=$1", [a.account]);
+      expect((await read()).statusCode).toBe(404);
     } finally { await app.close(); }
   });
   it('checks locked account on enrollment, replay, and after leasing before admission', async () => {

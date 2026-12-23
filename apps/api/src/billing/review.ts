@@ -6,7 +6,7 @@ import {
 } from '@n4/db';
 import { accrualAmountMinor, fail, ok } from '@n4/shared';
 import { hashSessionToken, SESSION_COOKIE_NAME } from '../session/create-device-session.js';
-import { requireOwner, isOwnerAccount, type AdminDeps } from '../routes/admin.js';
+import { requireOwner, isOwnerAccount, type OwnerLists, type AdminDeps } from '../routes/admin.js';
 import { closedBody, paymentHttpError, privatePayment, requirePaymentOrigin } from './http.js';
 import { fulfillPayment, lockAffectedPartners, type MoneyPayment } from './application.js';
 
@@ -45,11 +45,14 @@ async function previousClawback(db: DbClient, paymentId: string): Promise<number
  * actual owner session; a login/erase waiting at either boundary cannot confer
  * stale owner authority. No global scan-budget gate is added to money writers.
  */
-export async function lockCurrentOwner(db: DbClient, deps: AdminDeps, ownerId: string, buyerId: string, cookie: string): Promise<void> {
-  const accounts = (await db.query<{ id: string; status: string; email: string | null; telegram_user_id: string | null }>(`SELECT id,status,email,telegram_user_id
+export async function lockCurrentOwner(db: DbClient, deps: OwnerLists, ownerId: string, buyerId: string, cookie: string): Promise<void> {
+  const accounts = (await db.query<{ id: string; status: string; email: string | null; telegram_user_id: string | null; email_verified: boolean }>(`SELECT id,status,email,telegram_user_id,email_verified_at IS NOT NULL AS email_verified
     FROM account WHERE id=ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE`, [[...new Set([ownerId,buyerId])].sort()])).rows;
   const owner = accounts.find(row => row.id === ownerId), buyer = accounts.find(row => row.id === buyerId);
-  if (!owner || owner.status !== 'active' || !isOwnerAccount({ email: owner.email, telegramUserId: owner.telegram_user_id }, deps)) throw new PaymentDomainError('not_found');
+  if (!owner || owner.status !== 'active' || !isOwnerAccount({
+    accountId: owner.id, emailVerified: owner.email_verified,
+    email: owner.email, telegramUserId: owner.telegram_user_id,
+  }, deps)) throw new PaymentDomainError('not_found');
   if (buyer?.status !== 'active') throw new PaymentDomainError('account_erasing');
   const session = (await db.query<{ account_id: string | null }>('SELECT account_id FROM device_session WHERE cookie_token_hash=$1 FOR NO KEY UPDATE', [hashSessionToken(cookie)])).rows[0];
   if (session?.account_id !== ownerId) throw new PaymentDomainError('not_found');

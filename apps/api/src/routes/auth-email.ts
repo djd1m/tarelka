@@ -128,13 +128,16 @@ export function registerAuthEmailRoutes(app: FastifyInstance, deps: AuthEmailDep
     const freeTrial = await withTransaction(deps.pool, async (db) => { await lockScanBudget(db); return trialView(await ensureTrialBudget(db, session.deviceSessionId)); });
     if (session.accountId === null) return reply.code(200).send(ok({ authenticated: false, free_trial: freeTrial, email_verification_available: deps.mailAvailable }));
     const account = await deps.pool.query<{ email: string | null; telegram_user_id: string | null; email_verified_at: Date | null }>(
-      `SELECT email, telegram_user_id, email_verified_at FROM account WHERE id = $1`,
+      `SELECT email, telegram_user_id, email_verified_at FROM account WHERE id = $1 AND status = 'active'`,
       [session.accountId],
     );
     const row = account.rows[0];
     if (row === undefined) return reply.code(200).send(ok({ authenticated: false, email_verification_available: deps.mailAvailable }));
     const partner = await deps.pool.query<{ id: string }>(`SELECT id FROM partner WHERE account_id = $1`, [session.accountId]);
-    const owner = isOwnerAccount({ telegramUserId: row.telegram_user_id, email: row.email }, deps.owners);
+    const owner = isOwnerAccount({
+      accountId: session.accountId, emailVerified: row.email_verified_at !== null,
+      telegramUserId: row.telegram_user_id, email: row.email,
+    }, deps.owners);
     return reply.code(200).send(ok({
       authenticated: true,
       free_trial: freeTrial,

@@ -3,19 +3,23 @@ import type { PwaDispatchClaim, PwaDispatchOutcome, PwaDispatchRepository, PwaPu
 import { lockScanBudget, trialView } from '../free-trial.js';
 import { withTransaction, type DbClient, type DbPool } from '../pool.js';
 import { revokePwaInstallations } from './repository.js';
-import { nextPwaOccurrence } from './time.js';
+import { isPwaWeekday, nextPwaOccurrence, pwaWallTime } from './time.js';
 import type { PwaSealedSecret } from './types.js';
+export { pwaWallTime };
 
 type Category = 'lunch' | 'dinner';
-type Reason = 'disabled' | 'revoked' | 'stale_preferences' | 'expired' | 'quiet' | 'paused' | 'cooldown' | 'daily_cap' | 'subscription_expired' | 'retry_exhausted';
+type Reason = 'disabled' | 'revoked' | 'stale_preferences' | 'expired' | 'quiet' | 'paused' | 'cooldown' | 'daily_cap' | 'subscription_expired' | 'retry_exhausted' | 'already_logged';
 interface Installation {
   id: string; device_session_id: string; account_id: string | null; generation: string; state: string;
   last_client_seen_at: Date; subscription_expires_at: Date | null; endpoint_digest: string | null;
   secret_ciphertext: Buffer | null; secret_key_id: string | null; secret_nonce: Buffer | null; secret_tag: Buffer | null; vapid_key_id: string | null;
 }
 interface Preference { version: string; enabled: boolean; timezone: string; quiet_start: string; quiet_end: string; paused_until: Date | null; selected_at: Date | null; show_remaining: boolean }
-interface Schedule { id: string; category: Category; enabled: boolean; local_time: string; next_due_at: Date | null; last_admitted_at: Date | null }
-interface Job { id: string; installation_id: string; category: Category; local_date: string; binding_generation: string; preference_version: string; expires_at: Date; status: string; attempts: number; lease_owner: string | null; lease_fence: string; leased_until: Date | null; not_before: Date; admitted_at: Date | null }
+interface Schedule {
+  id: string; category: Category; enabled: boolean; local_time: string; next_due_at: Date | null; last_admitted_at: Date | null;
+  mode: 'once' | 'weekdays' | 'daily'; requested_at: Date | null; once_at: Date | null;
+}
+interface Job { id: string; installation_id: string; category: Category; local_date: string; binding_generation: string; preference_version: string; scheduled_at: Date; expires_at: Date; status: string; attempts: number; lease_owner: string | null; lease_fence: string; leased_until: Date | null; not_before: Date; admitted_at: Date | null }
 interface Context { installation: Installation; preference: Preference | undefined; schedules: Schedule[]; sessionAccount: string | null; actorActive: boolean }
 
 const batchSize = (value: number): number => { if (!Number.isInteger(value) || value < 1 || value > 50) throw new Error('pwa_invalid_batch'); return value; };
@@ -36,28 +40,47 @@ async function context(db: DbClient, id: string): Promise<Context | null> {
   return { installation, preference, schedules, sessionAccount: session.account_id,
     actorActive: installation.account_id === session.account_id && (session.account_id === null || accounts.some(a => a.id === session.account_id && a.status === 'active')) };
 }
-export function pwaWallTime(at: Date, zone: string): { date: string; time: string } {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);
-  const get = (kind: string) => parts.find(part => part.type === kind)!.value;
-  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
-}
 export function inPwaQuiet(time: string, start: string, end: string): boolean {
   if (start === end) return false;
   return start < end ? time >= start && time < end : time >= start || time < end;
 }
-function reason(c: Context, s: Schedule | undefined, now: Date, enabled: boolean): Reason | null {
+function reason(c: Context, s: Schedule | undefined, now: Date, enabled: boolean, scheduled: Date): Reason | null {
   const i = c.installation, p = c.preference;
   if (!enabled) return 'disabled';
   if (!c.actorActive || i.state !== 'active') return 'revoked';
   if ((i.subscription_expires_at !== null && i.subscription_expires_at <= now) || i.last_client_seen_at.getTime() <= now.getTime() - 90 * 86400000) return 'subscription_expired';
   if (!p?.enabled || !p.selected_at || p.selected_at > now || !s?.enabled) return 'stale_preferences';
   if (p.paused_until && p.paused_until > now) return 'paused';
-  try { if (inPwaQuiet(pwaWallTime(now, p.timezone).time, p.quiet_start, p.quiet_end)) return 'quiet'; }
+  try {
+    const current = pwaWallTime(now, p.timezone);
+    if (inPwaQuiet(current.time, p.quiet_start, p.quiet_end)) return 'quiet';
+    if (s.mode !== 'daily') {
+      // A late worker must not catch up on quiet hours, pauses or weekends.
+      if (!s.requested_at || scheduled < s.requested_at) return 'stale_preferences';
+      if (s.mode === 'once' && scheduled.getTime() !== s.once_at?.getTime()) return 'stale_preferences';
+      if (p.paused_until && p.paused_until > scheduled) return 'paused';
+      const due = pwaWallTime(scheduled, p.timezone);
+      if (due.time !== s.local_time) return 'stale_preferences';
+      if (inPwaQuiet(due.time, p.quiet_start, p.quiet_end)) return 'quiet';
+      if (s.mode === 'weekdays' && (!isPwaWeekday(current.date) || !isPwaWeekday(due.date))) return 'expired';
+    }
+  }
   catch { return 'stale_preferences'; }
   return null;
 }
 async function skip(db: DbClient, id: string, why: Reason, now: Date): Promise<void> {
   await db.query(`UPDATE pwa_dispatch SET status='skipped',terminal_reason=$2,completed_at=$3,lease_owner=NULL,leased_until=NULL WHERE id=$1 AND status IN ('queued','leased')`, [id, why, now]);
+}
+/** Read under the same identity locks as admission. Never copy food data into
+ * the dispatch or notification. A photo still being processed also counts. */
+async function alreadyLogged(db: DbClient, c: Context, s: Schedule, job: Job): Promise<boolean> {
+  const owner = c.sessionAccount === null ? 'account_id IS NULL AND device_session_id=$1' : 'account_id=$1';
+  const match = await db.query(`SELECT 1 FROM recognition
+    WHERE ${owner} AND photo_id IS NOT NULL AND (status='done' OR status='queued')
+    AND created_at>=GREATEST($2::timestamptz-interval '90 minutes',$3::timestamptz)
+    AND created_at<=statement_timestamp() LIMIT 1`,
+  [c.sessionAccount ?? c.installation.device_session_id, job.scheduled_at, s.requested_at]);
+  return match.rowCount === 1;
 }
 async function admissionCap(db: DbClient, c: Context, s: Schedule, job: Job, now: Date): Promise<Reason | null> {
   if (job.admitted_at) return null; // Retry retains its original admission/day/cooldown.
@@ -77,9 +100,9 @@ async function admissionCap(db: DbClient, c: Context, s: Schedule, job: Job, now
     AND d.admitted_at<(date_trunc('day',$2::timestamptz AT TIME ZONE 'UTC')+interval '1 day') AT TIME ZONE 'UTC'`, [c.installation.device_session_id, now])).rows[0]!;
   return Number(count.count) >= 2 ? 'daily_cap' : null;
 }
-/** One snapshot/client. Never allocates, merges, debits or repairs a canonical budget. */
+/** A known zero means no Pro access and no free scans. Unknown or paid returns null.
+ * Read-only and separate from permission to display the number on a lock screen. */
 async function remainingSnapshot(db: DbClient, c: Context, now: Date): Promise<number | null> {
-  if (!c.preference?.show_remaining) return null;
   const row = (await db.query<{ session_budget: string | null; account_budget: string | null; id: string | null; used: number | null; historical_coverage_complete: boolean | null; paid: boolean }>(`SELECT ds.free_trial_budget_id AS session_budget,a.free_trial_budget_id AS account_budget,
     b.id,b.used,b.historical_coverage_complete,
     EXISTS(SELECT 1 FROM subscription sub WHERE sub.account_id=ds.account_id AND sub.status IN ('active','canceled') AND sub.current_period_end>$2) AS paid
@@ -106,14 +129,17 @@ export function createPwaDispatchRepository(pool: DbPool, eligible?: PwaEligibil
           const c = await context(db, hint.installation_id); if (!c) return false;
           const s = c.schedules.find(row => row.id === hint.id), now = await clock(db);
           if (!s?.enabled || !s.next_due_at || s.next_due_at > now || !c.preference) return false;
-          let why = reason(c, s, now, enabled), date: string;
+          let why = reason(c, s, now, enabled, s.next_due_at), date: string;
           try { date = pwaWallTime(s.next_due_at, c.preference.timezone).date; }
           catch { await db.query('UPDATE pwa_schedule SET enabled=false,next_due_at=NULL WHERE id=$1', [s.id]); return false; }
           if (s.next_due_at.getTime() + 900000 <= now.getTime()) why = 'expired';
           const out = await db.query(`INSERT INTO pwa_dispatch(installation_id,category,local_date,binding_generation,preference_version,scheduled_at,expires_at,not_before,status,terminal_reason,completed_at)
             VALUES($1,$2,$3,$4,$5,$6,$7,$6,$8,$9,$10) ON CONFLICT(installation_id,category,local_date) DO NOTHING RETURNING id`,
           [c.installation.id, s.category, date, c.installation.generation, c.preference.version, s.next_due_at, new Date(s.next_due_at.getTime() + 900000), why ? 'skipped' : 'queued', why, why ? now : null]);
-          await db.query('UPDATE pwa_schedule SET next_due_at=$2 WHERE id=$1', [s.id, nextPwaOccurrence(now, c.preference.timezone, s.local_time)]);
+          // A one-shot is consumed atomically with enqueue, including quiet skips.
+          // Leave its authority in place only for the existing dispatch and retries.
+          const next = s.mode === 'once' ? null : nextPwaOccurrence(now, c.preference.timezone, s.local_time, s.mode);
+          await db.query('UPDATE pwa_schedule SET next_due_at=$2 WHERE id=$1', [s.id, next]);
           return (out.rowCount ?? 0) > 0;
         });
         if (inserted) scheduled += 1;
@@ -131,7 +157,7 @@ export function createPwaDispatchRepository(pool: DbPool, eligible?: PwaEligibil
           const job = (await db.query<Job>('SELECT * FROM pwa_dispatch WHERE id=$1 FOR UPDATE', [hint.id])).rows[0], now = await clock(db);
           if (!job || !['queued','leased'].includes(job.status) || job.not_before > now || (job.status === 'leased' && job.leased_until && job.leased_until > now)) return null;
           const s = c.schedules.find(row => row.category === job.category);
-          let why = reason(c, s, now, enabled);
+          let why = reason(c, s, now, enabled, job.scheduled_at);
           if (job.expires_at <= now) why = 'expired';
           if (job.binding_generation !== c.installation.generation || job.preference_version !== c.preference?.version) why = 'stale_preferences';
           if (job.attempts >= 3) why = 'retry_exhausted';
@@ -151,17 +177,22 @@ export function createPwaDispatchRepository(pool: DbPool, eligible?: PwaEligibil
         const job = (await db.query<Job>('SELECT * FROM pwa_dispatch WHERE id=$1 FOR UPDATE', [claim.dispatchId])).rows[0], now = await clock(db);
         if (!job || !matching(job, claim) || job.status !== 'leased') return null;
         const s = c.schedules.find(row => row.category === job.category), i = c.installation;
-        let why = reason(c, s, now, enabled);
+        let why = reason(c, s, now, enabled, job.scheduled_at);
         if (job.binding_generation !== i.generation || job.preference_version !== c.preference?.version || i.vapid_key_id !== vapidKeyId) why = 'stale_preferences';
         if (!job.leased_until || job.leased_until <= now || job.expires_at <= now) why = 'expired';
         if (job.attempts >= 3) why = 'retry_exhausted';
         if (!why && !await eligibleForPush(db, c.sessionAccount, eligible)) why = 'disabled';
         if (!why && s) why = await admissionCap(db, c, s, job, now);
+        // Check at the last authorization point, including provider retries.
+        if (!why && s && s.mode !== 'daily' && await alreadyLogged(db, c, s, job)) why = 'already_logged';
         if (why) { await skip(db, job.id, why, now); return null; }
         if (!i.endpoint_digest || !i.secret_ciphertext || !i.secret_key_id || !i.secret_nonce || !i.secret_tag || !i.vapid_key_id) { await skip(db, job.id, 'revoked', now); return null; }
         const payload: PwaPushPayload = { v: 1, event_id: job.id, expires_at: job.expires_at.toISOString(), category: job.category };
-        const remaining = await remainingSnapshot(db, c, now);
-        const snapshot: PwaPushPayload = remaining === null ? payload : { ...payload, free_remaining: remaining };
+        const smart = s?.mode === 'once' || s?.mode === 'weekdays';
+        const disclose = c.preference?.show_remaining === true;
+        const remaining = smart || disclose ? await remainingSnapshot(db, c, now) : null;
+        if (smart && remaining === 0) { await skip(db, job.id, 'disabled', now); return null; }
+        const snapshot: PwaPushPayload = disclose && remaining !== null ? { ...payload, free_remaining: remaining } : payload;
         if (Buffer.byteLength(JSON.stringify(snapshot), 'utf8') > 512) throw new Error('pwa_payload_invalid');
         if (!job.admitted_at) await db.query('UPDATE pwa_schedule SET last_admitted_at=$3 WHERE installation_id=$1 AND category=$2', [i.id, job.category, now]);
         await db.query(`UPDATE pwa_dispatch SET status='sending',attempts=attempts+1,admitted_at=coalesce(admitted_at,$2),payload_snapshot=$3,payload_snapshot_at=$2,

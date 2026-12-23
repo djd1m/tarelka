@@ -6,6 +6,10 @@ import { watchAccountRefresh } from '../auth/account-refresh';
 import { readInstallContext } from './install-controller';
 import { beginReminderEnable, disableReminders, prepareReminderBrowser, saveReminderPreferences, subscriptionMatchesKey, type ReminderBrowser } from './reminder-browser';
 import { prepareReminderUi, reminderPreview, reminderUiMessage, suggestedReminderPreferences, validateReminderDraft, type PreparedReminder } from './reminder-request';
+import { inQuietHours } from './reminder-pilot';
+import { PilotDiagnostics, PilotTimeChoice } from './reminder-pilot-panel';
+import { pauseUntilTomorrow, scheduleSummary } from './smart-settings';
+import { MealSettings, PrivacySettings } from './smart-settings-controls';
 import styles from './reminder-panel.module.css';
 
 type View = {kind:'idle'|'loading'|'error';message?:string}|{kind:'ready';prepared:PreparedReminder;browser:ReminderBrowser|null;guidance:string|null};
@@ -30,29 +34,22 @@ function recoveryGuidance(prepared:PreparedReminder,browser:ReminderBrowser|null
   return null;
 }
 
-function savedSchedule(preferences:PwaPreferences):string {
-  const {lunch,dinner,paused_until}=preferences;
-  if(!lunch.enabled&&!dinner.enabled)return 'Обед и ужин выключены.';
-  if(paused_until&&Date.parse(paused_until)>Date.now())return 'Пауза до '+new Date(paused_until).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})+' по времени устройства.';
-  const meals=[lunch.enabled&&'Обед в '+lunch.time,dinner.enabled&&'Ужин в '+dinner.time].filter(Boolean);
-  return meals.join(' · ')+' · '+preferences.timezone;
-}
-
 function overlapsQuiet({lunch,dinner,quiet:{start,end}}:PwaPreferences):boolean {
   // Same half-open local interval as dispatch.inPwaQuiet, including midnight.
-  return start!==end&&[lunch,dinner].some(({enabled,time})=>enabled&&(start<end?time>=start&&time<end:time>=start||time<end));
+  return [lunch,dinner].some(({enabled,time})=>enabled&&inQuietHours(time,{start,end}));
 }
 
 export function PwaReminderPanel({active=false,busy=false}:{readonly active?:boolean;readonly busy?:boolean}) {
   const [view,setView]=useState<View>({kind:'idle'}),[draft,setDraft]=useState<PwaPreferences>(()=>suggestedReminderPreferences());
   const [notice,setNotice]=useState(''),[pending,setPending]=useState(false),[confirmRebind,setConfirmRebind]=useState(false),[replaceExisting,setReplaceExisting]=useState(false);
   const [pauseText,setPauseText]=useState('');
+  const [editing,setEditing]=useState(false),[advanced,setAdvanced]=useState(false),[dirty,setDirty]=useState(false);
   const epoch=useRef(0),controller=useRef<AbortController|null>(null),mounted=useRef(false),running=useRef(false),mutationToken=useRef(0);
-  const invalidate=useCallback(()=>{epoch.current++;mutationToken.current++;controller.current?.abort();controller.current=null;running.current=false;setPending(false);setView({kind:'loading'});setNotice('');setDraft(suggestedReminderPreferences());setPauseText('');setConfirmRebind(false);setReplaceExisting(false);},[]);
+  const invalidate=useCallback(()=>{epoch.current++;mutationToken.current++;controller.current?.abort();controller.current=null;running.current=false;setPending(false);setView({kind:'loading'});setNotice('');setDraft(suggestedReminderPreferences());setPauseText('');setConfirmRebind(false);setDirty(false);setEditing(false);setAdvanced(false);setReplaceExisting(false);},[]);
   const refresh=useCallback(async()=>{
     if(!active||busy||!mounted.current)return;
     const request=++epoch.current;controller.current?.abort();const abort=new AbortController();controller.current=abort;
-    setView({kind:'loading'});setNotice('');setDraft(suggestedReminderPreferences());setPauseText('');setConfirmRebind(false);setReplaceExisting(false);
+    setView({kind:'loading'});setNotice('');setDraft(suggestedReminderPreferences());setPauseText('');setConfirmRebind(false);setDirty(false);setEditing(false);setAdvanced(false);setReplaceExisting(false);
     try {
       const deviceHint=deviceGuidance();
       const prepared=await prepareReminderUi(abort.signal,fetch,deviceHint===null);
@@ -78,9 +75,24 @@ export function PwaReminderPanel({active=false,busy=false}:{readonly active?:boo
   const prepared=view.kind==='ready'&&view.prepared.available?view.prepared:null;
   const browser=view.kind==='ready'?view.browser:null;
   const disabled=busy||pending||!prepared;
-  const update=(patch:Partial<PwaPreferences>)=>{if(!disabled){setDraft(value=>({...value,...patch}));setNotice('');}};
+  const update=(patch:Partial<PwaPreferences>)=>{if(!disabled){setDraft(value=>({...value,...patch}));setNotice('');setDirty(true);}};
   const hasChoice=draft.lunch.enabled||draft.dinner.enabled;
   const isActive=prepared?.current.state==='active';
+  const current=prepared?.current.preferences;
+  const paused=Boolean(current?.paused_until&&Date.parse(current.paused_until)>Date.now());
+  const hasOnce=draft.lunch.mode==='once'||draft.dinner.mode==='once';
+  const fixedZone=hasOnce||current?.lunch.mode==='once'||current?.dinner.mode==='once';
+  const smartMeals=[draft.lunch,draft.dinner].filter(meal=>meal.enabled&&meal.mode);
+  useEffect(()=>{
+    // Re-read completed one-shots and elapsed pauses while settings remain on screen.
+    if(!current||pending||dirty)return;
+    const now=Date.now();
+    const deadlines=[current.paused_until,current.lunch.once_at,current.dinner.once_at]
+      .map(value=>value?Date.parse(value):0).filter(at=>at>now&&at-now<2147483000);
+    if(!deadlines.length)return;
+    const timer=setTimeout(()=>{if(!running.current)void refresh();},Math.min(...deadlines)-now+250);
+    return()=>clearTimeout(timer);
+  },[current,dirty,pending,refresh]);
   const replacement=Boolean(prepared&&browser?.existing&&!subscriptionMatchesKey(browser.existing,prepared.capabilities.public_key));
   let valid=true;try{validateReminderDraft(draft);}catch{valid=false;}
   const permission=browser?.permission();
@@ -97,11 +109,34 @@ export function PwaReminderPanel({active=false,busy=false}:{readonly active?:boo
     return {request:epoch.current,mutation:++mutationToken.current,signal:controller.current!.signal};
   };
   const finish=(mutation:number)=>{if(mounted.current&&mutation===mutationToken.current){running.current=false;setPending(false);}};
-  const save=async()=>{
+  const save=async(next:PwaPreferences=draft,message='Выбор сохранён.')=>{
     const operation=start();if(!operation||!prepared)return;
-    try{await saveReminderPreferences(prepared.current,draft,operation.signal);await done(operation.request,'Выбор сохранён.');}
-    catch(error){if(mounted.current&&operation.request===epoch.current){if('status' in Object(error)&&(error as {status:number}).status===409)await done(operation.request,reminderUiMessage(error));else setNotice(reminderUiMessage(error));}}
+    setDraft(next);
+    try {
+      const updated=await saveReminderPreferences(prepared.current,next,operation.signal);
+      if(!mounted.current||operation.request!==epoch.current||view.kind!=='ready')return;
+      if(updated.state!=='active'||!updated.preferences||updated.generation!==prepared.current.generation
+        ||updated.preference_version!==prepared.current.preference_version+1){
+        await done(operation.request,'Настройки изменились. Проверьте свой выбор.');
+        return;
+      }
+      // Only accept the acknowledged binding/version, preserving the visible panel and scroll position.
+      setView({...view,prepared:{...prepared,current:updated}});
+      setDraft(updated.preferences);setPauseText(updated.preferences.paused_until?toLocalInput(updated.preferences.paused_until):'');
+      setEditing(false);setAdvanced(false);setDirty(false);setNotice(message);
+    }
+    catch(error){
+      if(!mounted.current||operation.request!==epoch.current)return;
+      setDraft(draft);
+      if('status' in Object(error)&&[401,403,404,409].includes((error as {status:number}).status))await done(operation.request,reminderUiMessage(error));
+      else setNotice(reminderUiMessage(error));
+    }
     finally{finish(operation.mutation);}
+  };
+  // The compact controls save just their own change. Never submit unconfirmed edits alongside one.
+  const toggle=(patch:Partial<PwaPreferences>)=>{
+    if(isActive&&!dirty&&!editing&&!advanced)void save({...draft,...patch});
+    else update(patch);
   };
   const enable=()=>{
     const operation=start();if(!operation||!prepared||!browser)return;
@@ -135,26 +170,44 @@ export function PwaReminderPanel({active=false,busy=false}:{readonly active?:boo
     {guidance?<><p role="status">{guidance}</p>
       {isActive?<div className={styles.actions}><button type="button" className={styles.secondary} disabled={disabled} onClick={()=>void disable()}>Отключить напоминания</button></div>:null}
     </>:prepared?<>
-      {prepared.current.preferences?<p><strong>Сохранено</strong><br/>{savedSchedule(prepared.current.preferences)}</p>
-        :<p className={styles.helper}>Выберите обед или ужин и время. Включить уведомления можно внизу формы.</p>}
+      {current?<div className={styles.summary}>
+        <span aria-hidden="true">{paused?'Ⅱ':current.lunch.enabled||current.dinner.enabled?'✓':'○'}</span>
+        {scheduleSummary(current)}
+      </div>:<p className={styles.helper}>Выберите обед или ужин. По умолчанию напомним по будням.</p>}
       <form className={styles.form} onSubmit={event=>event.preventDefault()}>
-        <fieldset disabled={disabled}><legend>Когда напомнить</legend><div className={styles.choices}>
-          {(['lunch','dinner'] as const).map(category=><div className={styles.meal} key={category}><label className={styles.choice}><input type="checkbox" checked={draft[category].enabled} onChange={event=>update({[category]:{...draft[category],enabled:event.target.checked}})}/><span>{category==='lunch'?'Обед':'Ужин'}</span></label><input aria-label={category==='lunch'?'Время обеда':'Время ужина'} className={styles.input} type="time" required value={draft[category].time} onChange={event=>update({[category]:{...draft[category],time:event.target.value}})}/></div>)}
-        </div></fieldset>
-        <label className={styles.label}>Часовой пояс<input className={styles.input} value={draft.timezone} disabled={disabled} onChange={event=>update({timezone:event.target.value})} autoComplete="off" spellCheck={false}/></label>
-        <fieldset disabled={disabled}><legend>Тихие часы</legend><div className={styles.times}><label className={styles.label}>С<input className={styles.input} type="time" required value={draft.quiet.start} onChange={event=>update({quiet:{...draft.quiet,start:event.target.value}})}/></label><label className={styles.label}>До<input className={styles.input} type="time" required value={draft.quiet.end} onChange={event=>update({quiet:{...draft.quiet,end:event.target.value}})}/></label></div></fieldset>
+        <MealSettings draft={draft} original={current??null} editing={editing} disabled={disabled}
+          toggleEdit={()=>setEditing(value=>!value)} update={update} toggle={toggle}/>
+        <PrivacySettings draft={draft} disabled={disabled} toggle={toggle} previews={previews} remaining={prepared.actor.remaining}/>
         {valid&&overlapsQuiet(draft)?<p role="status" className={styles.error}>Выбранное время попадает в тихие часы. В это время уведомления не отправляются.</p>:null}
-        <label className={styles.label}>Пауза до · время устройства (необязательно)<input className={styles.input} type="datetime-local" disabled={disabled} value={pauseText} onChange={event=>{const value=event.target.value;setPauseText(value);const at=value?new Date(value):null;update({paused_until:at&&Number.isFinite(at.getTime())?at.toISOString():value?value:null});}}/></label>
-        <label className={styles.choice}><input type="checkbox" checked={draft.show_remaining} disabled={disabled} onChange={event=>update({show_remaining:event.target.checked})}/><span>Показывать остаток бесплатных снимков в уведомлении</span></label>
-        <p className={styles.helper}>Остаток на момент подготовки уведомления будет виден и на экране блокировки. Откройте приложение, чтобы увидеть актуальное число.</p>
-        <figure className={styles.preview}><figcaption>Предпросмотр уведомления</figcaption><strong>Тарелка</strong>{previews.length?previews.map((copy,index)=><p key={index}>{copy.body}</p>):<p>Выберите обед или ужин — здесь появится текст.</p>}{draft.show_remaining&&prepared.actor.remaining===undefined?<p className={styles.helper}>Точный бесплатный остаток не подтверждён или у вас Pro. Число не добавим.</p>:null}</figure>
         {prepared.current.state==='revoked'?<label className={styles.choice}><input type="checkbox" checked={confirmRebind} disabled={disabled} onChange={event=>setConfirmRebind(event.target.checked)}/><span>Включить заново для текущего пользователя этого браузера</span></label>:null}
         {replacement?<label className={styles.choice}><input type="checkbox" checked={replaceExisting} disabled={disabled} onChange={event=>setReplaceExisting(event.target.checked)}/><span>Заменить прежнюю подписку уведомлений этого браузера</span></label>:null}
-        {!valid?<p role="alert" className={styles.error}>Проверьте время, часовой пояс и будущую дату паузы (до 90 дней).</p>:null}
-        <div className={styles.actions}>{isActive?<><button type="button" disabled={disabled||!valid} onClick={()=>void save()}>Сохранить выбор</button><button type="button" className={styles.secondary} disabled={disabled} onClick={()=>void disable()}>Отключить напоминания</button></>:<button type="button" disabled={disabled||!canEnable} onClick={enable}>{pending?'Включаем…':'Включить выбранные напоминания'}</button>}</div>
+        {isActive&&!dirty&&(paused||hasChoice)&&<button type="button" className={styles.pause} disabled={disabled} onClick={()=>{
+          void save({...draft,paused_until:paused?null:pauseUntilTomorrow(draft.timezone)},paused?'Напоминания возобновлены.':'Напоминания на паузе до завтра.');
+        }}><span aria-hidden="true">{paused?'▷':'Ⅱ'}</span>{paused?'Возобновить':'Пауза до завтра'}</button>}
+        {isActive&&!dirty&&<button type="button" className={styles.off} disabled={disabled} onClick={()=>void disable()}>Отключить напоминания</button>}
+        <p className={styles.helper}>
+          {draft.quiet.start===draft.quiet.end?'Тихие часы выключены.':'С '+draft.quiet.start+' до '+draft.quiet.end+' — тихие часы.'}
+          {smartMeals.length>0&&smartMeals.length===Number(draft.lunch.enabled)+Number(draft.dinner.enabled)?' Если уже есть свежее фото блюда, пуш пропустим.':null}
+        </p>
+        <button type="button" className={styles.expand} disabled={disabled} aria-expanded={advanced}
+          onClick={()=>setAdvanced(value=>!value)}>Дополнительно<span aria-hidden="true">›</span></button>
+        {advanced&&<div className={styles.advanced}>
+          <label className={styles.label}>Часовой пояс<input className={styles.input} value={draft.timezone} disabled={disabled||fixedZone} onChange={event=>update({timezone:event.target.value})} autoComplete="off" spellCheck={false}/></label>
+          {fixedZone&&<p className={styles.helper}>Часовой пояс можно изменить после разового напоминания или его отмены.</p>}
+          <fieldset disabled={disabled}><legend>Тихие часы</legend><div className={styles.times}><label className={styles.label}>С<input className={styles.input} type="time" required value={draft.quiet.start} onChange={event=>update({quiet:{...draft.quiet,start:event.target.value}})}/></label><label className={styles.label}>До<input className={styles.input} type="time" required value={draft.quiet.end} onChange={event=>update({quiet:{...draft.quiet,end:event.target.value}})}/></label></div></fieldset>
+          <label className={styles.label}>Пауза до · время устройства<input className={styles.input} type="datetime-local" disabled={disabled} value={pauseText} onChange={event=>{const value=event.target.value;setPauseText(value);const at=value?new Date(value):null;update({paused_until:at&&Number.isFinite(at.getTime())?at.toISOString():value?value:null});}}/></label>
+          {prepared.actor.owner&&<PilotTimeChoice draft={draft} disabled={disabled||!valid} update={update}/>}
+          {prepared.actor.owner&&isActive&&!disabled&&<PilotDiagnostics key={prepared.current.generation+'-'+prepared.current.preference_version} current={prepared.current}/>}
+          <button className={styles.refresh} type="button" disabled={disabled} onClick={()=>void refresh()}>Обновить настройки</button>
+        </div>}
+        {!valid?<p role="alert" className={styles.error}>{hasOnce?'Проверьте время разового напоминания и дату паузы. Напоминание должно быть в будущем.':'Проверьте время, часовой пояс и будущую дату паузы (до 90 дней).'}</p>:null}
+        {isActive?dirty&&<div className={styles.actions}>
+          <button type="button" disabled={disabled||!valid} onClick={()=>void save()}>Сохранить выбор</button>
+          <button type="button" className={styles.secondary} disabled={disabled} onClick={()=>void refresh()}>Отмена</button>
+        </div>:<div className={styles.actions}><button type="button" disabled={disabled||!canEnable} onClick={enable}>{pending?'Включаем…':'Включить выбранные напоминания'}</button></div>}
       </form>
     </>:null}
-    {view.kind==='ready'&&!disabledByServer?<button style={{marginTop:10}} className={styles.refresh} type="button" disabled={busy||pending} onClick={()=>void refresh()}>Обновить настройки</button>:null}
+    {guidance?<button className={styles.refresh} type="button" disabled={busy||pending} onClick={()=>void refresh()}>Обновить настройки</button>:null}
     {notice?<p role="status">{notice}</p>:null}
   </section>;
 }

@@ -28,7 +28,7 @@
 // состояние компонента — дублировать её camelCase-версией значило бы завести ВТОРУЮ форму
 // одного контракта, которая однажды разойдётся с первой молча.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { LentaOrderPanel } from './lenta-order';
 import { highestCalorieDensityIndexes } from './calorie-density';
 
@@ -453,12 +453,14 @@ export function ScanResultScreen({
   scan,
   actions = {},
   journeyNotice = null,
+  reminder,
 }: {
   readonly scan: ScanResultResponse;
   readonly actions?: ScanResultActions;
   /** Отказ «в дневник»/«поделиться», который НЕ увёл со страницы (404/409/сеть) — консент
    * уводит целиком (см. страницу маршрута), заметки не требует. */
   readonly journeyNotice?: string | null;
+  readonly reminder?: ReactNode;
 }) {
   const [orderOpen, setOrderOpen] = useState(false);
   const canOrder = scan.scan_id.trim() !== '' && (scan.status === undefined || scan.status === 'done') && scan.items.some((item) => item.label_ru.trim() !== '');
@@ -475,6 +477,8 @@ export function ScanResultScreen({
       <DiscrepancyBanner scan={scan} actions={actions} />
 
       <JourneyActions actions={{ ...actions, onOrder: canOrder ? () => { setOrderOpen(true); } : undefined }} notice={journeyNotice} />
+
+      {reminder}
 
       <details className="result__editor">
         <summary>Состав, порции и источники</summary>

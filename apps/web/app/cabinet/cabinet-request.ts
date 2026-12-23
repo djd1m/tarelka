@@ -81,7 +81,8 @@ export async function markNotificationsRead(): Promise<void> {
 export interface CreatePartnerInput {
   readonly displayName: string;
   readonly contact: string;
-  readonly code: string;
+  readonly code?: string;
+  readonly requestId?: string;
 }
 
 export type CreatePartnerOutcome =
@@ -92,6 +93,8 @@ export type CreatePartnerOutcome =
 export const PARTNER_CODE_RE = /^[A-Z0-9]{4,12}$/;
 
 const CREATE_MESSAGES: Record<string, string> = {
+  invalid_request_id: 'Не удалось проверить запрос. Откройте форму заново.',
+  partner_request_conflict: 'Проверьте список партнёров перед повторной попыткой.',
   invalid_display_name: 'Имя партнёра обязательно (до 100 знаков).',
   invalid_contact: 'Контакт обязателен (до 100 знаков).',
   invalid_code: 'Код — от 4 до 12 знаков: заглавная латиница и цифры.',
@@ -107,7 +110,7 @@ export async function createPartner(input: CreatePartnerInput): Promise<CreatePa
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ display_name: input.displayName, contact: input.contact, code: input.code }),
+      body: JSON.stringify({ display_name: input.displayName, contact: input.contact, code: input.code, request_id: input.requestId }),
     });
   } catch {
     return { kind: 'rejected', message: 'Нет соединения — проверьте сеть.' };
@@ -115,8 +118,9 @@ export async function createPartner(input: CreatePartnerInput): Promise<CreatePa
   const body = (await response.json().catch(() => null)) as
     | { data?: { partner_id?: string; code?: string }; error?: { code?: string } }
     | null;
-  if (response.status === 201 && body?.data?.partner_id !== undefined) {
-    return { kind: 'created', partnerId: body.data.partner_id, code: body.data.code ?? input.code };
+  if (response.status === 201 && typeof body?.data?.partner_id === 'string' && body.data.partner_id.length > 0
+    && typeof body.data.code === 'string' && PARTNER_CODE_RE.test(body.data.code)) {
+    return { kind: 'created', partnerId: body.data.partner_id, code: body.data.code };
   }
   const code = body?.error?.code;
   return { kind: 'rejected', message: (code !== undefined && CREATE_MESSAGES[code]) || `Сервер ответил неожиданно (${response.status}).` };
@@ -133,6 +137,9 @@ export function buildDashboardUrl(window: DashboardWindow): string {
 }
 
 export interface EarningsEntry {
+  readonly code: string | null;
+  readonly payment_kind: 'first' | 'repeat' | null;
+  readonly demo: boolean;
   readonly id: string;
   readonly created_at: string;
   readonly kind: 'accrual' | 'clawback' | 'payout' | string;
@@ -141,6 +148,10 @@ export interface EarningsEntry {
 }
 
 export interface Earnings {
+  readonly payable_minor: number;
+  readonly held_for_review_minor: number;
+  readonly payable_now_minor: number;
+  readonly held_now_minor: number;
   readonly actor_key: string;
   readonly next_cursor: string | null;
   readonly referral_links: readonly { readonly code: string; readonly status: 'active' | 'blocked'; readonly referral_url: string }[];
@@ -175,10 +186,16 @@ export interface Dashboard {
 }
 
 export interface OwnerPartnerRow {
+  readonly contact?: string;
+  readonly verified_email?: string | null;
+  readonly referral_links?: Earnings['referral_links'];
   readonly partner_id: string;
   readonly display_name: string;
   readonly balance_minor: number;
   readonly available_minor: number;
+  /** Лимит после удержаний возвращается сервером. Не заменяем его available_minor. */
+  readonly held_for_review_minor?: number;
+  readonly payable_minor?: number;
   /** `true` — у партнёра ещё нет аккаунта: владелец может выписать приглашение (OWN-012). */
   readonly needs_invite?: boolean;
 }

@@ -5,7 +5,7 @@
 // consent-and-telegram-auth (RV-01, RV-05, RV-06), см. комментарии по месту. Вторая копия этого
 // списка в другом маршруте разошлась бы с первой молча — поэтому он здесь и только здесь.
 
-import { retireForeignPwaProof, revokePwaForIdentity, ensureTrialBudget, revokeSessionEmailTokens, type DbClient } from '@n4/db';
+import { claimPartnerAcquisition, retireForeignPwaProof, revokePwaForIdentity, ensureTrialBudget, revokeSessionEmailTokens, type DbClient } from '@n4/db';
 
 export interface LinkOutcome {
   /** Сколько записей дневника перенесено с сессии на аккаунт. */
@@ -28,6 +28,9 @@ export async function linkSessionToAccount(
 
   // Сессия СВЯЗЫВАЕТСЯ, не заменяется; cookie остаётся тем же значением.
   await client.query(`UPDATE device_session SET account_id = $2 WHERE id = $1`, [sessionId, accountId]);
+  if (sessionWasUnlinked && previous.rows[0]?.account_id === null) {
+    await claimPartnerAcquisition(client, sessionId, accountId);
+  }
   await ensureTrialBudget(client, sessionId);
 
   // Перенос дневника ЦЕЛИКОМ, добавлением к уже перенесённому (AC-consent-and-telegram-auth-6).

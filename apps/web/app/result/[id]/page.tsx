@@ -26,6 +26,7 @@ import { buildDiaryConfirmRequest, parseDiaryConfirmResponse } from '../diary-co
 import { buildShareCreateRequest, parseShareCreateResponse, absoluteCardUrl } from '../share-request';
 import { buildConsentUrl } from '../../consent/return-path';
 import { ScanRetryScreen } from '../retry-screen';
+import { SmartReminderOffer } from '../../pwa/smart-offer-card';
 
 type LoadState = { readonly kind: 'loading' } | { readonly kind: 'error'; readonly message: string } | { readonly kind: 'scan'; readonly scan: ScanResultResponse & { readonly status: string; readonly failure_reason: string | null } };
 
@@ -217,6 +218,7 @@ export default function ScanResultPage(): React.JSX.Element {
       <ScanResultScreen
         scan={scan}
         journeyNotice={journeyNotice}
+        reminder={<SmartReminderOffer key={scan.scan_id} scanId={scan.scan_id} />}
         actions={{
           onSetPortion: async (index, massG) => {
             const updated = await correct({ op: 'set_portion', index, massG });

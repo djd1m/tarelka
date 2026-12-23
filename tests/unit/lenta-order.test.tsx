@@ -74,6 +74,50 @@ describe('shopping CTA and mobile flow surfaces', () => {
     if (distanceText) expect(html).toContain(distanceText);
   });
 
+  describe('switching stores when no products matched', () => {
+    const near = { ...STORE, alias_id: 23, address: 'Ближняя улица, 9', distance: 620 };
+    const far = { ...STORE, alias_id: 84, address: 'Дальняя улица, 5', distance: 2700, format: 'hyper' };
+    const draft = { draft_id: 'sample', expires_at: QUOTE.expires_at, stores: [far, STORE, near], items: [] };
+    const quote = { ...QUOTE, lines: QUOTE.lines.map(line => ({ ...line, products: [], unavailable: true })) };
+
+    it('offers real alternatives nearest first instead of disabled checkout and skip controls', () => {
+      const html = view({ step: 'products', draft, quote });
+      expect(html).toContain('Попробуйте другой магазин');
+      expect(html).toContain(STORE.address);
+      expect(html).toContain(near.address);
+      expect(html).toContain(far.address);
+      expect(html.indexOf(near.address)).toBeLessThan(html.indexOf(far.address));
+      expect(html).toContain('620 м');
+      expect(html).toContain('2,7 км');
+      expect(html.match(/lenta-order__alternative"/g)).toHaveLength(2);
+      expect(html).not.toMatch(/Проверить корзину|Не добавлять эту позицию|Выберите хотя бы один товар/);
+    });
+
+    it('does not send the user back to earlier empty stores', () => {
+      const html = view({ step: 'products', draft, quote, emptyStoreIds: [near.alias_id] });
+      expect(html).toContain(far.address);
+      expect(html).not.toContain(near.address);
+    });
+
+    it('keeps a path to the address and ingredients when no more stores are available', () => {
+      for (const stores of [[STORE], [near, STORE, far]]) {
+        const html = view({ step: 'products', draft: { ...draft, stores }, quote, emptyStoreIds: [near.alias_id, far.alias_id] });
+        expect(html).toContain('Изменить адрес или список');
+        expect(html).not.toMatch(/Попробуйте другой магазин|lenta-order__alternative|Проверить корзину/);
+      }
+    });
+
+    it('does not offer stale stores or show a false empty state on partial matches', () => {
+      const expired = view({ step: 'products', draft, quote: { ...quote, expires_at: '2000-01-01T00:00:00Z' } });
+      expect(expired).toContain('Подбор устарел');
+      expect(expired).toContain('Обновить подбор');
+      expect(expired).not.toContain(near.address);
+      const partial = view({ step: 'products', draft, quote: QUOTE });
+      expect(partial).toContain('Проверить корзину');
+      expect(partial).not.toContain('Попробуйте другой магазин');
+    });
+  });
+
   it('accepts empty upstream package labels and displays the actual unit weight', () => {
     const quote = readLentaQuote({ ...QUOTE, lines: [{ ...QUOTE.lines[0]!, products: [{ ...PRODUCT, package_label: '' }] }] });
     const html = view({ step: 'products', quote });

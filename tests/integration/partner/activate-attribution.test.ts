@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { withTransaction, type DbPool } from '@n4/db';
 import { createLogger } from '@n4/shared';
 import { applyPartnerCode } from '../../../apps/api/src/partner/apply-partner-code.js';
+import { linkSessionToAccount } from '../../../apps/api/src/auth/link-session-to-account.js';
 import { activateAttributionOnRecognition } from '../../../apps/api/src/partner/activate-attribution.js';
 import { migratedPool, truncateAll } from '../../helpers/db.js';
 import { attributionOf, seedAccount, seedDeviceSession, seedPartner, seedPartnerCode } from '../../helpers/partner.js';
@@ -103,5 +104,51 @@ describe('AC-partner-codes-and-cabinet-14: самореферал, обнару�
     expect(attribution).toMatchObject({ status: 'rejected', reject_reason: 'self_referral' });
     const events = await pool.query("SELECT count(*)::int AS n FROM growth_event WHERE type = 'activation'");
     expect(events.rows[0]?.n).toBe(0);
+  });
+});
+
+describe('Партнёрский отчёт по активированным аккаунтам', () => {
+  async function activate(marker: string, rawCode: string, accountId?: string) {
+    const { id } = await seedDeviceSession(pool, marker, { accountId });
+    await applyPartnerCode({ rawCode, source: 'explicit', deviceSessionId: id,
+      ipPrefix: '203.0.113.0/24', requestId: marker }, { pool, logger });
+    expect(await withTransaction(pool, db => activateAttributionOnRecognition(db, id))).toEqual({ outcome: 'activated' });
+    return id;
+  }
+  async function signIn(sessionId: string, accountId: string) {
+    await withTransaction(pool, db => linkSessionToAccount(db, { sessionId, accountId, sessionWasUnlinked: true }));
+  }
+  async function rows() {
+    return (await pool.query('SELECT account_id,partner_code_id FROM partner_acquisition')).rows;
+  }
+  it('первый подтверждённый аккаунт учитывается один раз на разных устройствах и кодах', async () => {
+    const buyer = await seedAccount(pool, '98201');
+    const { partnerId } = await seedPartner(pool, 'alice');
+    const a = await seedPartnerCode(pool, partnerId, 'START1');
+    const b = await seedPartnerCode(pool, partnerId, 'START2');
+    await activate('first', a.code, buyer);
+    await activate('second', b.code, buyer);
+    expect(await rows()).toEqual([{ account_id: buyer, partner_code_id: a.id }]);
+  });
+  it('гость учитывается только после входа, повторное использование сессии не дублирует клиента', async () => {
+    const buyer = await seedAccount(pool, '98202'), other = await seedAccount(pool, '98203');
+    const { partnerId } = await seedPartner(pool, 'alice');
+    const a = await seedPartnerCode(pool, partnerId, 'START1');
+    const sessionId = await activate('anonymous', a.code);
+    expect(await rows()).toEqual([]);
+    await signIn(sessionId, buyer);
+    await pool.query('UPDATE device_session SET account_id=NULL WHERE id=$1', [sessionId]);
+    await signIn(sessionId, other);
+    expect(await rows()).toEqual([{ account_id: buyer, partner_code_id: a.id }]);
+  });
+  it('вход автора по собственной ссылке и исторические активации не создают новых клиентов', async () => {
+    const author = await seedAccount(pool, '98204'), buyer = await seedAccount(pool, '98205');
+    const { partnerId } = await seedPartner(pool, 'alice', author);
+    const a = await seedPartnerCode(pool, partnerId, 'START1');
+    await signIn(await activate('anonymous', a.code), author);
+    const old = await activate('old', a.code);
+    await pool.query('UPDATE attribution SET acquisition_pending=false WHERE device_session_id=$1', [old]);
+    await signIn(old, buyer);
+    expect(await rows()).toEqual([]);
   });
 });

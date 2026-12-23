@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { PwaCurrentState, PwaInstallationMetadata, PwaOptInInput, PwaPreferenceInput, PwaPreferences } from '@n4/shared';
+import type { PwaCategory, PwaCurrentState, PwaInstallationMetadata, PwaMealChoice, PwaOptInInput, PwaPreferenceInput, PwaPreferences } from '@n4/shared';
 import { lockScanBudget } from '../free-trial.js';
 import { lockIdentityParticipants } from '../identity-participants.js';
 import { withTransaction, type DbClient, type DbPool } from '../pool.js';
+import { readPushDiagnostics } from './diagnostics.js';
 import { eligibleForPush } from './audience.js';
-import { nextPwaOccurrence } from './time.js';
+import { nextPwaOccurrence, pwaWallTime } from './time.js';
 import { PwaStateError, type PwaMutation, type PwaProof, type PwaRepository, type PwaRepositoryOptions } from './types.js';
 
 interface Actor { id: string; account_id: string | null }
@@ -48,18 +49,49 @@ async function metadata(db: DbClient, i: Installation): Promise<PwaInstallationM
   const pref = (await db.query<{ version: string }>('SELECT version FROM pwa_preference WHERE installation_id=$1', [i.id])).rows[0];
   return { generation: number(i.generation), state: i.state, preference_version: pref ? number(pref.version) : 0 };
 }
+interface MealRow {
+  category: PwaCategory;
+  mode: 'daily' | 'weekdays' | 'once';
+  enabled: boolean;
+  local_time: string;
+  once_at: Date | null;
+}
+function readMeal(row: MealRow): PwaMealChoice {
+  const base = { enabled: row.enabled, time: row.local_time };
+  if (row.mode === 'weekdays') return { ...base, mode: 'weekdays' };
+  if (row.mode === 'once' && row.enabled && row.once_at) return { ...base, mode: 'once', once_at: row.once_at.toISOString() };
+  return base;
+}
 async function state(db: DbClient, i: Installation): Promise<PwaCurrentState> {
   const meta = await metadata(db, i);
   if (i.state !== 'active') return { ...meta, preferences: null, subscription_active: false, prompt_category: null };
   const pref = (await db.query<{ timezone: string; quiet_start: string; quiet_end: string; paused_until: Date | null; show_remaining: boolean }>('SELECT * FROM pwa_preference WHERE installation_id=$1', [i.id])).rows[0];
   if (!pref) throw new PwaStateError(503, 'pwa_state_unavailable');
-  const schedules = (await db.query<{ category: 'lunch' | 'dinner'; enabled: boolean; local_time: string }>('SELECT category,enabled,local_time FROM pwa_schedule WHERE installation_id=$1 ORDER BY category', [i.id])).rows;
+  // Keep the worker's once row intact until admission, but never offer an elapsed
+  // deadline as a live recurring choice when the user edits another preference.
+  const schedules = (await db.query<MealRow>(`SELECT category,mode,local_time,once_at,
+    enabled AND (mode<>'once' OR (next_due_at IS NOT NULL AND once_at>statement_timestamp())) AS enabled
+    FROM pwa_schedule WHERE installation_id=$1 ORDER BY category`, [i.id])).rows;
   const lunch = schedules.find(s => s.category === 'lunch'), dinner = schedules.find(s => s.category === 'dinner');
   if (!lunch || !dinner) throw new PwaStateError(503, 'pwa_state_unavailable');
-  const prompt = (await db.query<{ category: 'lunch' | 'dinner' }>(`SELECT category FROM pwa_dispatch WHERE installation_id=$1
-    AND binding_generation=$2 AND admitted_at IS NOT NULL AND admitted_at>=clock_timestamp()-interval '15 minutes'
-    AND expires_at>clock_timestamp() AND status IN ('sending','accepted','delivery_unknown') ORDER BY admitted_at DESC,id DESC LIMIT 1`, [i.id, i.generation])).rows[0];
-  return { ...meta, preferences: { timezone: pref.timezone, lunch: { enabled: lunch.enabled, time: lunch.local_time }, dinner: { enabled: dinner.enabled, time: dinner.local_time }, quiet: { start: pref.quiet_start, end: pref.quiet_end }, paused_until: pref.paused_until?.toISOString() ?? null, show_remaining: pref.show_remaining }, subscription_active: true, prompt_category: prompt?.category ?? null };
+  // Only a recent long-horizon one-shot may invite the user to opt into weekdays.
+  // An immediate cooking timer and a previous generation/version are ineligible.
+  const prompt = (await db.query<{ category: PwaCategory; repeat: boolean }>(`SELECT d.category,
+    (s.mode='once' AND d.scheduled_at=s.once_at AND s.once_at>=s.requested_at+interval '20 hours') AS repeat
+    FROM pwa_dispatch d JOIN pwa_schedule s USING (installation_id,category)
+    WHERE d.installation_id=$1 AND d.binding_generation=$2 AND d.preference_version=$3
+    AND d.admitted_at>=statement_timestamp()-interval '15 minutes'
+    AND d.expires_at>statement_timestamp() AND d.status IN ('sending','accepted','delivery_unknown')
+    ORDER BY d.admitted_at DESC,d.id DESC LIMIT 1`, [i.id, i.generation, meta.preference_version])).rows[0];
+  return {
+    ...meta, subscription_active: true, prompt_category: prompt?.category ?? null,
+    ...(prompt?.repeat ? { repeat_eligible: true as const } : {}),
+    preferences: {
+      timezone: pref.timezone, lunch: readMeal(lunch), dinner: readMeal(dinner),
+      quiet: { start: pref.quiet_start, end: pref.quiet_end },
+      paused_until: pref.paused_until?.toISOString() ?? null, show_remaining: pref.show_remaining,
+    },
+  };
 }
 type Route = 'bootstrap' | 'opt-in' | 'preferences' | 'subscription';
 async function replay<T>(db: DbClient, i: Installation, owner: Actor, proof: PwaMutation, method: string, route: Route): Promise<{ status: 200 | 201; data: T } | null> {
@@ -79,6 +111,22 @@ async function save(db: DbClient, i: Installation, owner: Actor, proof: PwaMutat
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+interval '24 hours')`, [i.id, owner.id, i.generation, method, route, proof.key, proof.requestHash, status, JSON.stringify(data)]);
 }
 function generation(i: Installation, expected: number): void { if (number(i.generation) !== expected) throw new PwaStateError(409, 'pwa_generation_conflict'); }
+async function oneTimeDeadline(db: DbClient, i: Installation, now: Date, zone: string, category: PwaCategory, choice: PwaMealChoice): Promise<Date> {
+  const at = new Date(choice.once_at ?? '');
+  if (!choice.enabled || !Number.isFinite(at.getTime()) || at <= now || at.getTime() > now.getTime() + 36 * 3600000) {
+    throw new PwaStateError(422, 'pwa_invalid_body');
+  }
+  const wall = pwaWallTime(at, zone);
+  if (wall.time !== choice.time) throw new PwaStateError(422, 'pwa_invalid_body');
+  // Reject a timer that the per-session date or cooldown guard would silently
+  // discard. This includes earlier bindings on the same browser session.
+  const conflict = await db.query(`SELECT 1 FROM pwa_dispatch d JOIN pwa_installation i ON i.id=d.installation_id
+    WHERE i.device_session_id=$1 AND d.category=$2
+    AND (d.local_date=$3::date OR d.admitted_at>$4::timestamptz-interval '20 hours') LIMIT 1`,
+  [i.device_session_id, category, wall.date, at]);
+  if (conflict.rowCount) throw new PwaStateError(409, 'pwa_reminder_limit');
+  return at;
+}
 async function writePreferences(db: DbClient, i: Installation, p: PwaPreferences): Promise<void> {
   const now = await clock(db);
   if (p.paused_until && (Date.parse(p.paused_until) <= now.getTime() || Date.parse(p.paused_until) > now.getTime() + 90 * 86400000)) throw new PwaStateError(422, 'pwa_invalid_body');
@@ -87,9 +135,17 @@ async function writePreferences(db: DbClient, i: Installation, p: PwaPreferences
     enabled=excluded.enabled,timezone=excluded.timezone,quiet_start=excluded.quiet_start,quiet_end=excluded.quiet_end,paused_until=excluded.paused_until,show_remaining=excluded.show_remaining,selected_at=excluded.selected_at`,
   [i.id, p.lunch.enabled || p.dinner.enabled, p.timezone, p.quiet.start, p.quiet.end, p.paused_until, p.show_remaining, now]);
   for (const category of ['dinner', 'lunch'] as const) {
-    const choice = p[category], due = choice.enabled ? nextPwaOccurrence(now, p.timezone, choice.time) : null;
-    await db.query(`INSERT INTO pwa_schedule (installation_id,category,enabled,local_time,next_due_at) VALUES ($1,$2,$3,$4,$5)
-      ON CONFLICT(installation_id,category) DO UPDATE SET enabled=excluded.enabled,local_time=excluded.local_time,next_due_at=excluded.next_due_at`, [i.id, category, choice.enabled, choice.time, due]);
+    const choice = p[category], mode = choice.mode ?? 'daily';
+    const due = mode === 'once' ? await oneTimeDeadline(db, i, now, p.timezone, category, choice)
+      : choice.enabled ? nextPwaOccurrence(now, p.timezone, choice.time, mode) : null;
+    await db.query(`INSERT INTO pwa_schedule AS s
+      (installation_id,category,enabled,local_time,next_due_at,mode,once_at,requested_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      ON CONFLICT(installation_id,category) DO UPDATE SET enabled=excluded.enabled,local_time=excluded.local_time,
+        next_due_at=excluded.next_due_at,mode=excluded.mode,once_at=excluded.once_at,
+        requested_at=CASE WHEN s.enabled AND excluded.enabled AND s.mode=excluded.mode AND s.local_time=excluded.local_time
+          AND s.once_at IS NOT DISTINCT FROM excluded.once_at THEN COALESCE(s.requested_at,excluded.requested_at)
+          ELSE excluded.requested_at END`,
+    [i.id, category, choice.enabled, choice.time, due, mode, mode === 'once' ? due : null, choice.enabled && mode !== 'daily' ? now : null]);
   }
   await db.query(`UPDATE pwa_dispatch SET status='skipped',terminal_reason='stale_preferences',completed_at=$2,lease_owner=NULL,leased_until=NULL WHERE installation_id=$1 AND status IN ('queued','leased')`, [i.id, now]);
 }
@@ -118,6 +174,7 @@ export function createPwaRepository(pool: DbPool, options: PwaRepositoryOptions)
         return { status: 201, data: { generation: number(i.generation), state: i.state, preference_version: 0 }, issuedToken };
       });
     },
+    diagnostics(proof) { return readPushDiagnostics(pool, proof, options.diagnosticsEligible); },
     async current(proof) { return withTransaction(pool, async db => { const owner = await actor(db, proof.sessionHash, proof.installHash); return state(db, await installation(db, proof, owner)); }); },
     async optIn(proof, input: PwaOptInInput) {
       try {

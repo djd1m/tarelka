@@ -3,6 +3,9 @@ export type PwaCategory = 'lunch' | 'dinner';
 export type PwaInstallationState = 'unbound' | 'active' | 'revoked';
 
 export interface PwaMealChoice {
+  /** Omitted on legacy daily schedules. */
+  readonly mode?: 'once' | 'weekdays';
+  readonly once_at?: string;
   readonly enabled: boolean;
   readonly time: string;
 }
@@ -28,9 +31,26 @@ export interface PwaInstallationMetadata {
 }
 
 export interface PwaCurrentState extends PwaInstallationMetadata {
+  readonly repeat_eligible?: true;
   readonly preferences: PwaPreferences | null;
   readonly subscription_active: boolean;
   readonly prompt_category: PwaCategory | null;
+}
+
+interface PwaScheduledCheck {
+  readonly category: PwaCategory;
+  readonly scheduled_at: string;
+}
+
+/** Pilot only. Scheduled checks may be skipped. Provider acceptance does not prove display. */
+export interface PwaPushDiagnostics {
+  readonly generation: number;
+  readonly preference_version: number;
+  readonly next: PwaScheduledCheck | null;
+  readonly last: (PwaScheduledCheck & {
+    readonly status: 'queued' | 'sending' | 'accepted' | 'skipped' | 'failed' | 'delivery_unknown';
+    readonly reason: 'quiet' | 'paused' | 'cooldown' | 'daily_cap' | 'expired' | null;
+  }) | null;
 }
 
 export interface PwaBrowserSubscription {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { fail, ok, type PwaCurrentState, type PwaDisabledState, type PwaInstallationMetadata, type PwaOptInInput, type PwaPreferenceInput } from '@n4/shared';
+import { fail, ok, type PwaCurrentState, type PwaDisabledState, type PwaPushDiagnostics, type PwaInstallationMetadata, type PwaOptInInput, type PwaPreferenceInput } from '@n4/shared';
 import { SESSION_COOKIE_NAME } from '../session/create-device-session.js';
 import type { PushConfig } from './config.js';
 import { object, parsePwaOptIn, parsePwaPreferenceUpdate, positiveInteger, PWA_UUID } from './validation.js';
@@ -11,6 +11,7 @@ interface Mutation extends Proof { readonly key: string; readonly requestHash: s
 export interface PwaRouteRepository {
   bootstrap(proof: Mutation): Promise<{ status: 200 | 201; data: PwaInstallationMetadata; issuedToken?: string }>;
   current(proof: Proof): Promise<PwaCurrentState>;
+  diagnostics(proof: Proof): Promise<PwaPushDiagnostics | null>;
   optIn(proof: Mutation, input: PwaOptInInput): Promise<PwaCurrentState>;
   preferences(proof: Mutation, input: PwaPreferenceInput): Promise<PwaCurrentState>;
   disable(proof: Mutation, expectedGeneration: number): Promise<PwaDisabledState>;
@@ -101,6 +102,14 @@ export function registerPwaRoutes(app: FastifyInstance, deps: PwaRouteDeps): voi
       const result = await deps.repository.bootstrap(p);
       if (result.issuedToken) reply.setCookie(PWA_INSTALL_COOKIE, result.issuedToken, { path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge: 90 * 86400 });
       return reply.code(result.status).send(ok(result.data));
+    });
+    // Keep /current byte-compatible with installed clients that reject extra fields.
+    scope.get('/api/v1/pwa/current/diagnostics', async (request, reply) => {
+      const p = proof(request);
+      const data = deps.config.mode !== 'disabled' && p?.installHash && await deps.isPilotOwner?.(request) === true
+        ? await deps.repository.diagnostics(p) : null;
+      if (!data) return reply.code(404).send(fail('pwa_not_found', 'Проверка напоминаний недоступна.'));
+      return reply.send(ok(data));
     });
     scope.get('/api/v1/pwa/current', async (request, reply) => {
       const p = proof(request); if (!p) return reply.code(401).send(fail('unauthorized', 'Нужна сессия браузера.'));

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { createOrReusePaymentIntent, readPartnerReviewBalance, withTransaction, type DbPool } from '@n4/db';
+import { activateAttributionOnRecognition, createOrReusePaymentIntent, readPartnerReviewBalance, withTransaction, type DbPool } from '@n4/db';
 import { createLogger } from '@n4/shared';
 import { createFakePaymentProvider, type FakePaymentProvider } from '../../apps/api/src/payments/fake.js';
 import { serializePaymentPurchase } from '../../apps/api/src/payments/purchase.js';
@@ -57,6 +57,57 @@ function resolve(ownerToken:string,row:Record<string,unknown>,target:number,key:
   return app.inject({method:'POST',url:`/api/v1/admin/refund-reviews/${row.payment_id}/resolve`,cookies:{n4_session:ownerToken},headers:{origin},payload:{idempotency_key:key,expected_refund_version:row.refund_version,entitlement_action:'preserve',expected_end:row.expected_end,new_end:null,target_clawback_minor:target,evidence_ref:'fixture-reviewed',...extra}});
 }
 describe('Payments P3 actual checkout, application and owner review',()=>{
+  it('links one owner-issued code to activation, demo checkout and a reviewed partial refund', async () => {
+    const owner = await actor('42'), partner = await actor(), buyer = await actor();
+    const post = (token: string, url: string, payload: Record<string, unknown> = {}) =>
+      app.inject({ method: 'POST', url, cookies: { n4_session: token }, headers: { origin }, payload });
+    const get = (url: string) => app.inject({ method: 'GET', url, cookies: { n4_session: partner.token } });
+    const created = await post(owner.token, '/api/v1/admin/partners', {
+      display_name: 'Synthetic partner', contact: 'partner@example.test', request_id: randomUUID(),
+    });
+    expect(created.statusCode).toBe(201);
+    const { partner_id, code } = created.json().data;
+    const invitation = await post(owner.token, `/api/v1/admin/partners/${partner_id}/invites`);
+    expect(invitation.statusCode).toBe(201);
+    const invite = { token: new URL(invitation.json().data.url).pathname.split('/').at(-1) };
+    expect((await post(partner.token, '/api/v1/partner/enroll', invite)).statusCode).toBe(200);
+    expect((await post(buyer.token, '/api/v1/partner/enroll', invite)).statusCode).toBe(410);
+    const earnings = '/api/v1/partner/earnings';
+    const link = (await get(earnings)).json().data.referral_links[0].referral_url;
+    expect(link).toBe(`${origin}/r/${code}`);
+    const applied = await post(buyer.token, '/api/v1/codes/apply', {
+      code: new URL(link).pathname.split('/').at(-1), source: 'deeplink',
+    });
+    expect(applied.statusCode).toBe(200);
+    const activation = await withTransaction(pool, db => activateAttributionOnRecognition(db, buyer.sessionId));
+    expect(activation.outcome).toBe('activated');
+
+    const purchase = await checkout(buyer.token);
+    expect(purchase.json().data).toMatchObject({ mode: 'fake', payment_state: 'paid', fulfillment_state: 'granted' });
+    const remote = await payments.getPaymentByOrder(purchase.json().data.intent_id);
+    const history = (await get(earnings)).json().data.entries;
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ code, payment_kind: 'first', demo: true, kind: 'accrual' });
+    expect(history[0].amount_minor).toBeGreaterThan(100);
+    const refund = payments.refund(remote.id, 500);
+    await deliver(remote.id, refund.id);
+    await deliver(remote.id, refund.id);
+    const entries = (await reviews(owner.token)).json().data.entries;
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ refund_state: 'partial', refunded_minor: 500 });
+    expect((await resolve(owner.token, entries[0], 100)).statusCode).toBe(201);
+    const updated = (await get(earnings)).json().data;
+    expect(updated.entries).toHaveLength(2);
+    expect(updated.entries[0]).toMatchObject({ code, demo: true, kind: 'clawback', amount_minor: -100 });
+    expect(updated.balance_minor).toBe(history[0].amount_minor - 100);
+
+    // Demo operations stay visible in history but must not inflate live sales.
+    const report = await get(`/api/v1/partner/report?window=all&code=${code}`);
+    expect(report.json().data).toMatchObject({
+      referral_visits: 1, activations: 1, new_accounts: 1, first_payments: 0, refunds: 0, accrued_minor: 0,
+    });
+  });
+
   it('TG billing contact creates one immutable purchase and completed fake checkout with no auth mutation',async()=>{
     const buyer=await actor(),key=randomUUID(),first=await checkout(buyer.token,key);
     expect(first.statusCode,first.body).toBe(200);expect(first.json().data).toMatchObject({payment_state:'paid',redirect_url:null,mode:'fake',fulfillment_state:'granted',receipt_registration:'succeeded'});

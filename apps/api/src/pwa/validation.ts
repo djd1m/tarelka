@@ -1,3 +1,4 @@
+import { parsePwaMeal } from '@n4/shared';
 import type { PwaOptInInput, PwaPreferenceInput, PwaPreferences } from '@n4/shared';
 import { decodeBase64Url, validateP256, validatePushEndpoint, type LivePushConfig } from './config.js';
 const time = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -9,11 +10,6 @@ export function object(value: unknown, fields: readonly string[]): Record<string
 export function positiveInteger(value: unknown): number {
   if (!Number.isSafeInteger(value) || (value as number) < 1) throw new Error('pwa_invalid_body'); return value as number;
 }
-function meal(value: unknown): { enabled: boolean; time: string } {
-  const m = object(value, ['enabled', 'time']);
-  if (typeof m.enabled !== 'boolean' || typeof m.time !== 'string' || !time.test(m.time)) throw new Error('pwa_invalid_body');
-  return { enabled: m.enabled, time: m.time };
-}
 export function parsePwaPreferences(value: unknown, now = Date.now()): PwaPreferences {
   const p = object(value, ['timezone', 'lunch', 'dinner', 'quiet', 'paused_until', 'show_remaining']);
   if (typeof p.timezone !== 'string' || p.timezone.length > 100 || !/^[A-Za-z0-9_+/-]+$/.test(p.timezone) || typeof p.show_remaining !== 'boolean') throw new Error('pwa_invalid_body');
@@ -22,7 +18,9 @@ export function parsePwaPreferences(value: unknown, now = Date.now()): PwaPrefer
   if (typeof quiet.start !== 'string' || typeof quiet.end !== 'string' || !time.test(quiet.start) || !time.test(quiet.end)) throw new Error('pwa_invalid_body');
   const paused = p.paused_until;
   if (paused !== null && (typeof paused !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(paused) || !Number.isFinite(Date.parse(paused)) || Date.parse(paused) <= now || Date.parse(paused) > now + 90 * 86400000 || new Date(paused).toISOString().replace('.000Z','Z') !== paused.replace('.000Z','Z'))) throw new Error('pwa_invalid_body');
-  return { timezone: p.timezone, lunch: meal(p.lunch), dinner: meal(p.dinner), quiet: { start: quiet.start, end: quiet.end }, paused_until: paused as string | null, show_remaining: p.show_remaining };
+  const lunch = parsePwaMeal(p.lunch, p.timezone, now), dinner = parsePwaMeal(p.dinner, p.timezone, now);
+  if (!lunch || !dinner) throw new Error('pwa_invalid_body');
+  return { timezone: p.timezone, lunch, dinner, quiet: { start: quiet.start, end: quiet.end }, paused_until: paused as string | null, show_remaining: p.show_remaining };
 }
 export function parsePwaOptIn(value: unknown, config: LivePushConfig, now = Date.now()): PwaOptInInput {
   const input = object(value, ['expected_generation', 'confirm_rebind', 'subscription', 'preferences']);

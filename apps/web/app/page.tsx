@@ -16,6 +16,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { uploadCapture, type UploadOutcome } from './capture-upload';
 import { LimitScreen, type LimitScreenProps } from './limit/screen';
 import { GalleryPicker } from './gallery-picker';
+import { SmartReminderOffer } from './pwa/smart-offer-card';
+import { markFreshCapture } from './pwa/smart-offer-capture';
 
 type CameraState = 'idle' | 'live' | 'denied' | 'unsupported';
 
@@ -73,12 +75,13 @@ export default function CameraFirstScreen() {
     };
   }, []);
 
-  const handleOutcome = useCallback((outcome: UploadOutcome): void => {
+  const handleOutcome = useCallback(async (outcome: UploadOutcome, captureAt?: number): Promise<void> => {
     if (outcome.kind === 'queued') {
       // Полная навигация, не `next/navigation`-роутер: этот экран — корневой маршрут,
       // рендерится и напрямую (`renderToStaticMarkup` в `web-shell.test.tsx`) вне контекста
       // приложения Next — `useRouter()` там падает с «app router не смонтирован». Маршрут
       // результата существует и сам себя отрисовывает (`web-result-route.test.ts`).
+      await markFreshCapture(outcome.scanId, captureAt);
       window.location.assign(`/result/${outcome.scanId}`);
       return;
     }
@@ -93,9 +96,9 @@ export default function CameraFirstScreen() {
   }, []);
 
   const sendBlob = useCallback(
-    async (blob: Blob): Promise<void> => {
+    async (blob: Blob, captureAt?: number): Promise<void> => {
       setSend({ kind: 'sending' });
-      try { handleOutcome(await uploadCapture(blob)); }
+      try { await handleOutcome(await uploadCapture(blob), captureAt); }
       catch { setSend({ kind: 'notice', message: 'Не удалось отправить фото. Попробуйте выбрать его ещё раз.' }); }
     },
     [handleOutcome],
@@ -122,6 +125,7 @@ export default function CameraFirstScreen() {
       setSend({ kind: 'notice', message: 'Не удалось снять кадр — попробуйте ещё раз.' });
       return;
     }
+    const captureAt = Date.now();
     ctx.drawImage(video, 0, 0, width, height);
     canvas.toBlob(
       (blob) => {
@@ -129,7 +133,7 @@ export default function CameraFirstScreen() {
           setSend({ kind: 'notice', message: 'Не удалось снять кадр — попробуйте ещё раз.' });
           return;
         }
-        void sendBlob(blob);
+        void sendBlob(blob, captureAt);
       },
       'image/jpeg',
       0.9,
@@ -162,6 +166,7 @@ export default function CameraFirstScreen() {
       {send.kind === 'notice' ? <p className="viewfinder__notice" role="alert">{send.message}</p> : null}
       {send.kind === 'sending' ? <p className="viewfinder__notice" role="status">Загружаем выбранное фото…</p> : null}
 
+      {send.kind === 'idle' && <SmartReminderOffer />}
       <nav className="modes" aria-label="режимы">
         <span className="modes__item modes__item--active">съёмка</span>
         <GalleryPicker inputRef={galleryInputRef} className="modes__item" disabled={send.kind === 'sending'} onPick={(file) => { void sendBlob(file); }}>галерея</GalleryPicker>

@@ -44,7 +44,7 @@ const SELECT_CODE_STATUS = `SELECT status::text AS status FROM partner_code WHER
 const SELECT_OWNER_ACCOUNT = `SELECT p.account_id AS owner_account_id FROM partner_code pc JOIN partner p ON p.id = pc.partner_id WHERE pc.id = $1`;
 const SELECT_SESSION_ACCOUNT = `SELECT account_id FROM device_session WHERE id = $1`;
 const REJECT_ATTRIBUTION = `UPDATE attribution SET status = 'rejected', reject_reason = $2 WHERE id = $1`;
-const ACTIVATE_ATTRIBUTION = `UPDATE attribution SET status = 'activated', activated_at = now() WHERE id = $1`;
+const ACTIVATE_ATTRIBUTION = `UPDATE attribution SET status = 'activated', activated_at = now(), acquisition_pending = true WHERE id = $1`;
 const INSERT_ACTIVATION_EVENT = `INSERT INTO growth_event (type, device_session_id, partner_code_id) VALUES ('activation', $1, $2)`;
 
 const MAX_STABILIZE_ATTEMPTS = 5;
@@ -125,6 +125,26 @@ export async function activateAttributionOnRecognition(client: DbClient, deviceS
 
   // Шаг 6: активация.
   await client.query(ACTIVATE_ATTRIBUTION, [attribution.id]);
+  if (sessionAccountId) await claimPartnerAcquisition(client, deviceSessionId, sessionAccountId);
   await client.query(INSERT_ACTIVATION_EVENT, [deviceSessionId, attribution.partner_code_id]);
   return { outcome: 'activated' };
+}
+
+/** Only a fresh activation can be claimed, once, even if an anonymous device later changes hands.
+ * Analytics never changes the financial attribution fixed by the first payment.
+ */
+export async function claimPartnerAcquisition(client: DbClient, sessionId: string, accountId: string): Promise<void> {
+  await client.query(`WITH consumed AS (
+    UPDATE attribution a SET acquisition_pending=false
+    FROM device_session ds
+    WHERE a.device_session_id=ds.id AND ds.id=$1 AND ds.account_id=$2
+      AND a.status='activated' AND a.acquisition_pending
+    RETURNING a.partner_code_id
+  )
+  INSERT INTO partner_acquisition(account_id,partner_code_id)
+  SELECT $2,pc.id FROM consumed c JOIN partner_code pc ON pc.id=c.partner_code_id
+    JOIN partner p ON p.id=pc.partner_id
+  WHERE p.account_id IS DISTINCT FROM $2 AND pc.status='active'
+    AND NOT EXISTS (SELECT 1 FROM partner_first_paid_attribution WHERE account_id=$2)
+  ON CONFLICT (account_id) DO NOTHING`, [sessionId, accountId]);
 }

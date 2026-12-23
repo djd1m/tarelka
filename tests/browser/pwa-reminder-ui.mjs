@@ -31,12 +31,18 @@ const server=createServer({key:await readFile(out+'/key.pem'),cert:await readFil
    let body='';for await(const chunk of req)body+=chunk;const input=body?JSON.parse(body):{};
    if(req.method!=='GET'){assert.match(req.headers['idempotency-key']??'',/^[a-f0-9-]{36}$/);assert.equal(req.headers.origin,new URL(`https://${req.headers.host}`).origin);}
    if(url.pathname.endsWith('/capabilities'))return send(scenario==='disabled'?{available:false,reason:'disabled'}:{available:true,reason:'available',public_key:key,vapid_key_id:'test-key'});
-   if(url.pathname.endsWith('/auth/me'))return send(reset?{authenticated:false,session_reset_required:true}:{authenticated:pro,tier:pro?'pro':undefined,free_trial:{limit:10,used:remaining===null?null:10-remaining,remaining,historical_coverage:remaining===null?'partial':'complete'}});
+   if(url.pathname.endsWith('/auth/me'))return send(reset?{authenticated:false,session_reset_required:true}:{authenticated:pro,owner:scenario.startsWith('pilot'),tier:pro?'pro':undefined,free_trial:{limit:10,used:remaining===null?null:10-remaining,remaining,historical_coverage:remaining===null?'partial':'complete'}});
+   if(url.pathname.endsWith('/current/diagnostics')){
+    assert.equal(req.method,'GET');assert(scenario.startsWith('pilot'));assert.equal(current.state,'active');
+    const meal={category:'lunch',scheduled_at:'2026-12-16T11:05:00.000Z'};
+    return send({generation:scenario==='pilot-stale'?2:1,preference_version:1,next:meal,
+     last:scenario==='pilot'?null:{...meal,status:'accepted',reason:null}});
+   }
    if(url.pathname.endsWith('/auth/device'))return send({status:'existing'});
    if(url.pathname.endsWith('/installations/current'))return send({generation:current.generation,state:current.state,preference_version:current.preference_version});
    if(req.method==='GET'&&url.pathname.endsWith('/current')){if(scenario==='no-install')return send('not_found',404);const snapshot=structuredClone(current);if(holdCurrent){holdCurrent=false;held.push(()=>send(snapshot));return;}return send(snapshot);}
    if(url.pathname.endsWith('/opt-in')){if(scenario==='conflict'){current={...unbound(),state:'revoked',generation:2};return send('pwa_generation_conflict',409);}current={generation:current.generation,state:'active',preference_version:1,preferences:input.preferences,subscription_active:true,prompt_category:null};return send(current);}
-   if(url.pathname.endsWith('/preferences')){assert.equal(input.expected_generation,current.generation);assert.equal(input.expected_version,current.preference_version);current={...current,preference_version:current.preference_version+1,preferences:input.preferences};return send(current);}
+   if(url.pathname.endsWith('/preferences')){if(scenario==='limit')return send('pwa_reminder_limit',409);assert.equal(input.expected_generation,current.generation);assert.equal(input.expected_version,current.preference_version);current={...current,preference_version:current.preference_version+1,preferences:input.preferences};return send(current);}
    if(req.method==='DELETE'){current={...unbound(),generation:current.generation+1,state:'revoked'};return send({enabled:false,generation:current.generation});}
    return send('not_found',404);
   }
@@ -67,7 +73,9 @@ async function contextFor(browser,profile,width){
  return context;
 }
 function resetFixture(name='normal'){scenario=name;current=unbound();remaining=3;pro=false;reset=false;holdCurrent=false;}
-async function open(page){await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();await page.getByRole('heading',{name:'Напоминания',exact:true}).waitFor();await page.getByLabel('Часовой пояс',{exact:true}).waitFor();}
+async function open(page){await page.getByRole('button',{name:'Открыть напоминания',exact:true}).click();await page.getByRole('heading',{name:'Напоминания',exact:true}).waitFor();await page.getByRole('checkbox',{name:'Обед',exact:true}).waitFor();}
+const changeTime=page=>page.getByRole('button',{name:'Изменить время',exact:true}).click();
+const advanced=page=>page.getByRole('button',{name:'Дополнительно',exact:true}).click();
 async function preview(page){return page.locator('figure').innerText();}
 try{
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){
@@ -92,11 +100,13 @@ try{
       await page.screenshot({path:`${out}/${name}-${profile}-${width}.png`,fullPage:true});
       results.push({name,profile,width,unsupportedNoWrite:'pass'});continue;
      }
-     await open(page);assert.equal(await page.getByRole('checkbox',{name:'Обед',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Ужин',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).isChecked(),false);
-     await page.getByRole('checkbox',{name:'Обед',exact:true}).check();await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).check();assert.match(await preview(page),/Осталось 3 бесплатных снимка/);
+     await open(page);assert.equal(await page.getByRole('checkbox',{name:'Обед',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Ужин',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Остаток снимков в пуше',exact:true}).isChecked(),false);
+     await page.getByRole('checkbox',{name:'Обед',exact:true}).check();await page.getByRole('checkbox',{name:'Остаток снимков в пуше',exact:true}).check();assert.match(await preview(page),/Осталось 3 бесплатных снимка/);
      assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[0,0]);
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${name}/${profile}/${width} overflow`);
      const enable=page.getByRole('button',{name:'Включить выбранные напоминания',exact:true});
+     assert.equal(await page.getByLabel('Часовой пояс',{exact:true}).count(),0);
+     await changeTime(page);
      const lunchTime=page.getByLabel('Время обеда',{exact:true});
      await lunchTime.fill('22:00');
      await page.getByText(/попадает в тихие часы/).waitFor();
@@ -104,12 +114,99 @@ try{
      assert.equal(await page.getByText(/попадает в тихие часы/).count(),0);
      await lunchTime.fill('12:30');
      const box=await enable.boundingBox();assert(box&&box.height>=44&&box.width>=44);await enable.focus();await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');assert.equal(await enable.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'),true);
-     await enable.click();await page.getByRole('button',{name:'Сохранить выбор',exact:true}).waitFor();await page.getByText('Выбранные напоминания включены. Время доставки зависит от браузера.',{exact:true}).waitFor();
-     await page.getByText(/Обед в 12:30/).waitFor();
+     await enable.click();await page.getByText('Выбранные напоминания включены. Время доставки зависит от браузера.',{exact:true}).waitFor();
+     await page.getByText(/12:30 · по будням/).waitFor();
+     assert.equal(current.preferences.lunch.mode,'weekdays');
      assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[1,1]);if(name==='chromium')assert.deepEqual(await page.evaluate(()=>window.nativeCounts.activation),[true]);
-     await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).uncheck();assert.doesNotMatch(await preview(page),/бесплатных сним/);await page.getByRole('button',{name:'Сохранить выбор',exact:true}).click();await page.getByText('Выбор сохранён.',{exact:true}).waitFor();assert.equal(current.preferences.show_remaining,false);assert.equal(await page.evaluate(()=>window.nativeCounts.permission),1);
+     await page.getByRole('checkbox',{name:'Остаток снимков в пуше',exact:true}).uncheck();await page.getByText('Выбор сохранён.',{exact:true}).waitFor();assert.doesNotMatch(await preview(page),/бесплатных сним/);assert.equal(current.preferences.show_remaining,false);assert.equal(await page.evaluate(()=>window.nativeCounts.permission),1);
+     await page.screenshot({path:out+'/'+name+'-weekdays-'+width+'.png',fullPage:true});
      await page.getByRole('button',{name:'Отключить напоминания',exact:true}).click();await page.getByText('Напоминания отключены. Уже подготовленное уведомление ещё может прийти.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.nativeCounts.unsubscribe),1);assert.equal(await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).isChecked(),false);
      await page.screenshot({path:`${out}/${name}-${profile}-${width}.png`,fullPage:true});results.push({name,profile,width,promptOnlyGestureAndChoices:'pass'});
+    }finally{await context.close();}
+   }
+   // A saved one-shot must not become a daily notification when changing other preferences.
+   {
+    resetFixture('smart-once');
+    const once={enabled:true,time:'12:50',mode:'once',once_at:'2026-12-17T09:50:00.000Z'};
+    current={...unbound(),state:'active',preference_version:1,preferences:{...defaults,timezone:'Europe/Moscow',lunch:once},subscription_active:true};
+    const context=await contextFor(browser,'iphone-standalone',375),page=await context.newPage();
+    page.on('pageerror',error=>errors.push({mode:'smart-once',message:error.message}));
+    try{
+     await page.clock.setFixedTime(new Date('2026-12-16T10:00:15Z'));
+     await page.goto(base+'/settings');
+     await page.evaluate(async()=>{
+      window.fixturePermission='granted';
+      const {pushManager}=await navigator.serviceWorker.ready;
+      await pushManager.subscribe();
+     });
+     await open(page);
+     await page.getByText(/Один раз ·/).waitFor();
+     assert.doesNotMatch(await preview(page),/бесплатных сним/);
+     assert.equal(await page.getByRole('button',{name:'Сохранить выбор',exact:true}).count(),0);
+     await page.screenshot({path:out+'/'+name+'-once.png',fullPage:true});
+     await page.getByRole('button',{name:'Пауза до завтра',exact:true}).click();
+     await page.getByRole('button',{name:'Возобновить',exact:true}).waitFor();
+     assert.equal(current.preferences.paused_until,'2026-12-16T21:00:00.000Z');
+     assert.deepEqual(current.preferences.lunch,once);
+     await page.getByRole('button',{name:'Возобновить',exact:true}).click();
+     await page.getByRole('button',{name:'Пауза до завтра',exact:true}).waitFor();
+     assert.equal(current.preferences.paused_until,null);
+     await page.getByRole('checkbox',{name:'Остаток снимков в пуше',exact:true}).click();
+     await page.getByText('Выбор сохранён.',{exact:true}).waitFor();
+     assert.match(await preview(page),/Осталось 3 бесплатных снимка/);
+     assert.deepEqual(current.preferences.lunch,once);
+     await changeTime(page);await page.getByLabel('Время обеда',{exact:true}).fill('12:45');
+     assert.deepEqual(current.preferences.lunch,once);
+     await page.getByRole('button',{name:'Сохранить выбор',exact:true}).click();
+     await page.getByRole('button',{name:'Пауза до завтра',exact:true}).waitFor();
+     assert.deepEqual(current.preferences.lunch,{...once,time:'12:45',once_at:'2026-12-17T09:45:00.000Z'});
+     scenario='limit';
+     await changeTime(page);
+     await page.getByLabel('Время обеда',{exact:true}).fill('12:40');
+     await page.getByRole('button',{name:'Сохранить выбор',exact:true}).click();
+     await page.getByText(/Для этого приёма пищи уже было напоминание/).waitFor();
+     assert.equal(current.preferences.lunch.time,'12:45');
+     scenario='smart-once';
+     await page.getByRole('checkbox',{name:'Обед',exact:true}).click();
+     await page.getByText(/Напоминания выключены/).waitFor();
+     assert.deepEqual(current.preferences.lunch,{enabled:false,time:'12:45'});
+     assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[0,1]);
+     results.push({name,scenario:'smart-once',boundary:'pass'});
+    }finally{await context.close();}
+   }
+   // The shortcut edits only a selected time. A status check cannot subscribe or trigger a send.
+   {
+    resetFixture('pilot');pro=true;
+    const context=await contextFor(browser,'iphone-standalone',320),page=await context.newPage();
+    page.on('pageerror',error=>errors.push({mode:'pilot',message:error.message}));
+    try{
+     await page.clock.setFixedTime(new Date('2026-12-16T11:00:15Z'));
+     await page.goto(base+'/settings');await open(page);
+     const shortcut=page.getByRole('button',{name:'Обед через 5 минут',exact:true});
+     assert.equal(await shortcut.count(),0);
+     await advanced(page);await changeTime(page);
+     await page.getByLabel('Часовой пояс',{exact:true}).fill('Europe/Moscow');
+     await page.getByRole('checkbox',{name:'Обед',exact:true}).check();
+     const before=requests.length;
+     await shortcut.click();
+     assert.equal(await page.getByLabel('Время обеда',{exact:true}).inputValue(),'14:05');
+     assert.equal(await page.getByText('Ужин через 5 минут',{exact:true}).count(),0);
+     assert.equal(requests.length,before);
+     assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[0,0]);
+     await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).click();
+     await page.getByText(/Выбранные напоминания включены/).waitFor();
+     assert.equal(await page.getByRole('button',{name:'Проверить отправку',exact:true}).count(),0);
+     await advanced(page);
+     await page.getByText(/Проверок этого расписания пока не было/).waitFor();
+     assert.equal(current.preferences.lunch.time,'14:05');assert.equal(current.preferences.dinner.enabled,false);
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+     const check=page.getByRole('button',{name:'Проверить отправку',exact:true}),checked=requests.length;
+     scenario='pilot-accepted';await check.click();await page.getByText(/Сервис принял уведомление/).waitFor();
+     scenario='pilot-stale';await check.click();await check.waitFor({state:'detached'});
+     assert.doesNotMatch(await page.locator('main').innerText(),/Сервис принял уведомление/);
+     assert.deepEqual(requests.slice(checked),Array(2).fill({path:'/api/v1/pwa/current/diagnostics',method:'GET'}));
+     assert.deepEqual(await page.evaluate(()=>[window.nativeCounts.permission,window.nativeCounts.subscribe]),[1,1]);
+     results.push({name,scenario:'pilot',boundary:'pass'});
     }finally{await context.close();}
    }
    if(name==='chromium'){
@@ -187,15 +284,15 @@ try{
        assert.equal(await page.evaluate(()=>window.nativeCounts.permission),0);
       }
       else{
-       await open(page);await page.getByRole('checkbox',{name:'Обед',exact:true}).check();await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).check();
+       await open(page);await page.getByRole('checkbox',{name:'Обед',exact:true}).check();await page.getByRole('checkbox',{name:'Остаток снимков в пуше',exact:true}).check();
        if(mode==='unknown'||mode==='pro')assert.doesNotMatch(await preview(page),/Осталось|Остался|закончились/);
        if(mode==='zero')assert.match(await preview(page),/Бесплатные снимки закончились/);
        if(mode==='conflict'){await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).click();await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Включить выбранные напоминания',exact:true}).isDisabled(),true);assert.equal(await page.evaluate(()=>window.nativeCounts.unsubscribe),0);}
        if(mode==='stale'){
-        holdCurrent=true;const refreshing=page.getByRole('button',{name:'Обновить настройки',exact:true}).click();await refreshing;
+        await advanced(page);holdCurrent=true;const refreshing=page.getByRole('button',{name:'Обновить настройки',exact:true}).click();await refreshing;
         await page.waitForFunction(()=>document.querySelector('[aria-busy="true"]')!==null);for(let n=0;!held.length&&n<100;n++)await new Promise(r=>setTimeout(r,5));assert(held.length);
         current={...unbound(),generation:2,state:'revoked'};await page.evaluate(()=>window.dispatchEvent(new Event('n4-auth-state-changed')));
-        while(held.length)held.shift()();await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).waitFor();assert.equal(await page.getByRole('checkbox',{name:'Обед',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Показывать остаток бесплатных снимков в уведомлении',exact:true}).isChecked(),false);
+        while(held.length)held.shift()();await page.getByRole('checkbox',{name:'Включить заново для текущего пользователя этого браузера',exact:true}).waitFor();assert.equal(await page.getByRole('checkbox',{name:'Обед',exact:true}).isChecked(),false);assert.equal(await page.getByRole('checkbox',{name:'Остаток снимков в пуше',exact:true}).isChecked(),false);
        }
       }
       results.push({name,scenario:mode,boundary:'pass'});

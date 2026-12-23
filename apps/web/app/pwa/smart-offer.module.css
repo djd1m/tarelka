@@ -1,0 +1,58 @@
+.card {
+  margin-inline: var(--sp-4);
+  padding: clamp(14px, 4vw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  background: #fff;
+  box-shadow: 0 2px 4px #392b3110;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.heading, .actions, .edit { display: flex; align-items: center; gap: 10px; }
+.heading h2 { font: 730 18px/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 39px;
+  height: 39px;
+  border-radius: 50%;
+  background: #fff0bf;
+  color: #885600;
+}
+.card p { font-size: 14px; line-height: 1.42; color: #625868; margin: 10px 0 15px; }
+.card p[role="alert"] { color: var(--danger); }
+.actions { flex-wrap: wrap; gap: 7px; }
+.card button, .timer button, .card a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 99px;
+  gap: 8px;
+  color: #625868;
+  font: 620 14px/1.2 var(--font-text);
+  padding: 8px 10px;
+  text-decoration: none;
+}
+.card button.primary { flex: 1; background: var(--accent); color: var(--accent-ink); font-size: 15px; }
+.card button.primary:hover { background: #ffda69; }
+.card button.secondary { background: #f3f0e9; color: #43394c; padding-inline: 16px; }
+.edit { justify-content: space-between; margin-block: 12px; }
+.edit input { border: 1px solid var(--line-strong); min-height: 44px; padding: 6px 12px; border-radius: 12px; font-size: 16px; }
+.timer {
+  position: relative;
+  z-index: 1;
+  max-width: min(420px, 100% - 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: white;
+  font-size: 14px;
+  text-align: center;
+}
+.timer button, .timer[role="status"], .timer span { padding: 8px 14px; background: #211c2ae0; color: white; border-radius: 24px; }
+.timer button { border: 1px solid #ffffff80; }
+.timer button:focus-visible { outline-color: var(--accent); }

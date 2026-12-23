@@ -13,6 +13,7 @@ export interface LentaOrderState {
   readonly transferConfirmed: boolean;
   readonly draft: LentaStoresResponse | null;
   readonly storeId: number | null;
+  readonly emptyStoreIds: readonly number[];
   readonly quote: LentaQuoteResponse | null;
   readonly choices: Readonly<Record<number, Choice | undefined>>;
   readonly pending: 'stores' | 'products' | 'cart' | null;
@@ -25,12 +26,12 @@ type Action =
   | { readonly type: 'address' | 'quantity'; readonly value: string; readonly index?: number }
   | { readonly type: 'toggle-item' | 'skip'; readonly index: number }
   | { readonly type: 'transfer'; readonly value: boolean }
-  | { readonly type: 'store'; readonly id: number }
+  | { readonly type: 'store' | 'try-store'; readonly id: number }
   | { readonly type: 'product'; readonly index: number; readonly id: number }
   | { readonly type: 'find-stores' | 'find-products' | 'review' | 'edit-products' | 'edit-store' | 'restart' | 'create' | 'copy' | 'close' | 'cart-open' };
 
 export function initialLentaOrderState(items: readonly SourceItem[]): LentaOrderState {
-  return { step: 'address', address: '', selected: items.map((_, index) => index), transferConfirmed: false, draft: null, storeId: null, quote: null, choices: {}, pending: null, error: null, cartAttempted: false, url: null, copied: false };
+  return { step: 'address', address: '', selected: items.map((_, index) => index), transferConfirmed: false, draft: null, storeId: null, emptyStoreIds: [], quote: null, choices: {}, pending: null, error: null, cartAttempted: false, url: null, copied: false };
 }
 
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -138,6 +139,20 @@ function storeDistance(store: LentaHub): string | null {
   if (store.distance === 0) return 'рядом';
   return store.distance >= 1000 ? `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(store.distance / 1000)} км` : `${Math.max(1, Math.round(store.distance))} м`;
 }
+function storesByDistance(draft: LentaStoresResponse | null): LentaHub[] {
+  return [...(draft?.stores ?? [])].sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || a.alias_id - b.alias_id);
+}
+function noMatches(quote: LentaQuoteResponse): boolean {
+  return quote.lines.every(line => line.products.length === 0);
+}
+function otherStores(state: LentaOrderState): LentaHub[] {
+  return storesByDistance(state.draft).filter(store =>
+    store.alias_id !== state.quote?.store.alias_id && !state.emptyStoreIds.includes(store.alias_id));
+}
+function needsNewSearch(state: LentaOrderState): boolean {
+  return !state.draft || !state.quote || Math.min(Date.parse(state.draft.expires_at), Date.parse(state.quote.expires_at)) <= Date.now();
+}
+
 function quoteTotal(quote: LentaQuoteResponse, choices: LentaOrderState['choices']): number {
   return quote.lines.reduce((sum, line) => {
     const choice = choices[line.index];
@@ -151,6 +166,10 @@ export function LentaOrderView({ items, state, onAction }: { readonly items: rea
   const quote = state.quote;
   const selection = quote ? buildLentaSelection(quote, state.choices) : null;
   const expired = quote !== null && Date.parse(quote.expires_at) <= Date.now();
+  const empty = state.step === 'products' && quote !== null && noMatches(quote);
+  const stale = empty && needsNewSearch(state);
+  const alternatives = empty && !stale ? otherStores(state) : [];
+  const emptyTitle = stale ? 'Подбор устарел' : alternatives.length ? 'Попробуйте другой магазин' : 'Товары не нашлись';
   const selectedStore = state.draft?.stores.find((store) => store.alias_id === state.storeId);
   return (
     <section className="lenta-order" aria-label="заказ в Ленте" aria-busy={busy}>
@@ -158,7 +177,7 @@ export function LentaOrderView({ items, state, onAction }: { readonly items: rea
         <p className="lenta-order__eyebrow">Тарелка × Лента</p>
         <button type="button" className="btn btn--ghost" onClick={() => onAction({ type: 'close' })}>К результату</button>
       </header>
-      <h2 tabIndex={-1}>{({ address: 'Что купить и где искать?', stores: 'Выберите магазин', products: 'Выберите товары', review: 'Всё верно?', link: 'Ссылка на корзину готова' })[state.step]}</h2>
+      <h2 tabIndex={-1}>{({ address: 'Что купить и где искать?', stores: 'Выберите магазин', products: empty ? emptyTitle : 'Выберите товары', review: 'Всё верно?', link: 'Ссылка на корзину готова' })[state.step]}</h2>
       {state.error !== null ? <p className="lenta-order__error" role="alert" tabIndex={-1}>{state.error}</p> : null}
       {busy ? <p className="lenta-order__notice" role="status">{state.pending === 'cart' ? 'Создаём ссылку…' : 'Ищем в Ленте…'} Это может занять до 40 секунд.</p> : null}
       {items.length === 0 ? <p>В этом результате нет продуктов для подбора. Вернитесь к результату скана.</p> : null}
@@ -176,11 +195,34 @@ export function LentaOrderView({ items, state, onAction }: { readonly items: rea
       {state.step === 'stores' ? <div className="lenta-order__stack">
         <p>Магазины по вашему адресу. Сначала ближайшие, если Лента передала расстояние.</p>
         {state.draft?.stores.length === 0 ? <p role="status">По этому адресу доступных магазинов не найдено. Попробуйте другой адрес.</p> : null}
-        <fieldset disabled={busy} className="lenta-order__fieldset"><legend>Магазин для подбора</legend>{[...(state.draft?.stores ?? [])].sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || a.alias_id - b.alias_id).map((store) => <label className="lenta-order__option" key={store.alias_id}><input type="radio" name="lenta-store" checked={state.storeId === store.alias_id} onChange={() => onAction({ type: 'store', id: store.alias_id })} /><span><strong>{storeTitle(store)}</strong><small>{store.address}</small>{storeDistance(store) !== null ? <small>{storeDistance(store)}</small> : null}</span></label>)}</fieldset>
+        <fieldset disabled={busy} className="lenta-order__fieldset"><legend>Магазин для подбора</legend>{storesByDistance(state.draft).map((store) => <label className="lenta-order__option" key={store.alias_id}><input type="radio" name="lenta-store" checked={state.storeId === store.alias_id} onChange={() => onAction({ type: 'store', id: store.alias_id })} /><span><strong>{storeTitle(store)}</strong><small>{store.address}</small>{storeDistance(store) !== null ? <small>{storeDistance(store)}</small> : null}</span></label>)}</fieldset>
         <button type="button" className="btn btn--primary btn--wide" disabled={busy || !selectedStore} onClick={() => onAction({ type: 'find-products' })}>Подобрать товары</button>
         <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => onAction({ type: 'restart' })}>Изменить адрес или список</button>
       </div> : null}
-      {state.step === 'products' && quote ? <div className="lenta-order__stack">
+      {empty && quote ? <div className="lenta-order__stack">
+        {stale ? <p>Обновите список магазинов. Адрес и выбранные продукты сохранятся.</p> : <>
+          <p className="lenta-order__notice">Не удалось подобрать товары в магазине по адресу {quote.store.address}.</p>
+          {alternatives.length > 0 ? <>
+            <p>Выберите магазин, чтобы повторить поиск по вашему списку.</p>
+            {alternatives.map(store => (
+              <button type="button" className="lenta-order__alternative" key={store.alias_id} disabled={busy}
+                onClick={() => onAction({ type: 'try-store', id: store.alias_id })}>
+                <span><strong>{storeTitle(store)}</strong>
+                  {storeDistance(store) !== null ? <small>{storeDistance(store)}</small> : null}
+                </span>
+                <span>{store.address}</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+              </button>
+            ))}
+          </> : <p>Других магазинов для поиска нет. Попробуйте изменить адрес или список продуктов.</p>}
+        </>}
+        <button type="button" className={alternatives.length ? 'btn btn--ghost' : 'btn btn--primary btn--wide'}
+          disabled={busy} onClick={() => onAction({ type: 'restart' })}>
+          {stale ? 'Обновить подбор' : 'Изменить адрес или список'}
+        </button>
+      </div> : null}
+      {state.step === 'products' && quote && !empty ? <div className="lenta-order__stack">
         <p className="lenta-order__store"><strong>{storeTitle(quote.store)}</strong><span>{quote.store.address}</span>{storeDistance(quote.store) !== null ? <span>{storeDistance(quote.store)}</span> : null}</p>
         <p>Выберите конкретный товар для каждой позиции или пропустите её.</p>
         {quote.lines.map((line) => <fieldset disabled={busy} key={line.index} className="lenta-order__fieldset lenta-order__line"><legend>{line.label}</legend>
@@ -233,11 +275,11 @@ export function LentaOrderPanel({ scanId, items, onClose }: { readonly scanId: s
   const cartSent = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => () => { generation.current += 1; active.current?.abort(); }, []);
-  useEffect(() => { root.current?.querySelector('h2')?.focus(); }, [state.step]);
+  useEffect(() => { root.current?.querySelector('h2')?.focus(); }, [state.step, state.quote?.quote_id]);
   useEffect(() => { if (state.error) root.current?.querySelector<HTMLElement>('[role="alert"]')?.focus(); }, [state.error]);
 
   const invalidate = (): void => { generation.current += 1; active.current?.abort(); active.current = null; cartSent.current = false; };
-  const restart = (): void => { invalidate(); setState({ ...initialLentaOrderState(items), address: state.address }); };
+  const restart = (): void => { invalidate(); setState({ ...initialLentaOrderState(items), address: state.address, selected: state.selected }); };
   const run = async <T,>(kind: 'stores' | 'products' | 'cart', route: 'stores' | 'products' | 'cart-link', body: unknown, parse: (value: unknown) => T, success: (current: LentaOrderState, result: T) => LentaOrderState): Promise<void> => {
     if (active.current) return;
     const controller = new AbortController(); active.current = controller; const requestGeneration = ++generation.current;
@@ -247,7 +289,13 @@ export function LentaOrderPanel({ scanId, items, onClose }: { readonly scanId: s
       const result = await postLenta(scanId, route, body, parse, controller.signal);
       if (requestGeneration === generation.current) setState((current) => success({ ...current, pending: null }, result));
     } catch (error) {
-      if (requestGeneration === generation.current) setState((current) => ({ ...current, pending: null, error: error instanceof LentaOrderError ? error.message : ERROR_MESSAGES.lenta_unavailable ?? 'Подбор недоступен.' }));
+      if (requestGeneration !== generation.current) return;
+      if (kind === 'products' && state.quote && noMatches(state.quote) && error instanceof LentaOrderError &&
+          (error.code === 'stale_draft' || error.code === 'not_found')) {
+        setState(current => ({ ...current, pending: null, draft: null, error: null }));
+      } else {
+        setState(current => ({ ...current, pending: null, error: error instanceof LentaOrderError ? error.message : ERROR_MESSAGES.lenta_unavailable ?? 'Подбор недоступен.' }));
+      }
     } finally { clearTimeout(timeout); if (active.current === controller) active.current = null; }
   };
   const act = (action: Action): void => {
@@ -269,10 +317,27 @@ export function LentaOrderPanel({ scanId, items, onClose }: { readonly scanId: s
       case 'skip': setState((current) => ({ ...current, choices: { ...current.choices, [action.index]: { kind: 'skip' } }, url: null })); break;
       case 'find-stores':
         if (!state.transferConfirmed || state.address.trim().length < 5 || state.selected.length === 0 || state.selected.length > 12) return;
-        void run('stores', 'stores', { address: state.address.trim(), selected_indices: state.selected, transfer_confirmed: true }, readLentaStores, (current, draft) => ({ ...current, step: 'stores', draft, storeId: null, quote: null, choices: {}, url: null })); break;
-      case 'find-products':
-        if (!state.draft || state.storeId === null || !state.draft.stores.some((store) => store.alias_id === state.storeId)) return;
-        void run('products', 'products', { draft_id: state.draft.draft_id, store_id: state.storeId }, readLentaQuote, (current, quote) => ({ ...current, step: 'products', quote, choices: {}, url: null, cartAttempted: false })); break;
+        void run('stores', 'stores', { address: state.address.trim(), selected_indices: state.selected, transfer_confirmed: true }, readLentaStores, (current, draft) => ({ ...current, step: 'stores', draft, storeId: null, emptyStoreIds: [], quote: null, choices: {}, url: null })); break;
+      case 'try-store':
+      case 'find-products': {
+        if (action.type === 'try-store') {
+          if (state.step !== 'products' || !state.quote || !noMatches(state.quote)) return;
+          if (needsNewSearch(state)) { restart(); return; }
+          if (!otherStores(state).some(store => store.alias_id === action.id)) return;
+        }
+        const storeId = action.type === 'try-store' ? action.id : state.storeId;
+        if (!state.draft || storeId === null || !state.draft.stores.some(store => store.alias_id === storeId)) return;
+        void run('products', 'products', { draft_id: state.draft.draft_id, store_id: storeId }, value => {
+          const quote = readLentaQuote(value);
+          if (quote.store.alias_id !== storeId) throw new LentaOrderError('invalid_response');
+          return quote;
+        }, (current, quote) => ({
+          ...current, step: 'products', storeId, quote, choices: {}, url: null, cartAttempted: false,
+          emptyStoreIds: noMatches(quote) && !current.emptyStoreIds.includes(storeId)
+            ? [...current.emptyStoreIds, storeId] : current.emptyStoreIds,
+        }));
+        break;
+      }
       case 'review': if (state.quote && buildLentaSelection(state.quote, state.choices)) setState((current) => ({ ...current, step: 'review', error: null })); break;
       case 'edit-products': if (!state.cartAttempted) setState((current) => ({ ...current, step: 'products', error: null })); break;
       case 'edit-store': invalidate(); setState((current) => ({ ...current, step: 'stores', quote: null, storeId: null, choices: {}, url: null, error: null, cartAttempted: false })); break;

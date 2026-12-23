@@ -1,87 +1,77 @@
 'use client';
 
-// Форма заведения партнёра в кабинете владельца (пункт 2, 16.09.2026). До неё блогер
-// заводился SQL-запросом в базе — владелец не обязан открывать psql.
-//
-// Свёрнута по умолчанию: заведение партнёра — редкое действие, а кабинет каждый день читают
-// ради денег, не ради формы.
+import { useRef, useState } from 'react';
+import { createPartner } from './cabinet-request';
+import { OwnerDialog } from './owner-dialog';
+import styles from './owner-partners.module.css';
 
-import { useState } from 'react';
-import { createPartner, PARTNER_CODE_RE } from './cabinet-request';
-
-export function AddPartner({ onCreated }: { readonly onCreated: () => Promise<void> | void }): React.JSX.Element {
+export function AddPartner({ onCreated }: {
+  readonly onCreated: (code: string, id: string) => Promise<void>;
+}): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  const [displayName, setDisplayName] = useState('');
-  const [contact, setContact] = useState('');
-  const [code, setCode] = useState('');
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState<{ readonly ok: boolean; readonly text: string } | null>(null);
+  const [error, setError] = useState('');
+  const sending = useRef(false);
+  const draft = useRef<{ displayName: string; contact: string; requestId: string } | null>(null);
 
-  const submit = async (event: React.FormEvent): Promise<void> => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const normalizedCode = code.trim().toUpperCase();
-    if (displayName.trim() === '' || contact.trim() === '') {
-      setNotice({ ok: false, text: 'Имя и контакт обязательны.' });
+    if (sending.current) return;
+    const data = new FormData(event.currentTarget);
+    const displayName = String(data.get('displayName') ?? '').trim();
+    const contact = String(data.get('contact') ?? '').trim();
+    if (!displayName || !contact) {
+      setError('Заполните имя и контакт.');
       return;
     }
-    if (!PARTNER_CODE_RE.test(normalizedCode)) {
-      setNotice({ ok: false, text: 'Код — от 4 до 12 знаков: заглавная латиница и цифры.' });
+    if (!globalThis.crypto?.randomUUID) {
+      setError('Для создания партнёра откройте кабинет в современном браузере по HTTPS.');
       return;
     }
+    // Не меняем идентификатор при повторной отправке после потери ответа.
+    if (draft.current?.displayName !== displayName || draft.current.contact !== contact) {
+      draft.current = { displayName, contact, requestId: crypto.randomUUID() };
+    }
+    sending.current = true;
     setPending(true);
-    setNotice(null);
-    const outcome = await createPartner({ displayName: displayName.trim(), contact: contact.trim(), code: normalizedCode });
-    setPending(false);
-    if (outcome.kind === 'created') {
-      setNotice({ ok: true, text: `Партнёр заведён. Его ссылка: /r/${outcome.code} — выпишите приглашение в списке ниже.` });
-      setDisplayName('');
-      setContact('');
-      setCode('');
-      await onCreated();
-      return;
+    setError('');
+    try {
+      const outcome = await createPartner(draft.current);
+      if (outcome.kind === 'rejected') {
+        setError(outcome.message);
+        return;
+      }
+      draft.current = null;
+      setOpen(false);
+      await onCreated(outcome.code, outcome.partnerId);
+    } finally {
+      sending.current = false;
+      setPending(false);
     }
-    setNotice({ ok: false, text: outcome.message });
   };
 
-  if (!open) {
-    return (
-      <button type="button" className="btn btn--ghost btn--tiny" onClick={() => setOpen(true)}>
-        + завести партнёра
-      </button>
-    );
-  }
-
-  return (
-    <form className="limit__form" onSubmit={(e) => void submit(e)}>
-      <div className="limit__field">
-        <label htmlFor="partner-name">Имя блогера</label>
-        <input id="partner-name" className="stepper__input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Иван Петров" />
-      </div>
-      <div className="limit__field">
-        <label htmlFor="partner-contact">Контакт</label>
-        <input id="partner-contact" className="stepper__input" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="@его_канал" />
-      </div>
-      <div className="limit__field">
-        <label htmlFor="partner-code">Код (он же ссылка /r/КОД)</label>
-        <input
-          id="partner-code"
-          className="stepper__input"
-          value={code}
-          autoCapitalize="characters"
-          autoComplete="off"
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="BLOGER1"
-        />
-      </div>
-      <p className="muted">Ставка — 50 % по умолчанию, как во всех договорённостях.</p>
-      <button type="submit" className="btn btn--primary btn--wide" disabled={pending}>
-        {pending ? 'Заводим…' : 'Завести партнёра'}
-      </button>
-      {notice !== null ? (
-        <p className={notice.ok ? 'muted' : 'limit__error'} role={notice.ok ? undefined : 'alert'}>
-          {notice.text}
-        </p>
-      ) : null}
-    </form>
-  );
+  return <>
+    <button className={styles.add} type="button" aria-label="Добавить партнёра" aria-haspopup="dialog"
+      disabled={pending} onClick={() => { setError(''); setOpen(true); }}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+        <path d="M5 12h14M12 5v14" />
+      </svg>
+      <span>Добавить<span className={styles.long}> партнёра</span></span>
+    </button>
+    {open && <OwnerDialog title="Новый партнёр" busy={pending} onClose={() => setOpen(false)}>
+      <form className={styles.form} onSubmit={(event) => void submit(event)} autoComplete="off">
+        <label>Имя блогера
+          <input id="partner-name" name="displayName" required maxLength={100} disabled={pending} placeholder="Иван Петров" />
+        </label>
+        <label>Почта или Telegram
+          <input id="partner-contact" name="contact" required maxLength={100} disabled={pending}
+            placeholder="name@example.com или @username" autoCapitalize="none" spellCheck={false} aria-describedby="contact-hint" />
+        </label>
+        <p id="contact-hint" className={styles.hint}>Только для связи. Вы сами отправите партнёру личное приглашение для привязки аккаунта.</p>
+        <p className={styles.callout}>Комиссия партнёра — <strong>50 %</strong>. Уникальный код создадим автоматически.</p>
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        <button className={styles.primary} type="submit" disabled={pending}>{pending ? 'Добавляем…' : 'Добавить партнёра'}</button>
+      </form>
+    </OwnerDialog>}
+  </>;
 }

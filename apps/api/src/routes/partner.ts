@@ -19,6 +19,7 @@ import type { DbPool } from '@n4/db';
 import { fail, ok } from '@n4/shared';
 import { queryPartnerDashboard, type DashboardWindow } from '../partner/dashboard-query.js';
 import { activePartnerActor } from '../partner/actor.js';
+import { registerPartnerReport } from './partner-report.js';
 
 /**
  * `raw` разбирается из `unknown` (query — внешний вход) через явное сравнение с закрытым
@@ -36,6 +37,8 @@ interface DashboardQuery {
 }
 
 export function registerPartnerRoutes(app: FastifyInstance, pool: DbPool): void {
+  registerPartnerReport(app, pool);
+
   app.get<{ Querystring: DashboardQuery }>('/api/v1/partner/dashboard', async (request: FastifyRequest<{ Querystring: DashboardQuery }>, reply) => {
     reply.header('Cache-Control', 'no-store');
     const accountId = await activePartnerActor(request, pool).catch(() => undefined);

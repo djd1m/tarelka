@@ -1,12 +1,14 @@
 // Кабинет владельца: `GET /api/v1/admin/overview`, `POST /api/v1/admin/payouts` (FR-CAB-2/3).
 //
-// ДОСТУП — по закрытому списку `telegram_user_id` В КОДЕ, не в окружении
+// ДОСТУП — по закрытому списку владельцев В КОДЕ, не в окружении
 // (`fail-closed-defaults.md`, правило 3): вынесенный наружу список однажды приедет пустым, а
 // пустой список читается как «ограничений нет» ровно там, где он единственная защита.
 //
 // Чужому — `404`, а не `403`: `403` подтвердил бы, что кабинет существует, а перебор и есть
 // способ это выяснить (`security.md`).
 
+import { createHash } from 'node:crypto';
+import { OWNER_EMAILS, VERIFIED_OWNER_DIGESTS } from '../auth/verified-owners.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { DbPool } from '@n4/db';
 import { withTransaction, readPartnerReviewBalance } from '@n4/db';
@@ -22,7 +24,7 @@ import { paymentHttpError, requirePaymentOrigin } from '../billing/http.js';
  */
 export const OWNER_TELEGRAM_USER_IDS: readonly number[] = [];
 /** OWN-012: владелец входит и по почте (PWA — первый приоритет). Тот же закрытый список В КОДЕ. */
-export const OWNER_EMAILS: readonly string[] = ['jechkov.dmitry@yandex.ru'];
+export { OWNER_EMAILS };
 
 export interface OwnerLists {
   readonly ownerTelegramUserIds?: readonly number[];
@@ -38,16 +40,28 @@ export interface AdminDeps extends OwnerLists {
   readonly notificationSender?: TelegramSender;
 }
 
-/** Чистая проверка владения — по Telegram-id ИЛИ по почте; пустые списки → никто. */
-export function isOwnerAccount(account: { readonly telegramUserId: string | null; readonly email: string | null }, lists: OwnerLists): boolean {
+/** These fields must come from the same active account. */
+export function isOwnerAccount(account: {
+  readonly accountId: string;
+  readonly emailVerified: boolean;
+  readonly telegramUserId: string | null;
+  readonly email: string | null;
+}, lists: OwnerLists): boolean {
   const ids = lists.ownerTelegramUserIds ?? OWNER_TELEGRAM_USER_IDS;
   const emails = (lists.ownerEmails ?? OWNER_EMAILS).map((e) => e.toLowerCase());
   if (account.telegramUserId !== null) {
     const id = Number(account.telegramUserId);
     if (Number.isSafeInteger(id) && ids.includes(id)) return true;
   }
-  if (account.email !== null && emails.includes(account.email.toLowerCase())) return true;
-  return false;
+  if (!account.email) return false;
+  const email = account.email.toLowerCase();
+  if (emails.includes(email)) return true;
+
+  // Explicit lists replace the production policy for isolated instances.
+  if (lists.ownerEmails !== undefined || lists.ownerTelegramUserIds !== undefined ||
+      account.emailVerified !== true || !account.accountId) return false;
+  const digest = createHash('sha256').update(`n4-owner-v1\0${account.accountId}\0${email}`).digest('hex');
+  return VERIFIED_OWNER_DIGESTS.includes(digest);
 }
 
 interface PayoutBody {
@@ -60,18 +74,22 @@ interface PayoutBody {
 export async function requireOwner(request: FastifyRequest, deps: { readonly pool: DbPool; readonly owners: OwnerLists }): Promise<{ accountId: string } | null> {
   const session = await requireSession(request, deps.pool);
   if (session === null || session.accountId === null || session.accountStatus !== 'active') return null;
-  const account = await deps.pool.query<{ telegram_user_id: string | null; email: string | null }>(
-    `SELECT telegram_user_id, email FROM account WHERE id = $1 AND status = 'active'`,
+  const account = await deps.pool.query<{ telegram_user_id: string | null; email: string | null; email_verified: boolean }>(
+    `SELECT telegram_user_id, email, email_verified_at IS NOT NULL AS email_verified FROM account WHERE id = $1 AND status = 'active'`,
     [session.accountId],
   );
   const row = account.rows[0];
   if (row === undefined) return null;
-  if (!isOwnerAccount({ telegramUserId: row.telegram_user_id, email: row.email }, deps.owners)) return null;
+  if (!isOwnerAccount({
+    accountId: session.accountId, emailVerified: row.email_verified,
+    telegramUserId: row.telegram_user_id, email: row.email,
+  }, deps.owners)) return null;
   return { accountId: session.accountId };
 }
 
 export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void {
   registerRefundReviewRoutes(app, deps);
+  const origin = new URL(deps.appOrigin).origin;
   app.addHook('onRequest', async (request, reply) => {
     if (request.method === 'POST' && request.routeOptions.url === '/api/v1/admin/payouts') requirePaymentOrigin(request, reply, deps.appOrigin);
   });
@@ -87,13 +105,29 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void
       const subscriptions = await db.query<{ status: string; c: string }>(
         `SELECT status::text AS status, count(*) c FROM subscription GROUP BY status`,
       );
-      const partners = await db.query<{ partner_id: string; display_name: string; balance: string; available: string; has_account: boolean }>(
-        `SELECT p.id AS partner_id, p.display_name, (p.account_id IS NOT NULL) AS has_account,
+      const partners = await db.query<{
+        partner_id: string; display_name: string; contact: string; verified_email: string | null;
+        balance: string; available: string; has_account: boolean; active: boolean;
+      }>(
+        `SELECT p.id AS partner_id, p.display_name, p.contact, (p.account_id IS NOT NULL) AS has_account,
+                p.status = 'active' AS active, a.email AS verified_email,
                 coalesce(sum(ce.amount_minor), 0) AS balance,
                 coalesce(sum(ce.amount_minor) FILTER (WHERE ce.amount_minor < 0 OR ce.available_at <= now()), 0) AS available
          FROM partner p LEFT JOIN commission_entry ce ON ce.partner_id = p.id
-         GROUP BY p.id, p.display_name, p.account_id ORDER BY balance DESC`,
+         LEFT JOIN account a ON a.id = p.account_id AND a.status = 'active' AND a.email_verified_at IS NOT NULL
+         GROUP BY p.id, a.email ORDER BY balance DESC, p.created_at DESC, p.id`,
       );
+      // Отдельно от начислений, чтобы несколько кодов одного партнёра не умножали баланс.
+      type Code = { code: string; status: 'active' | 'blocked' };
+      const codes = await db.query<Code & { partner_id: string }>(
+        'SELECT partner_id, code, status FROM partner_code ORDER BY created_at, id',
+      );
+      const byPartner = new Map<string, Code[]>();
+      for (const { partner_id, code, status } of codes.rows) {
+        const list = byPartner.get(partner_id) ?? [];
+        list.push({ code, status });
+        byPartner.set(partner_id, list);
+      }
       const review = await db.query<{ c: string }>(`SELECT count(*) c FROM payment WHERE needs_review`);
 
       const cutoff = (await db.query<{at: Date}>('SELECT transaction_timestamp() AS at')).rows[0]!.at;
@@ -109,6 +143,13 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminDeps): void
         partners: partners.rows.map((r) => ({
           partner_id: r.partner_id,
           display_name: r.display_name,
+          contact: r.contact,
+          verified_email: r.verified_email,
+          referral_links: (byPartner.get(r.partner_id) ?? []).map(({ code, status }) =>
+            r.active && status === 'active'
+              ? { code, status, referral_url: `${origin}/r/${encodeURIComponent(code)}` }
+              : { code, status: 'blocked', referral_url: '' }),
+
           balance_minor: Number(r.balance),
           available_minor: Number(r.available),
           held_for_review_minor: balances.get(r.partner_id)!.heldForReviewMinor,

@@ -14,10 +14,13 @@ export function encodeHistoryCursor(cursor: HistoryCursor): string {
   const canonical = { v: 1, after: { at: cursor.after.at, id: cursor.after.id }, anchor: { at: cursor.anchor.at, id: cursor.anchor.id } };
   return Buffer.from(JSON.stringify(canonical)).toString('base64url');
 }
-export function parseHistoryQuery(query: Record<string, unknown>): { limit: number; cursor: HistoryCursor | null } {
+export function parseHistoryQuery(query: Record<string, unknown>): { limit: number; cursor: HistoryCursor | null; kind?: string } {
+  const { kind } = query;
+  if (kind !== undefined && kind !== 'accrual' && kind !== 'clawback' && kind !== 'payout') throw new Error('invalid_kind');
+  const filter = kind === undefined ? {} : { kind };
   const raw = query.limit ?? '50';
   if (typeof raw !== 'string' || !/^(?:[1-9]\d?|100)$/.test(raw)) throw new Error('invalid_limit');
-  if (query.cursor === undefined) return { limit: Number(raw), cursor: null };
+  if (query.cursor === undefined) return { ...filter, limit: Number(raw), cursor: null };
   if (typeof query.cursor !== 'string' || query.cursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(query.cursor)) throw new Error('invalid_cursor');
   try {
     const decoded = Buffer.from(query.cursor, 'base64url');
@@ -29,7 +32,7 @@ export function parseHistoryQuery(query: Record<string, unknown>): { limit: numb
     if (obj.after.at > obj.anchor.at || (obj.after.at === obj.anchor.at && obj.after.id > obj.anchor.id)) throw new Error();
     const cursor: HistoryCursor = { v: 1, after: { at: obj.after.at, id: obj.after.id }, anchor: { at: obj.anchor.at, id: obj.anchor.id } };
     if (JSON.stringify(cursor) !== decoded.toString('utf8')) throw new Error();
-    return { limit: Number(raw), cursor };
+    return { ...filter, limit: Number(raw), cursor };
   } catch { throw new Error('invalid_cursor'); }
 }
 export function safeMinor(raw: string | number): number {

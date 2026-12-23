@@ -1,10 +1,11 @@
+import { parsePwaMeal } from '../../../../packages/shared/src/pwa-meal';
 import type { PwaCapabilities, PwaCurrentState, PwaDisabledState, PwaPreferences, PwaBrowserSubscription } from '@n4/shared';
 import { createNotificationProtocol } from './notification-protocol';
 
 export class ReminderUiError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); this.name = 'ReminderUiError'; }
 }
-export interface ReminderActor { readonly resetRequired: boolean; readonly remaining?: number }
+export interface ReminderActor { readonly owner?: true; readonly resetRequired: boolean; readonly remaining?: number }
 export type PreparedReminder = { readonly available: false; readonly needsBrowser?: true } | {
   readonly available: true; readonly capabilities: Extract<PwaCapabilities, {available:true}>;
   readonly actor: ReminderActor; readonly current: PwaCurrentState;
@@ -36,33 +37,37 @@ export function parseReminderPreferences(value: unknown): PwaPreferences {
   const p=exact(value,['timezone','lunch','dinner','quiet','paused_until','show_remaining']);
   if(typeof p.timezone!=='string'||p.timezone.length>100||!/^[A-Za-z0-9_+/-]+$/.test(p.timezone)||typeof p.show_remaining!=='boolean')throw new ReminderUiError(502,'invalid_response');
   try {new Intl.DateTimeFormat('en',{timeZone:p.timezone}).format(0);}catch{throw new ReminderUiError(502,'invalid_response');}
-  const meal=(value:unknown)=>{const m=exact(value,['enabled','time']);if(typeof m.enabled!=='boolean'||typeof m.time!=='string'||!time.test(m.time))throw new ReminderUiError(502,'invalid_response');return {enabled:m.enabled,time:m.time};};
+  const lunch = parsePwaMeal(p.lunch, p.timezone), dinner = parsePwaMeal(p.dinner, p.timezone);
+  if (!lunch || !dinner) throw new ReminderUiError(502,'invalid_response');
   const q=exact(p.quiet,['start','end']);
   if(typeof q.start!=='string'||typeof q.end!=='string'||!time.test(q.start)||!time.test(q.end))throw new ReminderUiError(502,'invalid_response');
   if(p.paused_until!==null&&(typeof p.paused_until!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(p.paused_until)||!Number.isFinite(Date.parse(p.paused_until))||new Date(p.paused_until).toISOString().replace('.000Z','Z')!==p.paused_until.replace('.000Z','Z')))throw new ReminderUiError(502,'invalid_response');
-  return {timezone:p.timezone,lunch:meal(p.lunch),dinner:meal(p.dinner),quiet:{start:q.start,end:q.end},paused_until:p.paused_until as string|null,show_remaining:p.show_remaining};
+  return {timezone:p.timezone,lunch,dinner,quiet:{start:q.start,end:q.end},paused_until:p.paused_until as string|null,show_remaining:p.show_remaining};
 }
 export function parseReminderCurrent(value: unknown): PwaCurrentState {
-  const row=exact(value,['generation','state','preference_version','preferences','subscription_active','prompt_category']);
+  const eligible = record(value).repeat_eligible === true;
+  const row=exact(value,['generation','state','preference_version','preferences','subscription_active','prompt_category',...(eligible?['repeat_eligible']:[])]);
+  if (eligible && (row.state !== 'active' || !row.prompt_category)) throw new ReminderUiError(502,'invalid_response');
   if(!['unbound','active','revoked'].includes(String(row.state))||typeof row.subscription_active!=='boolean'||![null,'lunch','dinner'].includes(row.prompt_category as string|null))throw new ReminderUiError(502,'invalid_response');
   const generation=integer(row.generation),version=integer(row.preference_version,0);
   const preferences=row.preferences===null?null:parseReminderPreferences(row.preferences);
   if(row.state==='active'&&(!preferences||!row.subscription_active||version===0)||row.state!=='active'&&(preferences!==null||row.subscription_active||row.prompt_category!==null))throw new ReminderUiError(502,'invalid_response');
-  return {generation,state:row.state as PwaCurrentState['state'],preference_version:version,preferences,subscription_active:row.subscription_active,prompt_category:row.prompt_category as PwaCurrentState['prompt_category']};
+  return {...(eligible ? {repeat_eligible:true as const} : {}),generation,state:row.state as PwaCurrentState['state'],preference_version:version,preferences,subscription_active:row.subscription_active,prompt_category:row.prompt_category as PwaCurrentState['prompt_category']};
 }
 /** Unknown/partial counts and unconfirmed paid status never become an invented Free number. */
 export function parseReminderActor(value: unknown): ReminderActor {
   const row=record(value);
   if(typeof row.authenticated!=='boolean'||row.session_reset_required!==undefined&&typeof row.session_reset_required!=='boolean')throw new ReminderUiError(502,'invalid_response');
   if(row.session_reset_required===true)return {resetRequired:true};
-  if(row.tier==='pro'||row.authenticated&&row.tier!=='free')return {resetRequired:false};
-  if(row.free_trial===undefined)return {resetRequired:false};
+  const authority=row.authenticated===true&&row.owner===true?{owner:true as const}:{};
+  if(row.tier==='pro'||row.authenticated&&row.tier!=='free')return {...authority,resetRequired:false};
+  if(row.free_trial===undefined)return {...authority,resetRequired:false};
   const free=record(row.free_trial),remaining=free.remaining;
-  if(free.limit!==10||!['complete','partial'].includes(String(free.historical_coverage)))return {resetRequired:false};
-  if(!Number.isInteger(remaining)||typeof remaining!=='number'||remaining<0||remaining>10)return {resetRequired:false};
-  if(free.historical_coverage==='partial'&&remaining!==0)return {resetRequired:false};
-  if(free.historical_coverage==='complete'&&(!Number.isSafeInteger(free.used)||typeof free.used!=='number'||free.used<0||Math.max(0,10-free.used)!==remaining))return {resetRequired:false};
-  return {resetRequired:false,remaining};
+  if(free.limit!==10||!['complete','partial'].includes(String(free.historical_coverage)))return {...authority,resetRequired:false};
+  if(!Number.isInteger(remaining)||typeof remaining!=='number'||remaining<0||remaining>10)return {...authority,resetRequired:false};
+  if(free.historical_coverage==='partial'&&remaining!==0)return {...authority,resetRequired:false};
+  if(free.historical_coverage==='complete'&&(!Number.isSafeInteger(free.used)||typeof free.used!=='number'||free.used<0||Math.max(0,10-free.used)!==remaining))return {...authority,resetRequired:false};
+  return {...authority,resetRequired:false,remaining};
 }
 export function suggestedReminderPreferences(zone?:string): PwaPreferences {
   let timezone=zone??Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -72,6 +77,7 @@ export function suggestedReminderPreferences(zone?:string): PwaPreferences {
 export function validateReminderDraft(value:unknown,now=Date.now()):PwaPreferences {
   let parsed:PwaPreferences;
   try{parsed=parseReminderPreferences(value);}catch{throw new ReminderUiError(422,'invalid_preferences');}
+  if(!parsePwaMeal(parsed.lunch,parsed.timezone,now)||!parsePwaMeal(parsed.dinner,parsed.timezone,now))throw new ReminderUiError(422,'invalid_preferences');
   if(parsed.paused_until!==null&&(Date.parse(parsed.paused_until)<=now||Date.parse(parsed.paused_until)>now+90*86400000))throw new ReminderUiError(422,'invalid_preferences');
   return parsed;
 }
@@ -108,7 +114,7 @@ export async function prepareReminderUi(signal?:AbortSignal,fetcher:typeof fetch
     if(!(error instanceof ReminderUiError)||![401,404].includes(error.status))throw error;
     // An unsupported device may still need to disconnect an existing binding.
     // A missing binding is no reason to create a device or installation there.
-    if(!allowBootstrap)return {available:false,needsBrowser:true};
+    if(!allowBootstrap)return actor.remaining===0?{available:false}:{available:false,needsBrowser:true};
     await reminderRequest('/api/v1/auth/device',{method:'POST',body:{},signal},fetcher);
     actor=await freshReminderActor(signal,fetcher);
     if(actor.resetRequired)throw new ReminderUiError(409,'session_reset_required');
@@ -134,6 +140,7 @@ export function serializePushSubscription(subscription:PushSubscription):PwaBrow
 export function reminderUiMessage(error:unknown):string {
   if(error instanceof ReminderUiError){
     if(error.code==='session_reset_required')return 'Прежний аккаунт недоступен. Продолжите без него в настройках аккаунта.';
+    if(error.code==='pwa_reminder_limit')return 'Для этого приёма пищи уже было напоминание. Выберите другой день или приём пищи.';
     if(error.status===409)return 'Настройки изменились. Обновите их и подтвердите выбор ещё раз.';
     if(error.status===401||error.status===404)return 'Не удалось подтвердить привязку. Обновите настройки.';
     if(error.status===429)return 'Слишком много изменений. Попробуйте через минуту.';

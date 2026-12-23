@@ -123,6 +123,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   const pwaRepository = createPwaRepository(deps.pool, {
     eligible: pushConfig.mode === 'pilot' ? actor => isOwnerAccount(actor, deps) : undefined,
+    diagnosticsEligible: actor => isOwnerAccount(actor, deps),
     sealSecret: (subscription, id, generation) => {
       if (pushConfig.mode === 'disabled') throw new Error('push_disabled');
       return sealPushSecret(pushConfig, subscription, id, generation);
